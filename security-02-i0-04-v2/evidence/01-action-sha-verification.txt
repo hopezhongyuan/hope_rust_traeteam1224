@@ -1,0 +1,24 @@
+== actionlint ==
+actionlint exit=0
+== ci.yml uses lines ==
+39:      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+42:        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+47:        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+86:        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+98:      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+104:        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+109:        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+145:      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+158:        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+223:      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+226:        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+231:        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+252:        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+== git ls-remote (github.com, read-only, via HTTPS proxy) ==
+actions/checkout refs/tags/v4 -> 11d5960a326750d5838078e36cf38b85af677262 (no ^{} line: lightweight tag directly on commit)
+actions/setup-node refs/tags/v4 -> 49933ea5288caeca8642d1e84afbd3f7d6820020 (lightweight tag)
+actions/upload-artifact refs/tags/v4 -> ea165f8d65b6e75b540449e92b4886f43607fa02 (lightweight tag)
+actions/cache refs/tags/v4 -> 0057852bfaa89a56745cba8c7296529d2fc39830 (lightweight tag)
+pnpm/action-setup refs/tags/v4 -> f40ffcd9367d9f12939873eb1018b921a783ffaa (annotated tag object); refs/tags/v4^{} -> b906affcce14559ad1aafd4ab0e942779e9f58b1 (peeled commit used in ci.yml)
+== python 40-hex & tag-match assertion ==
+ALL 13 USES 40-HEX AND MATCH VERIFIED TAG COMMITS (script exit 0, measured)

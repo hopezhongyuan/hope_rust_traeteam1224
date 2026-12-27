@@ -1,0 +1,8 @@
+53d07168edd0f796ac411f0c3ebeb5c8c838ad848b881fb7f508ff20c7203129     19771  I0-04-v2-Security-02-recheck.md
+c2516794a693bbc96694c095358f25686ac0176ad585f6e8c7f38ff159cccf4e      2171  evidence/00-bundle-and-chain-verification.txt
+79f4dfff5cebc34618dc98c606d86161ad5e22501b59411bcc54d763deb31ce0      1892  evidence/01-action-sha-verification.txt
+1cc64596194a865751ceb165e635a979959d871b127f6092b1b91eafb2b797cb      5631  evidence/02-mall-verify-adversarial.log
+0efb939435f0a0c82939c670ddd4387609db857ebb539464f77a51c47dd094fe      2076  evidence/03-catalog-baseline-security.txt
+025433c6cfaecead87ff9ecd958dd55ff77a557b0bdb1c68ddd49cf5d3c544f6     21533  evidence/04-web-check-full.log
+445e2b4e619414659658eebcb06e97cbe75a59cef507a2ac5a4de443fc86228e       478  evidence/05-check-embedded-negative.txt
+b46225b881cc6b877fe995cb5d5c4c4918cde473d9fa51844d538b9fe68664da     14453  evidence/mall_verify_v2_adversarial.py

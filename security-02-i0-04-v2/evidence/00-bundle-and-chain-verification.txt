@@ -1,0 +1,25 @@
+UTC: 2026-12-27T09:57:18Z
+== sizes and sha256 ==
+-rw-r--r-- 1 trae trae  175640 12月 27 17:46 /home/trae/b2b/patches/i0-04-v2/0002-fix-i0-04-security-remediation.patch
+-rw-r--r-- 1 trae trae 5735137 12月 27 17:46 /home/trae/b2b/patches/i0-04-v2/i0-04-ci-full-v2.bundle
+-rw-r--r-- 1 trae trae   29137 12月 27 17:46 /home/trae/b2b/patches/i0-04-v2/i0-04-ci-v2.bundle
+-rw-r--r-- 1 trae trae    4912 12月 27 17:47 /home/trae/b2b/patches/i0-04-v2/MANIFEST.txt
+fed62d261e16bcaf5d17cb58d70b95adc962497bb4e24245c687d3b6699445af  /home/trae/b2b/patches/i0-04-v2/0002-fix-i0-04-security-remediation.patch
+aafe7e0a067e71374c2ac9c08cbf3a3af7a6eab9a9884567542ac5bcf8f066ff  /home/trae/b2b/patches/i0-04-v2/i0-04-ci-full-v2.bundle
+bcb4509c0e5edf9d41fa4126852be13618387ae815dbfff3517a68ba416de5af  /home/trae/b2b/patches/i0-04-v2/i0-04-ci-v2.bundle
+100a24e2bc76e6d2d361024a84420108fc029b1af1c0db377f32eb4a3f1469bb  /home/trae/b2b/patches/i0-04-v2/MANIFEST.txt
+== v2 full bundle raw header (before PACK) ==
+# v2 git bundle
+a0dfbf49e698c713063062f3299fe0829852567f refs/heads/feat/i0-04-ci
+
+
+== standalone fetch of v2 full bundle result (failed, missing 8fdd05b5 below 99def6a1 shallow boundary) ==
+致命错误: Failed to traverse parents of commit 99def6a1... / 未发送所有必需的对象 (exit 128; verified with git clone --bare and clean git init bare fetch)
+== verified chain in clean bare repo /tmp/i0-04-chain.git ==
+v1 full bundle SHA256 7c5924f41d3bd5cd9a540905b0f2e4e659b3b2d17a8d1f88ae3d7e17437aa8db -> 99def6a1 (parent 8fdd05b5, shallow boundary e37bdc1)
+v2 incremental bundle SHA256 bcb4509c0e5edf9d41fa4126852be13618387ae815dbfff3517a68ba416de5af -> a0dfbf4 (parent 99def6a1)
+candidate a0dfbf4 parent: 99def6a1c1e83fa87c164690715dfaf018757f7a
+candidate a0dfbf4 tree: 266a33f268be3e7dc03aaeeba7e169afdd5e8232
+rebuilt tree from 8fdd05b5 + 0001 patch + 0002 patch (0002 SHA256 fed62d261e16bcaf5d17cb58d70b95adc962497bb4e24245c687d3b6699445af): 266a33f268be3e7dc03aaeeba7e169afdd5e8232 (exact match)
+0002 git apply --check --reverse on a0dfbf4: exit 0
+v2 full bundle fetched after v1 full: tree 266a33f268be3e7dc03aaeeba7e169afdd5e8232 identical to v2 incremental tree

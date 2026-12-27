@@ -1,0 +1,8 @@
+check-embedded: empty asset files are not accepted: empty.bin
+T1 0-byte asset present (even with other bytes embedded) exit=1 (expect 1)
+check-embedded: no files under /tmp/sec02-v2-embed-final/empty-dist
+T2 empty dist directory exit=1 (expect 1)
+check-embedded: OK (1 web/dist files embedded in /tmp/sec02-v2-embed-final/bin)
+T3 non-empty asset embedded exit=0 (expect 0)
+check-embedded: missing binary /tmp/sec02-v2-embed-final/missing-bin
+T4 missing binary exit=1 (expect 1)

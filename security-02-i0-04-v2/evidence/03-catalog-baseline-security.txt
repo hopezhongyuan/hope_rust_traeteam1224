@@ -1,0 +1,40 @@
+== embedded fixture and env keys (verify.rs L29-31, L222-260) ==
+const VERIFY_SQL: &str = include_str!("../../../docs/baseline/BL-1/B2B-Verify.sql");
+/// 期望目录清单（由 0001 基线迁移在 PostgreSQL 17 上生成，见 `db/verify/expected_catalog.txt`）。
+const EXPECTED_CATALOG: &str = include_str!("../../../db/verify/expected_catalog.txt");
+
+fn settings_from_env() -> Result<Settings, VerifyError> {
+    let lookup = |key: &str| {
+        std::env::var(key)
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+    };
+    let socket_dir = required(&lookup, "PGHOST")?;
+    if !socket_dir.starts_with('/') {
+        return Err(VerifyError::NonSocketHost { host: socket_dir });
+    }
+    let database = required(&lookup, "PGDATABASE")?;
+    let user = required(&lookup, "PGUSER")?;
+    let port = match lookup("PGPORT") {
+        Some(raw) => raw.parse::<u16>().map_err(|_| {
+            VerifyError::Config("invalid key PGPORT: must be a port number".to_owned())
+        })?,
+        None => 5432,
+    };
+    let connect_timeout = match lookup("MALL_VERIFY_CONNECT_TIMEOUT_SECS") {
+        Some(raw) => raw
+            .parse::<u64>()
+    };
+
+    Ok(Settings {
+        socket_dir,
+        port,
+        user,
+== generator script presence ==
+grep expected_catalog in ops/, .github/, scripts/ -> no matches (no generator script committed or executed in CI/build.rs)
+db/verify/ files: expected_catalog.txt and .gitkeep only
+== parser strictness (verify.rs L647-L855) ==
+TSV split('\t'); per-key expect_fields exact arity; unknown keys Err; bool strict true/false; BTreeMap/BTreeSet dedupe + header count equality check; parse failure -> VerifyError::CatalogFixture -> exit code 1 (non-zero, never 0).
+== runtime override tests (recorded in 02-mall-verify-adversarial.log) ==
+decoy env MALL_VERIFY_SQL / MALL_EXPECTED_CATALOG and decoy cwd db/verify/expected_catalog.txt + docs/baseline/BL-1/B2B-Verify.sql (DROP TABLE mall.users) -> exit 0 on clean DB, decoy not read.
+mall verify --catalog /tmp/fake.txt -> exit 2 (unexpected extra arguments).
