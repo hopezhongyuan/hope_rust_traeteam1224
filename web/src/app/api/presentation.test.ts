@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ApiError } from './ApiError';
-import { presentApiError } from './presentation';
+import { BUSINESS_CODE_MESSAGES, businessCodeMessage, presentApiError } from './presentation';
 
 function apiError(
   kind: ApiError['kind'],
@@ -34,22 +34,74 @@ describe('presentApiError：401/403/409/422/501/超时各有明确展示', () =>
     expect(presentation.description).toContain('权限');
   });
 
-  it('409 → 状态冲突，按 Problem 的 retryable 提示', () => {
-    const retryable = presentApiError(apiError('conflict', { status: 409, retryable: true }));
-    expect(retryable.title).toBe('状态已变化');
-    expect(retryable.retryable).toBe(true);
-    expect(retryable.action).toBe('retry');
-    const strict = presentApiError(apiError('conflict', { status: 409, retryable: false }));
-    expect(strict.retryable).toBe(false);
+  it('409 → 状态冲突，白名单业务码给固定文案', () => {
+    const whitelisted = presentApiError(
+      apiError('conflict', {
+        status: 409,
+        code: 'VERSION_CONFLICT',
+        message: 'version 7 != 9 internal db-state details',
+        retryable: true,
+      }),
+    );
+    expect(whitelisted.title).toBe('状态已变化');
+    expect(whitelisted.retryable).toBe(true);
+    expect(whitelisted.action).toBe('retry');
+    // 不透出服务端 message
+    expect(whitelisted.description).not.toContain('version 7');
+    expect(whitelisted.description).toContain('已被他人更新');
+    expect(whitelisted.description).toContain('req-demo-0001');
   });
 
-  it('422 → 展示服务端校验消息', () => {
+  it('422 → 固定文案 + 请求号；服务端 message 绝不透出（脱敏红线）', () => {
     const presentation = presentApiError(
-      apiError('validation', { status: 422, message: '邮箱格式不正确' }),
+      apiError('validation', {
+        status: 422,
+        message: 'SQLSTATE 23514 at /internal/db/uri stack frame at line 42',
+      }),
     );
     expect(presentation.title).toBe('提交内容未通过校验');
-    expect(presentation.description).toContain('邮箱格式不正确');
+    expect(presentation.description).toContain('req-demo-0001');
+    expect(presentation.description).not.toContain('SQLSTATE');
+    expect(presentation.description).not.toMatch(/https?:\/\//);
+    expect(presentation.description).not.toContain('line 42');
     expect(presentation.action).toBe('none');
+  });
+
+  it('422 携带 field_errors 时只提示字段数量，不透出字段内容', () => {
+    const presentation = presentApiError(
+      apiError('validation', {
+        status: 422,
+        fieldErrors: { quantity: '内部详情A', email: '内部详情B' },
+        message: 'raw server detail',
+      }),
+    );
+    expect(presentation.description).toContain('共 2 项待修正');
+    expect(presentation.description).not.toContain('内部详情');
+    expect(presentation.description).not.toContain('raw server detail');
+  });
+
+  it('业务码白名单映射（契约 components.Problem.code examples）', () => {
+    for (const code of Object.keys(BUSINESS_CODE_MESSAGES)) {
+      expect(businessCodeMessage(code)).not.toBeNull();
+    }
+    expect(businessCodeMessage('UNKNOWN_CODE_XYZ')).toBeNull();
+    const stale = presentApiError(
+      apiError('validation', { status: 422, code: 'QUOTE_STALE', message: 'leak' }),
+    );
+    expect(stale.description).toContain('报价已失效');
+    expect(stale.description).not.toContain('leak');
+  });
+
+  it('unexpected / invalid_response → 固定文案 + 请求号，不含 URL 与堆栈', () => {
+    for (const kind of ['unexpected', 'invalid_response'] as const) {
+      const presentation = presentApiError(
+        apiError(kind, { status: 400, message: 'bad input http://secret at /stack' }),
+      );
+      expect(presentation.description).not.toMatch(/https?:\/\//);
+      expect(presentation.description).not.toContain('stack');
+      expect(presentation.description).not.toContain('bad input');
+      expect(presentation.description).toContain('req-demo-0001');
+    }
   });
 
   it('501 → 功能未开放', () => {
@@ -64,14 +116,5 @@ describe('presentApiError：401/403/409/422/501/超时各有明确展示', () =>
       expect(presentation.retryable).toBe(true);
       expect(presentation.action).toBe('retry');
     }
-  });
-
-  it('脱敏：描述只含请求号，不含 URL / 堆栈', () => {
-    const presentation = presentApiError(
-      apiError('unexpected', { status: 400, message: 'bad input' }),
-    );
-    expect(presentation.description).not.toMatch(/https?:\/\//);
-    expect(presentation.description).not.toMatch(/at /);
-    expect(presentation.description).toContain('req-demo-0001');
   });
 });

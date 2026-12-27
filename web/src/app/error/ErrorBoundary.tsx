@@ -23,8 +23,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
-    // 不外发；本地控制台仅保留组件栈，页面不展示敏感细节。
-    console.error('[ErrorBoundary]', error, info.componentStack);
+    // 脱敏：生产环境不输出原始错误对象与组件栈，避免泄漏内部细节到控制台；
+    // 开发环境保留完整日志便于定位。
+    if (!import.meta.env.PROD) {
+      console.error('[ErrorBoundary]', error, info.componentStack);
+    }
   }
 
   private reset = (): void => {

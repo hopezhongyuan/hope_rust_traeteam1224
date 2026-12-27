@@ -33,10 +33,27 @@ export function configuredHosts(env: ImportMetaEnv = import.meta.env): SurfaceHo
   };
 }
 
+/**
+ * Host 归一化：去空白、拆端口、去尾点、转小写。
+ * 端口必须为 1–65535 的合法十进制（无前导零，与 mall normalize_host 同口径）；
+ * 端口非法时返回空串，调用方（resolveSurface）必然解析失败 → 拒绝。
+ */
 export function normalizeHost(raw: string): string {
   const trimmed = raw.trim();
-  const withoutPort = trimmed.split(':')[0] ?? '';
-  return withoutPort.trimEnd().replace(/\.+$/, '').toLowerCase();
+  const [host, port] = trimmed.split(':') as [string, string | undefined];
+  if (port !== undefined && !isValidPort(port)) return '';
+  return host.trimEnd().replace(/\.+$/, '').toLowerCase();
+}
+
+function isValidPort(port: string): boolean {
+  return (
+    port.length > 0 &&
+    port.length <= 5 &&
+    !port.startsWith('0') &&
+    /^\d+$/.test(port) &&
+    Number(port) > 0 &&
+    Number(port) <= 65535
+  );
 }
 
 /** 由主机名解析 Surface；未配置的 Host 一律返回 null（拒绝服务，与 mall unknown_host 对齐）。 */

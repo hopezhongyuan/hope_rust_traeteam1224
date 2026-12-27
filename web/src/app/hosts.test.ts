@@ -21,6 +21,18 @@ describe('normalizeHost', () => {
     expect(normalizeHost('  buyer.test  ')).toBe('buyer.test');
     expect(normalizeHost('BUYER.TEST')).toBe('buyer.test');
   });
+
+  it('端口必须是 1–65535 合法十进制，非法返回空串（拒绝）', () => {
+    expect(normalizeHost('buyer.localhost:443.evil')).toBe('');
+    expect(normalizeHost('buyer.localhost:99999')).toBe('');
+    expect(normalizeHost('buyer.localhost:0')).toBe('');
+    expect(normalizeHost('buyer.localhost:080')).toBe('');
+    expect(normalizeHost('buyer.localhost:')).toBe('');
+    expect(normalizeHost('buyer.localhost:-1')).toBe('');
+    expect(normalizeHost('a:b:c')).toBe('');
+    expect(normalizeHost('buyer.test:1')).toBe('buyer.test');
+    expect(normalizeHost('buyer.test:65535')).toBe('buyer.test');
+  });
 });
 
 describe('resolveSurface', () => {
@@ -30,15 +42,17 @@ describe('resolveSurface', () => {
     expect(resolveSurface('admin.test', HOSTS)).toBe('admin');
   });
 
-  it('容忍端口、大小写与尾点（等价 Host 写法）', () => {
+  it('容忍合法端口、大小写与尾点（等价 Host 写法）', () => {
     expect(resolveSurface('BUYER.TEST:443', HOSTS)).toBe('buyer');
     expect(resolveSurface('admin.test.', HOSTS)).toBe('admin');
     expect(resolveSurface(' supplier.test ', HOSTS)).toBe('supplier');
   });
 
-  it('未知 / 空 Host 返回 null（与 mall unknown_host 拒绝策略对齐）', () => {
+  it('未知 / 空 Host / 非法端口返回 null（与 mall unknown_host 拒绝策略对齐）', () => {
     expect(resolveSurface('evil.test', HOSTS)).toBeNull();
     expect(resolveSurface('buyer.test.evil.test', HOSTS)).toBeNull();
+    expect(resolveSurface('buyer.localhost:443.evil', HOSTS)).toBeNull();
+    expect(resolveSurface('buyer.localhost:99999', HOSTS)).toBeNull();
     expect(resolveSurface('', HOSTS)).toBeNull();
   });
 

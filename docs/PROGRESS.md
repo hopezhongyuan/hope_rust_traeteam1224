@@ -88,3 +88,23 @@
 - 门禁：`ops/ci/web-check.sh`（frozen 安装 → 生成物一致性 → tsc strict → ESLint → Vitest 83 用例 → Vite 构建 → cargo build/test → 二进制嵌字节校验）全绿。
 - 测试：Vitest 83/83（三端 Host 路由隔离、12 共用路径、Problem 解析、401/403/409/422/501、超时/取消、错误边界、令牌转换）；mall 37/37（新增嵌入表一致性、入口可达、API 501 不被吞）。
 - 未验证项：真实浏览器三端手工回归未做（仅 jsdom + curl 实测）；dev proxy 仅本机冒烟；覆盖率工具未接；真实接口联调未开始（按 I0-03 范围只打底）。
+
+## I0-03 修复轮（2026-12-27，Web-01，回应 QA-01/Security-01 BLOCKED）
+
+- clippy：`ENTRY_FILES` 移至测试模块前，消除 `items_after_test_module`；门禁升级为
+  `cargo fmt --all --check` + `cargo clippy --workspace --all-targets --locked -- -D warnings` + `cargo test --workspace --locked`。
+- SPA 回退：已知 Host 下非 API（非 /api/*、/live、/ready、非 Accept: application/json）的
+  GET/HEAD 页面路径回退该端入口 HTML；其他方法 405 `method_not_allowed`；
+  JSON Accept 的契约 API 调用不做回退，API 404 仍不被吞。
+- 入口跨端拒绝：入口 HTML 直链（任意 Host，含本端）一律 404 `entry_html_not_shared`；
+  非 `/` 仅允许 `/assets/*` 与公共白名单（favicon.ico/robots.txt/site.webmanifest）。
+- 路由表：补 X03 `/notifications`（三端）、X04 `/account/recovery`（buyer+supplier），
+  共用路径 12→14；新增与 Pages.csv 自动比对测试（含"三端/采购商与商家/渠道"标签解析），不再靠人工核对。
+- 422/兜底脱敏：validation 与 unexpected 改固定文案+请求号，业务码走契约白名单
+  （PRICE_CHANGED 等 6 例）映射；ErrorBoundary 生产环境不再输出原始错误与组件栈。
+- 请求封装：已中止的外部 signal 直接抛出且不发请求；超时定时器覆盖到响应体读取完成。
+- Host 端口：前后端一致要求 1–65535 合法十进制且无前导零，`host:443.evil`、`:99999` 拒绝。
+- build.rs：新增 dist 目录级 rerun-if-changed，实测新增/删除 dist 文件均触发重嵌。
+- 生成物：generate-api.mjs 仅 CLI 直跑落盘；Vitest 内内存比对 api.d.ts/extensions.d.ts，漂移即失败不覆盖。
+- `engines.node` 固定 `22.23.4`；ProblemBody 解析契约可选字段
+  （current_version/available_qty/field_errors/details），类型不符忽略不破坏回退。

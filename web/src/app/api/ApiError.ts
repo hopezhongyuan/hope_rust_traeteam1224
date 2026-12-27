@@ -13,6 +13,11 @@ export interface ApiErrorInit {
   code: string;
   message: string;
   retryable: boolean;
+  /** Problem 可选业务字段（契约 components.Problem）。 */
+  currentVersion?: string;
+  availableQty?: number;
+  fieldErrors?: Readonly<Record<string, string>>;
+  details?: unknown;
 }
 
 export class ApiError extends Error {
@@ -22,6 +27,10 @@ export class ApiError extends Error {
   readonly code: string;
   readonly problemMessage: string;
   readonly retryable: boolean;
+  readonly currentVersion: string | undefined;
+  readonly availableQty: number | undefined;
+  readonly fieldErrors: Readonly<Record<string, string>> | undefined;
+  readonly details: unknown;
 
   constructor(init: ApiErrorInit) {
     super(init.message);
@@ -32,6 +41,10 @@ export class ApiError extends Error {
     this.code = init.code;
     this.problemMessage = init.message;
     this.retryable = init.retryable;
+    this.currentVersion = init.currentVersion;
+    this.availableQty = init.availableQty;
+    this.fieldErrors = init.fieldErrors;
+    this.details = init.details;
   }
 }
 

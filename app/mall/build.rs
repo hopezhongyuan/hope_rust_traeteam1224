@@ -78,6 +78,9 @@ fn main() {
     if dist.is_dir() {
         collect_files(&dist, &mut files);
     }
+    // 目录级监视：dist 内新增/删除文件会改变目录 mtime，触发 build.rs 重跑，
+    // 避免只依赖构建当时已存在的文件清单导致新产物漏嵌入。
+    println!("cargo:rerun-if-changed={}", dist.display());
     // 行 = (URL 路径（相对 dist，'/' 分隔）, 绝对路径（供 include_bytes!）)
     let mut rows: Vec<(String, PathBuf)> = Vec::new();
     for file in &files {

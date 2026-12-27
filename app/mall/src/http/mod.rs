@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::{header, StatusCode};
+use axum::http::{header, Method, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
 use axum::{middleware, Router};
@@ -62,7 +62,7 @@ async fn dispatch_by_host(State(state): State<AppState>, request: Request) -> Re
         .headers()
         .get(axum::http::header::HOST)
         .and_then(|value| value.to_str().ok())
-        .map(normalize_host)
+        .and_then(normalize_host)
         .unwrap_or_default();
 
     let (entry, router) = if host == state.config.buyer_host {
@@ -81,26 +81,86 @@ async fn dispatch_by_host(State(state): State<AppState>, request: Request) -> Re
         );
     };
 
-    // I0-03 嵌入式静态资源：仅对已知 Host 提供。路径 "/" 返回该端入口 HTML；
-    // 其余精确命中嵌入表（如 /assets/*）时返回产物。未命中交还域路由，
-    // API 404 不会被静态回退吞掉。
+    // I0-03 嵌入式静态资源：仅对已知 Host 提供。
+    // "/" → 该端入口 HTML；/assets/* 与公共白名单 → 产物；入口 HTML 直链（含跨端）→ 404。
     let path = request.uri().path();
-    let asset = if web_assets::EMBEDDED {
-        if path == "/" {
-            web_assets::lookup(entry)
-        } else {
-            web_assets::lookup(path)
-        }
-    } else {
-        None
-    };
-    if let Some(asset) = asset {
-        return static_asset_response(asset, request_id.as_ref());
+    if let Some(response) = static_response(entry, path, request_id.as_ref()) {
+        return response;
     }
 
+    if is_api_request(&request) {
+        return dispatch_domain(router, request).await;
+    }
+
+    // 其余视为页面请求：GET/HEAD 深链/刷新回退到该端入口 HTML；
+    // 其他方法对页面路径不允许（405），不回 200 全量内容。
+    if request.method() == Method::GET || request.method() == Method::HEAD {
+        return match web_assets::lookup(entry) {
+            Some(asset) if web_assets::EMBEDDED => {
+                static_asset_response(asset, request_id.as_ref())
+            }
+            _ => Problem::response(
+                StatusCode::NOT_FOUND,
+                request_id.as_ref(),
+                "spa_entry_not_available",
+                "web entry is not embedded in this build",
+                false,
+            ),
+        };
+    }
+
+    Problem::response(
+        StatusCode::METHOD_NOT_ALLOWED,
+        request_id.as_ref(),
+        "method_not_allowed",
+        "only GET/HEAD are accepted for page paths",
+        false,
+    )
+}
+
+async fn dispatch_domain(router: &Router, request: Request) -> Response {
     match router.clone().oneshot(request).await {
         Ok(response) => response,
         Err(error) => match error {},
+    }
+}
+
+/// 静态资源裁决。返回 None 表示交回后续流程（域路由或 SPA 回退）。
+fn static_response(entry: &str, path: &str, request_id: Option<&RequestId>) -> Option<Response> {
+    if path == "/" {
+        return web_assets::lookup(entry).map(|asset| static_asset_response(asset, request_id));
+    }
+    // 入口 HTML 直链（含跨端直链）一律 404：不可枚举、不可替代。
+    if web_assets::is_entry_path(path) {
+        return Some(Problem::response(
+            StatusCode::NOT_FOUND,
+            request_id,
+            "entry_html_not_shared",
+            "entry html is only served at / of its own host",
+            false,
+        ));
+    }
+    if web_assets::is_shareable_static_path(path) {
+        return web_assets::lookup(path).map(|asset| static_asset_response(asset, request_id));
+    }
+    None
+}
+
+/// 判定是否 API 请求：显式 /api/*、健康检查路径，或 Accept 显式要求 JSON。
+/// 契约 API 与页面路径共用（如 /orders），SPA 导航请求 Accept 含 text/html；
+/// JSON 请求不做 SPA 回退，保证 API 404 不被吞。
+fn is_api_request(request: &Request) -> bool {
+    let path = request.uri().path();
+    if path == "/live" || path == "/ready" || path.starts_with("/api/") {
+        return true;
+    }
+    match request
+        .headers()
+        .get(header::ACCEPT)
+        .and_then(|value| value.to_str().ok())
+    {
+        Some(accept) => accept.contains("application/json"),
+        None => false,
     }
 }
 
@@ -128,10 +188,36 @@ fn static_asset_response(
     response
 }
 
-fn normalize_host(raw: &str) -> String {
+/// Host 归一化：去空白、拆端口、去尾点、转小写。
+/// 端口必须为 1–65535 的合法十进制（无前导零）；缺失或非法端口返回 None，
+/// 调用方按未知 Host 处理（404），绝不把 `host:443.evil` 这类值当合法 Host。
+fn normalize_host(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    let without_port = trimmed.split(':').next().unwrap_or_default();
-    without_port.trim_end_matches('.').to_ascii_lowercase()
+    let (host, port) = match trimmed.split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (trimmed, None),
+    };
+    if let Some(port) = port {
+        if !is_valid_port(port) {
+            return None;
+        }
+    }
+    let lowered = host.trim_end_matches('.').to_ascii_lowercase();
+    if lowered.is_empty() {
+        return None;
+    }
+    Some(lowered)
+}
+
+fn is_valid_port(port: &str) -> bool {
+    if port.is_empty()
+        || port.len() > 5
+        || !port.bytes().all(|byte| byte.is_ascii_digit())
+        || port.starts_with('0')
+    {
+        return false;
+    }
+    port.parse::<u16>().map(|value| value > 0).unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -193,9 +279,42 @@ mod tests {
 
     #[test]
     fn normalizes_host_headers() {
-        assert_eq!(normalize_host("Buyer.Test:8443"), "buyer.test");
-        assert_eq!(normalize_host("buyer.test."), "buyer.test");
-        assert_eq!(normalize_host("  buyer.test  "), "buyer.test");
+        assert_eq!(
+            normalize_host("Buyer.Test:8443"),
+            Some("buyer.test".to_owned())
+        );
+        assert_eq!(normalize_host("buyer.test."), Some("buyer.test".to_owned()));
+        assert_eq!(
+            normalize_host("  buyer.test  "),
+            Some("buyer.test".to_owned())
+        );
+        assert_eq!(normalize_host("buyer.test"), Some("buyer.test".to_owned()));
+    }
+
+    #[test]
+    fn invalid_ports_are_rejected() {
+        // 非法端口一律按 None 处理 → 未知 Host 拒绝
+        assert_eq!(normalize_host("buyer.localhost:443.evil"), None);
+        assert_eq!(normalize_host("buyer.localhost:99999"), None);
+        assert_eq!(normalize_host("buyer.localhost:0"), None);
+        assert_eq!(normalize_host("buyer.localhost:080"), None);
+        assert_eq!(normalize_host("buyer.localhost:"), None);
+        assert_eq!(normalize_host("buyer.localhost:-1"), None);
+        assert_eq!(normalize_host("buyer.localhost:a"), None);
+        assert_eq!(normalize_host("a:b:c"), None);
+        // 合法端口边界
+        assert_eq!(
+            normalize_host("buyer.test:1"),
+            Some("buyer.test".to_owned())
+        );
+        assert_eq!(
+            normalize_host("buyer.test:65535"),
+            Some("buyer.test".to_owned())
+        );
+        assert_eq!(
+            normalize_host("buyer.test:443"),
+            Some("buyer.test".to_owned())
+        );
     }
 
     async fn serve(router: Router, host: &str, path: &str) -> (StatusCode, String) {
@@ -245,8 +364,131 @@ mod tests {
     #[tokio::test]
     async fn unknown_paths_still_hit_domain_fallback_not_swallowed() {
         let router = build_router(test_config(), Readiness::new(true));
-        let (status, _) = serve(router, "buyer.test", "/api/v1/buyer/skeleton").await;
-        // 域路由未实现接口返回 501 Problem（不被静态回退吞掉）
-        assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+        // Accept: application/json 的 API 调用不做 SPA 回退，API 404/501 不被吞
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/buyer/skeleton")
+                    .header("host", "buyer.test")
+                    .header("accept", "application/json")
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED);
+        // 契约 API 路径（无 /api 前缀）+ JSON Accept 同样不回退
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/orders")
+                    .header("host", "buyer.test")
+                    .header("accept", "application/json")
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn deep_links_fall_back_to_entry_html_per_host() {
+        if !crate::web_assets::EMBEDDED {
+            return;
+        }
+        let router = build_router(test_config(), Readiness::new(true));
+        // 三端深链（含跨端共用路径）刷新均回退到各自入口 HTML
+        for (host, path) in [
+            ("buyer.test", "/orders"),
+            ("buyer.test", "/orders/42"),
+            ("buyer.test", "/products"),
+            ("buyer.test", "/cases"),
+            ("buyer.test", "/notifications"),
+            ("buyer.test", "/account/recovery"),
+            ("supplier.test", "/orders"),
+            ("supplier.test", "/inquiries/9"),
+            ("admin.test", "/products"),
+            ("admin.test", "/finance/payouts"),
+        ] {
+            let (status, content_type) = serve(router.clone(), host, path).await;
+            assert_eq!(status, StatusCode::OK, "深链 {host}{path} 应回退入口 HTML");
+            assert_eq!(content_type, "text/html; charset=utf-8");
+        }
+    }
+
+    #[tokio::test]
+    async fn entry_html_cannot_be_fetched_cross_surface() {
+        if !crate::web_assets::EMBEDDED {
+            return;
+        }
+        let router = build_router(test_config(), Readiness::new(true));
+        // 三端交叉断言：任何 Host 直链任意入口 HTML 都必须 404
+        for host in ["buyer.test", "supplier.test", "admin.test"] {
+            for entry in [
+                crate::web_assets::ENTRY_BUYER,
+                crate::web_assets::ENTRY_SUPPLIER,
+                crate::web_assets::ENTRY_ADMIN,
+            ] {
+                let (status, _) = serve(router.clone(), host, entry).await;
+                assert_eq!(
+                    status,
+                    StatusCode::NOT_FOUND,
+                    "{host} 直链 {entry} 必须拒绝"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn page_paths_reject_non_get_methods_with_405() {
+        let router = build_router(test_config(), Readiness::new(true));
+        for method in ["POST", "PUT", "DELETE", "PATCH"] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri("/orders")
+                        .header("host", "buyer.test")
+                        .body(Body::empty())
+                        .expect("request"),
+                )
+                .await
+                .expect("response");
+            assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        }
+        // API 方法不受 405 影响（JSON Accept → 域路由裁决）
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/orders")
+                    .header("host", "buyer.test")
+                    .header("accept", "application/json")
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_ne!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+    }
+
+    #[tokio::test]
+    async fn invalid_host_ports_are_rejected_as_unknown_host() {
+        let router = build_router(test_config(), Readiness::new(true));
+        for host in [
+            "buyer.test:443.evil",
+            "buyer.test:99999",
+            "buyer.test:0",
+            "buyer.test:080",
+        ] {
+            let (status, _) = serve(router.clone(), host, "/").await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "非法端口 {host} 必须拒绝");
+        }
+        // 合法端口照常放行
+        let (status, _) = serve(router, "buyer.test:8443", "/").await;
+        assert_eq!(status, StatusCode::OK);
     }
 }

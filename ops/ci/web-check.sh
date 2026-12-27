@@ -29,10 +29,12 @@ pnpm test
 step "Vite 生产构建（三入口）"
 pnpm build
 
-step "Rust 侧嵌入编译与单测（build.rs include_bytes 零依赖）"
+step "Rust 侧门禁（fmt / 全目标 clippy -D warnings / workspace test --locked）"
 cd "${root}"
-cargo build -p mall
-cargo test -p mall --bin mall
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+# migrate 集成测试自建临时 PostgreSQL，需要 initdb/pg_ctl 在 PATH（预检脚本已提供）
+cargo test --workspace --locked
 
 step "二进制嵌入证据（产物字节必须能在 mall 内找到）"
 python3 - "${root}" <<'PY'

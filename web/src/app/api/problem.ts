@@ -1,6 +1,8 @@
 /**
- * 后端 Problem 错误体解析（与 mall 的 app/mall/src/http/common/problem.rs 对齐）：
- * `{ request_id, code, message, retryable }`。
+ * 后端 Problem 错误体解析（与 mall problem.rs 及契约 components.Problem 对齐）：
+ * 必填 `{ request_id, code, message, retryable }`；
+ * 可选业务字段 `current_version / available_qty / field_errors / details`
+ * 解析保留但缺省/类型不符不参与合法性判定（不破坏回退规则）。
  */
 
 export interface ProblemBody {
@@ -8,6 +10,14 @@ export interface ProblemBody {
   readonly code: string;
   readonly message: string;
   readonly retryable: boolean;
+  /** 不透明并发版本，原样回传（冲突场景）。 */
+  readonly current_version?: string;
+  /** 库存冲突场景的可用数量（整数最小单位）。 */
+  readonly available_qty?: number;
+  /** 422 字段级错误：字段名 → 提示（服务端脱敏文案）。 */
+  readonly field_errors?: Readonly<Record<string, string>>;
+  /** 结构化冲突详情（Preview | StockConflict），业务自行收窄。 */
+  readonly details?: unknown;
 }
 
 export type ApiErrorKind =
@@ -71,7 +81,29 @@ export function parseProblemBody(raw: string): ProblemBody | null {
   ) {
     return null;
   }
-  return { request_id, code, message, retryable };
+  // 可选业务字段：类型匹配才保留，不匹配一律忽略，不影响 Problem 的成立。
+  const body: ProblemBody = { request_id, code, message, retryable };
+  if (typeof parsed.current_version === 'string') {
+    (body as { current_version?: string }).current_version = parsed.current_version;
+  }
+  if (
+    typeof parsed.available_qty === 'number' &&
+    Number.isInteger(parsed.available_qty) &&
+    parsed.available_qty >= 0
+  ) {
+    (body as { available_qty?: number }).available_qty = parsed.available_qty;
+  }
+  if (isRecord(parsed.field_errors)) {
+    const fieldErrors: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed.field_errors)) {
+      if (typeof value === 'string') fieldErrors[key] = value;
+    }
+    (body as { field_errors?: Record<string, string> }).field_errors = fieldErrors;
+  }
+  if ('details' in parsed && parsed.details !== undefined) {
+    (body as { details?: unknown }).details = parsed.details;
+  }
+  return body;
 }
 
 /** 判定 AbortError 是否由外部信号发起（区别于超时）。 */

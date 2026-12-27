@@ -19,7 +19,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const BANNER = [
   '/*',
@@ -141,31 +141,39 @@ function generateBoth(tempDir) {
   return { apiDts, extensionsDts };
 }
 
-function main() {
-  const check = process.argv.includes('--check');
+/** 在内存中生成期望产物（不落盘到仓库），供 --check 与漂移测试复用。 */
+export function generateExpected() {
   const tempDir = mkdtempSync(join(tmpdir(), 'mall-web-genapi-'));
   try {
-    const { apiDts, extensionsDts } = generateBoth(tempDir);
-    if (check) {
-      const mismatches = [];
-      if (readFileSync(OUTPUT, 'utf8') !== apiDts) mismatches.push('src/generated/api.d.ts');
-      if (readFileSync(EXTENSIONS_OUTPUT, 'utf8') !== extensionsDts) {
-        mismatches.push('src/generated/extensions.d.ts');
-      }
-      if (mismatches.length > 0) {
-        console.error(`generate-api: ${mismatches.join('、')} 与契约不一致，请运行 pnpm gen:api`);
-        process.exit(1);
-      }
-      console.log('generate-api: OK (api.d.ts / extensions.d.ts 与契约一致)');
-      return;
-    }
-    mkdirSync(dirname(OUTPUT), { recursive: true });
-    writeFileSync(OUTPUT, apiDts);
-    writeFileSync(EXTENSIONS_OUTPUT, extensionsDts);
-    console.log(`generate-api: written ${OUTPUT} 与 ${EXTENSIONS_OUTPUT}`);
+    return generateBoth(tempDir);
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
 }
 
-main();
+function main() {
+  const check = process.argv.includes('--check');
+  const { apiDts, extensionsDts } = generateExpected();
+  if (check) {
+    const mismatches = [];
+    if (readFileSync(OUTPUT, 'utf8') !== apiDts) mismatches.push('src/generated/api.d.ts');
+    if (readFileSync(EXTENSIONS_OUTPUT, 'utf8') !== extensionsDts) {
+      mismatches.push('src/generated/extensions.d.ts');
+    }
+    if (mismatches.length > 0) {
+      console.error(`generate-api: ${mismatches.join('、')} 与契约不一致，请运行 pnpm gen:api`);
+      process.exit(1);
+    }
+    console.log('generate-api: OK (api.d.ts / extensions.d.ts 与契约一致)');
+    return;
+  }
+  mkdirSync(dirname(OUTPUT), { recursive: true });
+  writeFileSync(OUTPUT, apiDts);
+  writeFileSync(EXTENSIONS_OUTPUT, extensionsDts);
+  console.log(`generate-api: written ${OUTPUT} 与 ${EXTENSIONS_OUTPUT}`);
+}
+
+// 仅 CLI 直跑时执行；被测试导入时绝不落盘（生成物漂移必须让测试失败，而非被静默覆盖）。
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main();
+}

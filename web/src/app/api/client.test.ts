@@ -165,6 +165,48 @@ describe('超时与取消', () => {
     await expect(pending).rejects.toThrow(/aborted/i);
   });
 
+  it('外部 signal 已中止时立即抛出且不发出请求', async () => {
+    const external = new AbortController();
+    external.abort();
+    let fetchCalled = false;
+    await expect(
+      apiRequest({
+        path: '/x',
+        signal: external.signal,
+        fetchImpl: async () => {
+          fetchCalled = true;
+          return jsonResponse(200, {});
+        },
+      }),
+    ).rejects.toThrow(/aborted/i);
+    expect(fetchCalled).toBe(false);
+  });
+
+  it('慢响应体同样受超时约束（定时器覆盖到 body 读取完成）', async () => {
+    const error = await apiRequest({
+      path: '/slow-body',
+      timeoutMs: 30,
+      requestId: 'req-slow-body-0001',
+      fetchImpl: (_input, init) => {
+        const signal = init?.signal;
+        const hangingBody = {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          text: () =>
+            new Promise<string>((_resolve, reject) => {
+              signal?.addEventListener('abort', () =>
+                reject(new DOMException('Aborted', 'AbortError')),
+              );
+            }),
+        } as unknown as Response;
+        return Promise.resolve(hangingBody);
+      },
+    }).catch((error: unknown) => error);
+    expect((error as ApiError).kind).toBe('timeout');
+    expect((error as ApiError).requestId).toBe('req-slow-body-0001');
+  });
+
   it('fetch 网络异常 → kind=network', async () => {
     const error = await apiRequest({
       path: '/x',

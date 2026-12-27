@@ -4,9 +4,26 @@
 include!(concat!(env!("OUT_DIR"), "/web_assets_gen.rs"));
 
 /// 三端入口 HTML 的 URL 路径（与 web/ 根入口同名，Vite 产物保留文件名）。
+/// 入口 HTML 只能经各自 Host 的 `/` 提供（见 http::dispatch_by_host），
+/// 直链一律拒绝，杜绝跨端取入口。
 pub const ENTRY_BUYER: &str = "/buyer.html";
 pub const ENTRY_SUPPLIER: &str = "/supplier.html";
 pub const ENTRY_ADMIN: &str = "/admin.html";
+
+/// 允许跨端直链的公共静态文件白名单（必须在嵌入表中真实存在才会被返回）。
+pub const PUBLIC_FILE_WHITELIST: &[&str] = &["/favicon.ico", "/robots.txt", "/site.webmanifest"];
+
+const ENTRY_FILES: [&str; 3] = [ENTRY_BUYER, ENTRY_SUPPLIER, ENTRY_ADMIN];
+
+/// 该路径是否为某端入口 HTML（不可跨端直链）。
+pub fn is_entry_path(path: &str) -> bool {
+    ENTRY_FILES.contains(&path)
+}
+
+/// 该路径是否允许查静态表：`/assets/*` 产物或公共白名单文件。
+pub fn is_shareable_static_path(path: &str) -> bool {
+    path.starts_with("/assets/") || PUBLIC_FILE_WHITELIST.contains(&path)
+}
 
 #[cfg(test)]
 mod tests {
@@ -42,7 +59,15 @@ mod tests {
     fn unknown_path_returns_none() {
         assert!(lookup("/definitely-not-a-real-asset.js").is_none());
     }
-}
 
-#[cfg(test)]
-const ENTRY_FILES: [&str; 3] = [ENTRY_BUYER, ENTRY_SUPPLIER, ENTRY_ADMIN];
+    #[test]
+    fn entry_paths_and_shareable_paths_are_classified() {
+        assert!(is_entry_path(ENTRY_BUYER));
+        assert!(is_entry_path(ENTRY_ADMIN));
+        assert!(!is_entry_path("/assets/x.js"));
+        assert!(is_shareable_static_path("/assets/x.js"));
+        assert!(!is_shareable_static_path(ENTRY_BUYER));
+        assert!(is_shareable_static_path("/robots.txt"));
+        assert!(!is_shareable_static_path("/orders"));
+    }
+}

@@ -8,10 +8,11 @@
 
 import { resolveSurface, type Surface, type SurfaceHosts } from './hosts';
 
-/** 跨端共用路径（Pages.csv 实测：被 ≥2 端使用的全部路径）。 */
+/** 跨端共用路径（Pages.csv 实测：被 ≥2 端使用的全部路径，含 X03/X04 补行）。 */
 export const SHARED_PATHS = [
   '/',
   '/access',
+  '/account/recovery',
   '/applications',
   '/cases',
   '/categories',
@@ -19,6 +20,7 @@ export const SHARED_PATHS = [
   '/finance/payouts',
   '/inquiries',
   '/inquiries/:id',
+  '/notifications',
   '/orders',
   '/orders/:id',
   '/products',
@@ -33,6 +35,7 @@ export const SURFACE_PATHS: Record<Surface, readonly string[]> = {
     '/account/access',
     '/account/addresses',
     '/account/company',
+    '/account/recovery',
     '/cart',
     '/cases',
     '/categories',
@@ -41,6 +44,7 @@ export const SURFACE_PATHS: Record<Surface, readonly string[]> = {
     '/inquiries',
     '/inquiries/:id',
     '/inquiries/new',
+    '/notifications',
     '/orders',
     '/orders/:id',
     '/orders/:id/payment',
@@ -53,6 +57,7 @@ export const SURFACE_PATHS: Record<Surface, readonly string[]> = {
   supplier: [
     '/',
     '/access',
+    '/account/recovery',
     '/applications',
     '/applications/edit',
     '/cases',
@@ -65,6 +70,7 @@ export const SURFACE_PATHS: Record<Surface, readonly string[]> = {
     '/inquiries/:id',
     '/inquiries/:id/quote',
     '/inventory',
+    '/notifications',
     '/onboarding',
     '/orders',
     '/orders/:id',
@@ -96,6 +102,7 @@ export const SURFACE_PATHS: Record<Surface, readonly string[]> = {
     '/inquiries',
     '/markets',
     '/merchants',
+    '/notifications',
     '/orders',
     '/orders/:id',
     '/products',

@@ -21,6 +21,46 @@ describe('parseProblemBody（与 mall problem.rs 对齐）', () => {
     });
   });
 
+  it('可选业务字段（current_version/available_qty/field_errors/details）解析保留', () => {
+    expect(
+      parseProblemBody(
+        JSON.stringify({
+          request_id: 'req-opt-0001',
+          code: 'STOCK_SHORT',
+          message: '库存不足',
+          retryable: false,
+          current_version: 'v9',
+          available_qty: 3,
+          field_errors: { quantity: '数量超过可用库存' },
+          details: { type: 'stock_conflict' },
+        }),
+      ),
+    ).toEqual({
+      request_id: 'req-opt-0001',
+      code: 'STOCK_SHORT',
+      message: '库存不足',
+      retryable: false,
+      current_version: 'v9',
+      available_qty: 3,
+      field_errors: { quantity: '数量超过可用库存' },
+      details: { type: 'stock_conflict' },
+    });
+  });
+
+  it('可选字段缺省不影响 Problem 成立；类型不符被忽略而非拒绝', () => {
+    const base = {
+      request_id: 'req-opt-0002',
+      code: 'PRICE_CHANGED',
+      message: '价格已变化',
+      retryable: true,
+    };
+    expect(parseProblemBody(JSON.stringify(base))).toEqual(base);
+    // 类型不符的可选字段被忽略，Problem 仍解析成功
+    expect(
+      parseProblemBody(JSON.stringify({ ...base, current_version: 9, available_qty: -1, field_errors: 'x' })),
+    ).toEqual(base);
+  });
+
   it('拒绝非 JSON / 非 Problem 形状', () => {
     expect(parseProblemBody('<html>502</html>')).toBeNull();
     expect(parseProblemBody('')).toBeNull();
