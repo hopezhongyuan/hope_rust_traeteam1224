@@ -1,0 +1,151 @@
+﻿章节,规则号,SQL字段,原状态,目标状态,动作与主体,守卫与结果
+02,U01,users.state,∅,active,用户注册,邮箱规范化且唯一，写验证令牌摘要。未验证不开放采购
+02,U02,users.state,active,locked,平台锁定,记录原因并撤销会话。冻结新操作，保留既有订单和账务
+02,U03,users.state,locked,active,平台解锁,核验恢复条件后重新登录，旧会话不复活
+02,U04,users.state,active,closed,平台注销,建议先确认存量履约和争议交接。保留必要业务凭证
+02,U04,users.state,locked,closed,平台注销,建议先确认存量履约和争议交接。保留必要业务凭证
+02,U05,files.scan_state,∅,pending,用户上传,文件通过类型和大小检查，暂不可下载
+02,U06,files.scan_state,pending,clean,系统扫描,扫描通过后仍须核验访问主体、用途及关联单据
+02,U07,files.scan_state,pending,blocked,系统隔离,扫描失败且判定不安全，禁止引用。重新上传生成新记录
+03,S01,applications.state,∅,interest,申请人登记,地区仅登记意向，保留市场版本，无店铺经营权
+03,S02,applications.state,∅,draft,申请人建档,开放地区或有效邀请。按注册地生成资料模板
+03,S03,applications.state,draft,pending,申请人提交,验证邮箱、证件、企业编号及重复申请，绑定商家与版本
+03,S04,applications.state,pending,rejected,平台退回,记录具体字段和退回原因，通知申请人
+03,S05,applications.state,pending,approved,平台通过,只审批当前有效申请，保存审核人，开通基础后台
+03,S06,merchants.state,∅,draft,系统建商家,正式建档时创建，意向登记不触发
+03,S07,merchants.state,draft,pending,商家送审,关联新申请版本，与 S03 同事务
+03,S07,merchants.state,rejected,pending,商家送审,关联新申请版本，与 S03 同事务
+03,S08,merchants.state,pending,rejected,平台退回,与 S04 同事务，禁止经营
+03,S09,merchants.state,pending,approved,平台通过,与 S05 同事务，开通成员权限并建立唯一店铺
+03,S10,merchants.state,approved,suspended,平台暂停,记录原因，阻止新询价、报价接受、上架和下单
+03,S11,merchants.state,suspended,approved,平台恢复,复核资质和市场条件，重新核验收款能力
+04,G01,revisions.state,∅,draft,商家编辑,首次发布或复制旧版，分配商品内唯一版本号
+04,G02,revisions.state,draft,pending,商家送审,校验英文内容、类目、SKU、销售方式、MOQ、运费资料
+04,G03,revisions.state,pending,rejected,平台驳回,必填原因。保留旧发布指针，修订时新建版本
+04,G04,revisions.state,pending,approved,平台通过,锁商品复核版本。通过只确认内容合规，上架另校验资格
+04,G05,products.state,∅,draft,商家建品,归属当前店铺，创建稳定商品身份
+04,G06,products.state,draft,live,商家上架,已审版本属于本商品且复核通过。违规下架须先获平台解除
+04,G06,products.state,off,live,商家上架,已审版本属于本商品且复核通过。违规下架须先获平台解除
+04,G07,products.state,live,live,平台换版,当前送审版通过且可售，原子切换 published_id 并刷新索引
+04,G08,products.state,live,off,商家或平台下架,立即停止新成交，保留历史快照，通知并清缓存
+06,Q01,inquiries.state,∅,supplier,买家询价,仅同店商品。提交数量、单位、目的地和期望交期，通知商家
+06,Q02,inquiries.state,supplier,buyer,商家报价,写不可变头行、有效期、费用和条款，指向新版本
+06,Q03,inquiries.state,buyer,buyer,商家改价,原报价仍有效且未被接受。新版本替代旧版，通知买家差异
+06,Q04,inquiries.state,buyer,supplier,买家议价,清空 current_quote，旧版立即失效，重新计响应时间
+06,Q05,inquiries.state,buyer,converted,买家接受,锁询价、检查最新版本及有效期，与 O01 和 I01 同事务
+06,Q06,inquiries.state,buyer,expired,系统判过期,数据库时间到达截止时刻，禁止接受
+06,Q07,inquiries.state,expired,supplier,买家求新价,清空旧指针，重新请求商家报价
+06,Q08,inquiries.state,supplier,refused,对方拒绝,商家在 supplier 拒绝询价，买家在 buyer 拒绝报价。记录原因
+06,Q08,inquiries.state,buyer,refused,对方拒绝,商家在 supplier 拒绝询价，买家在 buyer 拒绝报价。记录原因
+06,Q09,inquiries.state,supplier,withdrawn,买家撤回,尚在等商家处理，旧记录只读
+07,O01,orders.state,∅,pending,买家确认,直购或 Q05。创建订单、快照、明细、预占和支付截止时间
+07,O02,orders.state,pending,closing,买家取消或到期,先关闭新增付款入口，再查渠道，不立即释放库存
+07,O03,orders.state,pending,active,系统确认款,真实足额款可分配，联动 P05、R02、I02 和入账，关单中仅限核实原支付
+07,O03,orders.state,closing,active,系统确认款,真实足额款可分配，联动 P05、R02、I02 和入账，关单中仅限核实原支付
+07,O04,orders.state,closing,closed,系统确认未付,所有尝试确认未付且已不可继续扣款，或银行核查完毕。联动 I03
+07,O05,orders.state,active,completed,买家确认收货,已发货、无阻断争议，联动 H03 并记录 completed_at
+07,O06,orders.state,active,closed,系统全额退款,建议履约中全退后结束履约。发货与否决定能否自动退库存
+07,I01,reservations.state,∅,active,系统预占,按 SKU 升序，逐行条件更新。预占量增加，在库不变
+07,I02,reservations.state,active,consumed,系统消费,每行数量与成交行一致。在库和预占各减一次
+07,I03,reservations.state,active,released,系统释放,未付关闭只减预占。在库不变
+08,P01,orders.payment_state,∅,unpaid,系统建单,建单时无实收。银行指引也以未付开始
+08,P02,orders.payment_state,unpaid,processing,买家付款,创建尝试或进入银行核款，禁止并行尝试
+08,P03,orders.payment_state,unpaid,verifying,系统待核,渠道超时或事实冲突，保留库存并禁止再次扣款
+08,P03,orders.payment_state,processing,verifying,系统待核,渠道超时或事实冲突，保留库存并禁止再次扣款
+08,P04,orders.payment_state,processing,unpaid,系统确认失败,已确认未扣款。未到期且未关单才允许新尝试
+08,P04,orders.payment_state,verifying,unpaid,系统确认失败,已确认未扣款。未到期且未关单才允许新尝试
+08,P05,orders.payment_state,unpaid,paid,系统核款,合格实收首次分配，与 O03 原子提交
+08,P05,orders.payment_state,processing,paid,系统核款,合格实收首次分配，与 O03 原子提交
+08,P05,orders.payment_state,verifying,paid,系统核款,合格实收首次分配，与 O03 原子提交
+08,P06,orders.payment_state,paid,partial_refund,系统部分退,累计退款大于零且小于实收，以成功回执为准
+08,P06,orders.payment_state,partial_refund,partial_refund,系统部分退,累计退款大于零且小于实收，以成功回执为准
+08,P07,orders.payment_state,paid,refunded,系统全退,累计退款等于实收。阻止新退款和发货
+08,P07,orders.payment_state,partial_refund,refunded,系统全退,累计退款等于实收。阻止新退款和发货
+08,A01,attempts.state,∅,new,买家发起,仅在线、待付、未过期。先落请求号再调渠道
+08,A02,attempts.state,new,pending,渠道受理,记录渠道引用。回调已完成则忽略迟到的受理响应
+08,A03,attempts.state,new,unknown,系统超时,结果未知，按原号查单并触发 P03
+08,A03,attempts.state,pending,unknown,系统超时,结果未知，按原号查单并触发 P03
+08,A04,attempts.state,new,paid,渠道确认,首笔有效成功，校验并分配。迟到异常另记实收
+08,A04,attempts.state,pending,paid,渠道确认,首笔有效成功，校验并分配。迟到异常另记实收
+08,A04,attempts.state,unknown,paid,渠道确认,首笔有效成功，校验并分配。迟到异常另记实收
+08,A05,attempts.state,new,failed,渠道拒绝,明确失败且不会再扣款，按 P04 判断重试
+08,A05,attempts.state,pending,failed,渠道拒绝,明确失败且不会再扣款，按 P04 判断重试
+08,A05,attempts.state,unknown,failed,渠道拒绝,明确失败且不会再扣款，按 P04 判断重试
+08,A06,attempts.state,new,closed,渠道关单,已证实未付且不可扣款，复验后执行 O04
+08,A06,attempts.state,pending,closed,渠道关单,已证实未付且不可扣款，复验后执行 O04
+08,A06,attempts.state,unknown,closed,渠道关单,已证实未付且不可扣款，复验后执行 O04
+09,R01,receipts.state,∅,unmatched,系统登记,银行或支付渠道真实流水，按账户和交易号唯一登记
+09,R02,receipts.state,unmatched,matched,系统分配,订单仍可分配、无异常退款、账户币种金额一致，银行须双人复核
+09,R02,receipts.state,exception,matched,系统分配,订单仍可分配、无异常退款、账户币种金额一致，银行须双人复核
+09,R03,receipts.state,unmatched,exception,财务或系统,短款、多款、缺附言、付款人异常、重复实收或关单后到账
+09,R04,receipts.state,exception,returned,财务核退,未分配且退回回执确认，联动 X03
+09,X01,returns_unmatched.state,∅,pending,财务发起,先锁实收，核验未分配，双人批准后生成唯一退回指令
+09,X02,returns_unmatched.state,pending,unknown,系统待查,结果不明只能按原号查询，不允许匹配订单
+09,X03,returns_unmatched.state,pending,paid,渠道确认,有实际退回凭证，回写 R04 并记账
+09,X03,returns_unmatched.state,unknown,paid,渠道确认,有实际退回凭证，回写 R04 并记账
+09,X04,returns_unmatched.state,pending,failed,渠道失败,确认未退回，保持异常款并提示财务
+09,X04,returns_unmatched.state,unknown,failed,渠道失败,确认未退回，保持异常款并提示财务
+09,X05,returns_unmatched.state,failed,pending,财务重试,建议仅渠道明确支持同号重试时复核后重发，其他情况人工处理
+11,H01,orders.shipping_state,∅,waiting,系统建单,物流尚未开始，待支付时不可发货
+11,H02,orders.shipping_state,waiting,shipped,商家发货,锁单，已付且无冻结。校验承运商、运单号与发货时间
+11,H03,orders.shipping_state,shipped,received,买家确认,核验订单归属与争议状态，保存签收时间并执行 O05
+11,C01,orders.case_state,∅,none,系统建单,当前无售后
+11,C02,orders.case_state,none,open,买家申请,校验窗口、金额、证据和活动申请，联动 D01 或 D04
+11,C02,orders.case_state,resolved,open,买家申请,校验窗口、金额、证据和活动申请，联动 D01 或 D04
+11,C03,orders.case_state,open,resolved,系统结案,退款已确认或最终拒绝。无其他阻断才重评结算
+11,D01,cases.state,∅,open,买家提交,锁订单，发货前限全额。冻结结算并阻断未执行发货
+11,D02,cases.state,open,review,商家受理,记录处理人，受理不重置响应截止
+11,D03,cases.state,open,rejected,商家拒绝,必填理由，通知买家并显示申请介入入口
+11,D03,cases.state,review,rejected,商家拒绝,必填理由，通知买家并显示申请介入入口
+11,D04,cases.state,rejected,dispute,买家申诉,仅商家拒绝且无其他活跃单。恢复 C02 并冻结
+11,D05,cases.state,open,dispute,系统升级,48 小时未给出决定，转平台审核
+11,D05,cases.state,review,dispute,系统升级,48 小时未给出决定，转平台审核
+11,D06,cases.state,dispute,rejected,平台驳回,记录最终裁决与凭证，禁止按同一理由循环申诉
+11,D07,cases.state,open,refunding,商家同意或平台准退,商家仅处理 open 或 review，平台仅处理 dispute。锁定分项并创建退款
+11,D07,cases.state,review,refunding,商家同意或平台准退,商家仅处理 open 或 review，平台仅处理 dispute。锁定分项并创建退款
+11,D07,cases.state,dispute,refunding,商家同意或平台准退,商家仅处理 open 或 review，平台仅处理 dispute。锁定分项并创建退款
+11,D08,cases.state,refunding,failed,系统确认失败,保持冻结。未知结果仍处于 refunding
+11,D09,cases.state,failed,refunding,财务重试,原指令终态确认后重新核额并发新指令
+11,D10,cases.state,refunding,done,系统核销,回执成功、冲账及 C03 同事务
+12,F01,refunds.state,∅,pending,系统建指令,案件准退。锁订单、分配和既有退款，按商品、运费、税费预留额度
+12,F02,refunds.state,pending,unknown,系统待查,未收到明确结果，保留额度和冻结。只查询原退款号
+12,F03,refunds.state,pending,paid,渠道确认,验签并核对退款号、币种与金额，触发 D10、P06 或 P07
+12,F03,refunds.state,unknown,paid,渠道确认,验签并核对退款号、币种与金额，触发 D10、P06 或 P07
+12,F04,refunds.state,pending,failed,渠道确认失败,证实未退款，释放本指令占用额度，触发 D08，旧指令只读
+12,F04,refunds.state,unknown,failed,渠道确认失败,证实未退款，释放本指令占用额度，触发 D08，旧指令只读
+13,L01,orders.settlement_state,∅,waiting,系统建单,初始占位。只有可结算订单才进入候选查询
+13,L02,orders.settlement_state,waiting,frozen,系统冻结,活动售后、风险或人工冻结，禁止新出款
+13,L02,orders.settlement_state,ready,frozen,系统冻结,活动售后、风险或人工冻结，禁止新出款
+13,L03,orders.settlement_state,frozen,waiting,系统解冻,阻断全部解除且仍有应付，重新走资格检查
+13,L04,orders.settlement_state,waiting,ready,系统筛选,完成且窗口结束，无争议、已对平、应付为正、渠道允许
+13,L05,orders.settlement_state,ready,paying,财务批准,复核批次与账户后发起，禁止并行出款
+13,L06,orders.settlement_state,paying,paid,渠道确认,出款回执匹配，凭证、明细和状态同事务
+13,L07,orders.settlement_state,waiting,exception,系统挂起,差异或明确出款失败。保留底层指令，禁止重复出款
+13,L07,orders.settlement_state,frozen,exception,系统挂起,差异或明确出款失败。保留底层指令，禁止重复出款
+13,L07,orders.settlement_state,ready,exception,系统挂起,差异或明确出款失败。保留底层指令，禁止重复出款
+13,L07,orders.settlement_state,paying,exception,系统挂起,差异或明确出款失败。保留底层指令，禁止重复出款
+13,L08,orders.settlement_state,exception,waiting,财务复核,差异处理完毕且确认未出款，无在途指令，重新评估
+13,L09,orders.settlement_state,exception,paid,财务核实,原出款已成功，核对回执并补记唯一凭证
+13,Y01,payouts.state,∅,review,财务组批,只含同店同币种且无重复项，金额等于明细净和
+13,Y02,payouts.state,review,sending,财务复核,按订单 ID 排序加锁，全批重验，提交后才调渠道
+13,Y03,payouts.state,sending,unknown,系统查证,结果不明，禁止生成新批次，保留正在出款
+13,Y04,payouts.state,sending,paid,渠道确认,按请求号唯一核销，联动 L06 或 L09
+13,Y04,payouts.state,unknown,paid,渠道确认,按请求号唯一核销，联动 L06 或 L09
+13,Y05,payouts.state,sending,failed,渠道拒绝,确认为未出款后联动 L07
+13,Y05,payouts.state,unknown,failed,渠道拒绝,确认为未出款后联动 L07
+13,Y06,payouts.state,failed,review,财务复审,建议只在原号支持安全重试时复用原批，其他情形人工处置
+13,Z01,differences.state,∅,open,系统对账,缺单、重复、金额或币种不符，阻断关联批次
+13,Z02,differences.state,open,resolved,财务补核,记录原因、修正凭证、复核人。无未决差异才可对平
+14,B01,inbox.state,∅,new,渠道通知,校验原始签名和渠道账户，事件号唯一。持久化后才确认接收
+14,B02,inbox.state,new,processing,系统领取,当前到期任务，设置下次可恢复时间
+14,B02,inbox.state,error,processing,系统领取,当前到期任务，设置下次可恢复时间
+14,B03,inbox.state,processing,processing,系统回收,已过恢复期限，重新获取处理权，执行前复查领域事实
+14,B04,inbox.state,processing,done,系统处理,交易结果或异常款已登记。重复通知不重复扣库
+14,B05,inbox.state,processing,error,系统失败,保存失败证据和重试时间，资金异常立即告警
+14,T01,delivery.state,∅,ready,系统投递,与业务和 outbox 一并写入，按事件、目标、接收人唯一
+14,T02,delivery.state,ready,leased,系统领取,到达可用时间，生成租约令牌，增加次数
+14,T03,delivery.state,leased,leased,系统续租或接管,续租核验原令牌。过期重领时必须更换令牌
+14,T04,delivery.state,leased,done,系统确认,成功或已验证无需再发，按当前令牌确认
+14,T05,delivery.state,leased,ready,系统延迟,可重试失败，退避并释放本次租约
+14,T06,delivery.state,leased,failed,系统挂起,超过次数或不可自动恢复，人工待办
+14,T07,delivery.state,failed,ready,运营重放,复核外部结果后沿用原业务键，记录操作人

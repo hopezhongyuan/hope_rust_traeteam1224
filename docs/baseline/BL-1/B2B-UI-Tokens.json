@@ -1,0 +1,96 @@
+{
+  "version": "1.1.0",
+  "color": {
+    "ink": "#142B3D",
+    "muted": "#506476",
+    "canvas": "#F3F6F9",
+    "surface": "#FFFFFF",
+    "line": "#D9E2E9",
+    "control": "#718394",
+    "buyer": "#006B61",
+    "buyerHover": "#005249",
+    "supplier": "#1857A4",
+    "supplierHover": "#103F7A",
+    "admin": "#443A91",
+    "adminHover": "#32286D",
+    "success": "#14613F",
+    "warning": "#854A00",
+    "danger": "#B42318",
+    "focus": "#005FCC"
+  },
+  "spacingPx": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32,
+    48,
+    64
+  ],
+  "radiusPx": {
+    "control": 6,
+    "panel": 12,
+    "badge": 4
+  },
+  "typePx": {
+    "h1": [
+      32,
+      40
+    ],
+    "h1Compact": [
+      24,
+      32
+    ],
+    "h2": [
+      18,
+      26
+    ],
+    "body": [
+      16,
+      24
+    ],
+    "backend": [
+      14,
+      22
+    ],
+    "caption": [
+      13,
+      20
+    ]
+  },
+  "motionMs": {
+    "feedback": 160,
+    "drawer": 220,
+    "reduced": 0
+  },
+  "controlHeightPx": {
+    "buyer": 44,
+    "h5": 48,
+    "backend": 36,
+    "risk": 40
+  },
+  "viewportMinPx": [
+    320,
+    360,
+    600,
+    768,
+    1024,
+    1280
+  ],
+  "layoutPx": {
+    "maxWidth": 1320,
+    "sidebar": 224,
+    "rail": 72,
+    "header": 64,
+    "mobileBar": 64,
+    "tableHeader": 44,
+    "tableRow": 48,
+    "tableRowTall": 64,
+    "drawer": [
+      480,
+      640
+    ],
+    "dialog": 480
+  }
+}

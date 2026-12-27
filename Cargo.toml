@@ -1,0 +1,31 @@
+[workspace]
+members = ["app/mall", "crates/domain", "crates/business", "crates/adapters"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85.1"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+axum = "0.8"
+mall-adapters = { path = "crates/adapters" }
+mall-business = { path = "crates/business" }
+mall-domain = { path = "crates/domain" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = [
+    "io-util",
+    "macros",
+    "net",
+    "rt-multi-thread",
+    "signal",
+    "sync",
+    "time",
+] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+uuid = { version = "1", features = ["v4"] }

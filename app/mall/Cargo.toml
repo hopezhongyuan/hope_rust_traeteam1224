@@ -1,0 +1,24 @@
+[package]
+name = "mall"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mall"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+mall-adapters.workspace = true
+mall-business.workspace = true
+mall-domain.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
