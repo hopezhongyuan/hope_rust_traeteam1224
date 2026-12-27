@@ -578,3 +578,205 @@ fn status_and_dry_run_are_read_only() {
         "t"
     );
 }
+
+#[test]
+fn tcp_host_is_refused_before_any_connection() {
+    let cluster = Cluster::start("tcprefuse");
+    let migrations = cluster.migrations_dir("migrations");
+    write_migration(&migrations, "0001_ok.sql", "CREATE TABLE t1(id int);\n");
+
+    let out = Command::new(env!("CARGO_BIN_EXE_mall"))
+        .args(["migrate"])
+        .env("PGHOST", "127.0.0.1")
+        .env("PGPORT", PORT.to_string())
+        .env("PGUSER", &cluster.user)
+        .env("PGDATABASE", DB)
+        .env("MALL_MIGRATIONS_DIR", &migrations)
+        .env_remove("PGPASSWORD")
+        .output()
+        .expect("run mall over tcp");
+    assert_ne!(out.status.code(), Some(0), "TCP host 必须被拒绝");
+    let err = stderr_of(&out);
+    assert!(err.contains("refusing"), "stderr: {err}");
+    assert!(err.contains("Unix socket"), "stderr: {err}");
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_stat_activity WHERE application_name LIKE 'mall-migrate%'"
+        ),
+        "0",
+        "拒绝路径不得建立任何连接"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('mall_meta.schema_migrations') IS NULL"),
+        "t"
+    );
+
+    let ok = cluster.mall(&["migrate"], &migrations);
+    assert_eq!(ok.status.code(), Some(0), "stderr: {}", stderr_of(&ok));
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('public.t1') IS NULL"),
+        "f",
+        "Unix socket 连接必须仍然正常"
+    );
+}
+
+#[test]
+fn script_referencing_advisory_locks_is_rejected_and_never_unlocks() {
+    let cluster = Cluster::start("advisoryscript");
+    let migrations = cluster.migrations_dir("migrations");
+    write_migration(
+        &migrations,
+        "0001_unlock.sql",
+        "CREATE TABLE t_unlock(id int);\nSELECT pg_advisory_unlock_all();\nSELECT pg_sleep(2);\n",
+    );
+
+    let first = cluster.mall_spawn(&["migrate"], &migrations);
+    let second = cluster.mall_spawn(&["migrate"], &migrations);
+    let first_out = first.wait_with_output().expect("wait first");
+    let second_out = second.wait_with_output().expect("wait second");
+
+    for out in [&first_out, &second_out] {
+        assert_ne!(
+            out.status.code(),
+            Some(0),
+            "脚本引用 advisory lock 函数必须被静态拒绝"
+        );
+        let err = stderr_of(out);
+        assert!(err.contains("advisory"), "stderr: {err}");
+    }
+
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'"),
+        "0",
+        "任何进程都不得取得或释放迁移锁"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('mall_meta.schema_migrations') IS NULL"),
+        "t"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('public.t_unlock') IS NULL"),
+        "t",
+        "被拒绝的脚本不得执行"
+    );
+}
+
+#[test]
+fn advisory_lock_is_held_on_a_dedicated_connection() {
+    let cluster = Cluster::start("lockconn");
+    let migrations = cluster.migrations_dir("migrations");
+    write_migration(
+        &migrations,
+        "0001_slow.sql",
+        "CREATE TABLE t_lock_probe(id int);\nSELECT pg_sleep(3);\n",
+    );
+
+    let status = cluster.mall(&["migrate", "--status"], &migrations);
+    assert_eq!(
+        status.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&status)
+    );
+    let key = stdout_of(&status)
+        .split("advisory_lock_key=")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|raw| raw.parse::<i64>().ok())
+        .expect("status 输出必须包含 advisory_lock_key");
+
+    let runner = cluster.mall_spawn(&["migrate"], &migrations);
+
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let holder = loop {
+        let row = cluster.scalar(&format!(
+            "SELECT coalesce((SELECT a.application_name || '|' || replace(a.query, E'\\n', ' ') \
+             FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid \
+             WHERE l.locktype = 'advisory' AND ((l.classid::bigint << 32) | l.objid::bigint) = {key}), 'none') \
+             || '#' || (SELECT count(*) FROM pg_stat_activity \
+             WHERE application_name = 'mall-migrate' AND query LIKE '%pg_sleep%')"
+        ));
+        let (holder, workers) = row.split_once('#').expect("probe row");
+        if holder != "none" && workers == "1" {
+            break holder.to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "未在超时内观察到锁与工作连接: {row}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+
+    let (holder_app, holder_query) = holder.split_once('|').expect("holder row");
+    assert_eq!(holder_app, "mall-migrate-lock", "迁移锁必须握在专用连接上");
+    assert!(
+        !holder_query.contains("pg_sleep"),
+        "锁连接不得执行迁移脚本: {holder_query}"
+    );
+
+    let second = cluster.mall(&["migrate"], &migrations);
+    assert_ne!(second.status.code(), Some(0), "第二进程必须失败");
+    assert!(
+        stderr_of(&second).contains("advisory lock"),
+        "stderr: {}",
+        stderr_of(&second)
+    );
+
+    let out = runner.wait_with_output().expect("wait runner");
+    assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr_of(&out));
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM mall_meta.schema_migrations"),
+        "1"
+    );
+}
+
+#[test]
+fn session_settings_do_not_leak_between_migrations() {
+    let cluster = Cluster::start("guc");
+    let migrations = cluster.migrations_dir("migrations");
+    write_migration(
+        &migrations,
+        "0001_guc.sql",
+        "CREATE TABLE t1(id int);\nSET TimeZone='Asia/Shanghai';\nSET DateStyle='SQL, DMY';\n",
+    );
+    write_migration(
+        &migrations,
+        "0002_date.sql",
+        "CREATE TABLE t2(d date);\nINSERT INTO t2 VALUES ('01/02/2026');\n",
+    );
+
+    let out = cluster.mall(&["migrate"], &migrations);
+    assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr_of(&out));
+    assert_eq!(
+        cluster.scalar("SELECT to_char(d, 'YYYY-MM-DD') FROM t2"),
+        "2026-01-02",
+        "0001 的 DateStyle='SQL, DMY' 不得影响 0002"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM mall_meta.schema_migrations"),
+        "2"
+    );
+}
+
+#[test]
+fn symlinked_migration_file_is_rejected_without_execution() {
+    let cluster = Cluster::start("symlink");
+    let migrations = cluster.migrations_dir("migrations");
+    let outside = cluster.dir.join("outside.sql");
+    fs::write(&outside, "CREATE TABLE t_symlink_target(id int);\n").expect("write outside file");
+    std::os::unix::fs::symlink(&outside, migrations.join("0001_link.sql")).expect("create symlink");
+
+    let out = cluster.mall(&["migrate"], &migrations);
+    assert_ne!(out.status.code(), Some(0), "符号链接必须被拒绝");
+    let err = stderr_of(&out);
+    assert!(err.contains("symbolic link"), "stderr: {err}");
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('public.t_symlink_target') IS NULL"),
+        "t",
+        "链接目标不得被执行"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('mall_meta.schema_migrations') IS NULL"),
+        "t"
+    );
+}

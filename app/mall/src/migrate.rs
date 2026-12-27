@@ -6,8 +6,19 @@
 //! 不做自动回滚；并发执行用会话级 advisory lock 串行化，取不到锁立即非零退出。
 //! `mall serve` 不调用本模块。
 //!
-//! 数据库访问全部走 SQLx（架构基线）：单连接、运行时 `query`/`query_scalar`/`raw_sql`，
+//! 数据库访问全部走 SQLx（架构基线）：运行时 `query`/`query_scalar`/`raw_sql`，
 //! 不使用编译期查询宏，因此不需要数据库连接或 `.sqlx` 离线缓存。
+//!
+//! 安全约束（SEC01-I002-01..04）：
+//! 1. 本构建为 `tls-none`，因此**只接受 Unix socket**：`PGHOST` 必须是绝对路径（socket 目录），
+//!    任何主机名或 IP 在连接前即被拒绝，不存在 TCP 明文传输 SQL 或口令的可能。
+//!    切换点：未来确需 TCP 时，先在 `Cargo.toml` 打开 `sqlx` 的 TLS feature（如 `tls-rustls-ring`），
+//!    再放宽此处校验并补充 TLS 用例；在此之前硬拒绝是唯一安全选项。
+//! 2. 迁移锁握在**专用连接**（`mall-migrate-lock`）上，这条连接只执行 advisory lock 语句，
+//!    绝不执行迁移脚本；迁移脚本内出现任何 advisory lock 函数会被静态拒绝。
+//! 3. 每个迁移版本使用**独立连接**，前一个脚本设置的会话 GUC（`TimeZone`、`DateStyle` 等）
+//!    不会带到下一个版本。
+//! 4. `.sql` 必须是迁移目录内的普通文件：符号链接（lstat 判定）与解析后越出目录的路径一律拒绝。
 
 use std::fmt;
 use std::fs;
@@ -27,6 +38,11 @@ const REQUIRED_SERVER_MAJOR: i64 = 17;
 
 const DEFAULT_MIGRATIONS_DIR: &str = "db/migrations";
 const DEFAULT_CONNECT_TIMEOUT_SECS: u64 = 300;
+
+/// 迁移锁专用连接的应用名：只执行 advisory lock 语句。
+const LOCK_APP_NAME: &str = "mall-migrate-lock";
+/// 版本表读写与迁移脚本连接的应用名。
+const WORK_APP_NAME: &str = "mall-migrate";
 
 /// 版本表放在 `mall` 之外，保住 70 表 / 571 字段口径（I0-冻结包 B.2）。
 const VERSION_TABLE_SQL: &str = "CREATE SCHEMA mall_meta;
@@ -58,6 +74,9 @@ pub enum MigrateMode {
 #[derive(Debug)]
 pub enum MigrateError {
     Config(String),
+    NonSocketHost {
+        host: String,
+    },
     Io {
         path: PathBuf,
         source: io::Error,
@@ -67,6 +86,13 @@ pub enum MigrateError {
     },
     InvalidFileName {
         name: String,
+    },
+    Symlink {
+        name: String,
+    },
+    OutsideDirectory {
+        name: String,
+        resolved: PathBuf,
     },
     NoMigrations {
         dir: PathBuf,
@@ -83,6 +109,11 @@ pub enum MigrateError {
     TransactionStatement {
         version: String,
         keyword: String,
+        offset: usize,
+    },
+    AdvisoryLockReference {
+        version: String,
+        identifier: String,
         offset: usize,
     },
     UnknownApplied {
@@ -118,7 +149,7 @@ impl MigrateError {
     /// 配置类错误退出码 2（与 `mall serve` 一致），其余运行期失败退出码 1。
     pub fn exit_code(&self) -> i32 {
         match self {
-            Self::Config(_) => 2,
+            Self::Config(_) | Self::NonSocketHost { .. } => 2,
             _ => 1,
         }
     }
@@ -128,6 +159,12 @@ impl fmt::Display for MigrateError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Config(message) => write!(formatter, "configuration error: {message}"),
+            Self::NonSocketHost { host } => write!(
+                formatter,
+                "refusing to connect to {host:?}: this build has no TLS backend (sqlx tls-none), \
+                 so only a Unix socket directory is accepted (PGHOST must be an absolute path); \
+                 SQL and passwords must never travel in cleartext over TCP"
+            ),
             Self::Io { path, source } => {
                 write!(formatter, "cannot read {}: {source}", path.display())
             }
@@ -139,6 +176,15 @@ impl fmt::Display for MigrateError {
             Self::InvalidFileName { name } => write!(
                 formatter,
                 "invalid migration file name {name}: expected NNNN_<slug>.sql with a 4-digit number and a lowercase slug"
+            ),
+            Self::Symlink { name } => write!(
+                formatter,
+                "migration entry {name} is a symbolic link; migrations must be regular files inside the migrations directory"
+            ),
+            Self::OutsideDirectory { name, resolved } => write!(
+                formatter,
+                "migration entry {name} resolves to {} outside the migrations directory",
+                resolved.display()
             ),
             Self::NoMigrations { dir } => {
                 write!(formatter, "no migration files found in {}", dir.display())
@@ -162,6 +208,15 @@ impl fmt::Display for MigrateError {
             } => write!(
                 formatter,
                 "migration {version} must not contain transaction statements (found {keyword} at byte {offset})"
+            ),
+            Self::AdvisoryLockReference {
+                version,
+                identifier,
+                offset,
+            } => write!(
+                formatter,
+                "migration {version} must not reference advisory lock functions (found {identifier} at byte {offset}); \
+                 the migration lock is held on a dedicated connection"
             ),
             Self::UnknownApplied { version } => write!(
                 formatter,
@@ -225,8 +280,14 @@ pub struct TransactionStatement {
     pub offset: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdvisoryLockReference {
+    pub identifier: String,
+    pub offset: usize,
+}
+
 struct Settings {
-    host: String,
+    socket_dir: String,
     port: u16,
     user: String,
     database: String,
@@ -239,8 +300,12 @@ pub async fn run(mode: MigrateMode) -> Result<(), MigrateError> {
     let settings = settings_from_env()?;
     let disk = load_migrations(&settings.migrations_dir)?;
 
-    let mut connection = connect(&settings).await?;
-    let (server_number, server_name) = server_version(&mut connection).await?;
+    let (server_number, server_name) = {
+        let mut probe = connect(&settings, WORK_APP_NAME).await?;
+        let version = server_version(&mut probe).await;
+        let _ = probe.close().await;
+        version?
+    };
     let major = server_number / 10_000;
     if major != REQUIRED_SERVER_MAJOR {
         return Err(MigrateError::ServerVersion {
@@ -251,15 +316,13 @@ pub async fn run(mode: MigrateMode) -> Result<(), MigrateError> {
 
     println!(
         "mall migrate: target host={} port={} database={} user={} server={} advisory_lock_key={ADVISORY_LOCK_KEY}",
-        settings.host, settings.port, settings.database, settings.user, server_name
+        settings.socket_dir, settings.port, settings.database, settings.user, server_name
     );
 
-    let outcome = match mode {
-        MigrateMode::Apply => apply(&mut connection, &disk).await,
-        MigrateMode::Status | MigrateMode::DryRun => report(&mut connection, &disk, mode).await,
-    };
-    let _ = connection.close().await;
-    outcome
+    match mode {
+        MigrateMode::Apply => apply(&settings, &disk).await,
+        MigrateMode::Status | MigrateMode::DryRun => report(&settings, &disk, mode).await,
+    }
 }
 
 fn settings_from_env() -> Result<Settings, MigrateError> {
@@ -268,7 +331,11 @@ fn settings_from_env() -> Result<Settings, MigrateError> {
             .ok()
             .filter(|value| !value.trim().is_empty())
     };
-    let host = required(&lookup, "PGHOST")?;
+    let socket_dir = required(&lookup, "PGHOST")?;
+    // SEC01-I002-01：tls-none 构建只接受 Unix socket，连接前拒绝任何主机名/IP。
+    if !socket_dir.starts_with('/') {
+        return Err(MigrateError::NonSocketHost { host: socket_dir });
+    }
     let database = required(&lookup, "PGDATABASE")?;
     let user = required(&lookup, "PGUSER")?;
 
@@ -297,7 +364,7 @@ fn settings_from_env() -> Result<Settings, MigrateError> {
         .unwrap_or_else(|| PathBuf::from(DEFAULT_MIGRATIONS_DIR));
 
     Ok(Settings {
-        host,
+        socket_dir,
         port,
         user,
         database,
@@ -321,19 +388,19 @@ fn database(context: &str, source: sqlx::Error) -> MigrateError {
     }
 }
 
-async fn connect(settings: &Settings) -> Result<PgConnection, MigrateError> {
+/// 只经 Unix socket 建连（`socket_dir` 已在 `settings_from_env` 校验为绝对路径）。
+async fn connect(
+    settings: &Settings,
+    application_name: &str,
+) -> Result<PgConnection, MigrateError> {
     let mut options = PgConnectOptions::new()
         .username(&settings.user)
         .database(&settings.database)
         .port(settings.port)
-        .application_name("mall-migrate")
+        .socket(&settings.socket_dir)
+        .application_name(application_name)
         // 语句文本不进日志，迁移器自身只打印版本、校验和与耗时。
         .disable_statement_logging();
-    options = if settings.host.starts_with('/') {
-        options.socket(&settings.host)
-    } else {
-        options.host(&settings.host)
-    };
     if let Some(password) = &settings.password {
         options = options.password(password);
     }
@@ -368,26 +435,36 @@ async fn server_version(connection: &mut PgConnection) -> Result<(i64, String), 
     Ok((number, name))
 }
 
-async fn apply(connection: &mut PgConnection, disk: &[MigrationFile]) -> Result<(), MigrateError> {
-    if !try_lock(connection).await? {
+async fn apply(settings: &Settings, disk: &[MigrationFile]) -> Result<(), MigrateError> {
+    // SEC01-I002-02：锁握在专用连接上，这条连接只跑 advisory lock 语句。
+    let mut lock_connection = connect(settings, LOCK_APP_NAME).await?;
+    if !try_lock(&mut lock_connection).await? {
+        let _ = lock_connection.close().await;
         return Err(MigrateError::LockUnavailable {
             key: ADVISORY_LOCK_KEY,
         });
     }
-    let outcome = apply_locked(connection, disk).await;
-    let _ = unlock(connection).await;
+    let outcome = apply_locked(settings, disk).await;
+    let _ = unlock(&mut lock_connection).await;
+    let _ = lock_connection.close().await;
     outcome
 }
 
-async fn apply_locked(
-    connection: &mut PgConnection,
-    disk: &[MigrationFile],
-) -> Result<(), MigrateError> {
-    ensure_version_table(connection).await?;
-    let applied = read_applied(connection).await?;
-    check_schema_state(connection, applied.len()).await?;
-    let pending = plan(disk, &applied)?;
+async fn apply_locked(settings: &Settings, disk: &[MigrationFile]) -> Result<(), MigrateError> {
+    let applied = {
+        let mut meta = connect(settings, WORK_APP_NAME).await?;
+        let result = async {
+            ensure_version_table(&mut meta).await?;
+            let applied = read_applied(&mut meta).await?;
+            check_schema_state(&mut meta, applied.len()).await?;
+            Ok::<Vec<AppliedVersion>, MigrateError>(applied)
+        }
+        .await;
+        let _ = meta.close().await;
+        result?
+    };
 
+    let pending = plan(disk, &applied)?;
     if pending.is_empty() {
         let current = applied
             .last()
@@ -398,13 +475,21 @@ async fn apply_locked(
     }
 
     for migration in &pending {
-        apply_one(connection, migration).await?;
+        apply_one(settings, migration).await?;
     }
     println!("mall migrate: applied {} migration(s)", pending.len());
     Ok(())
 }
 
-async fn apply_one(
+async fn apply_one(settings: &Settings, migration: &MigrationFile) -> Result<(), MigrateError> {
+    // SEC01-I002-03：每个版本独立连接，前一个脚本的会话 GUC 不会泄漏到下一个版本。
+    let mut connection = connect(settings, WORK_APP_NAME).await?;
+    let outcome = apply_on_connection(&mut connection, migration).await;
+    let _ = connection.close().await;
+    outcome
+}
+
+async fn apply_on_connection(
     connection: &mut PgConnection,
     migration: &MigrationFile,
 ) -> Result<(), MigrateError> {
@@ -545,6 +630,17 @@ async fn unlock(connection: &mut PgConnection) -> Result<(), MigrateError> {
 }
 
 async fn report(
+    settings: &Settings,
+    disk: &[MigrationFile],
+    mode: MigrateMode,
+) -> Result<(), MigrateError> {
+    let mut connection = connect(settings, WORK_APP_NAME).await?;
+    let outcome = report_on_connection(&mut connection, disk, mode).await;
+    let _ = connection.close().await;
+    outcome
+}
+
+async fn report_on_connection(
     connection: &mut PgConnection,
     disk: &[MigrationFile],
     mode: MigrateMode,
@@ -587,8 +683,13 @@ fn hex_digest(bytes: &[u8]) -> String {
     out
 }
 
-/// 读取迁移目录并校验：文件名、编号从 0001 起连续、文件为 UTF-8、不得自带事务语句。
+/// 读取迁移目录并校验：文件名、符号链接与目录内路径、编号从 0001 起连续、文件为 UTF-8、
+/// 不得自带事务语句、不得引用 advisory lock 函数。
 pub fn load_migrations(dir: &Path) -> Result<Vec<MigrationFile>, MigrateError> {
+    let root = fs::canonicalize(dir).map_err(|source| MigrateError::Io {
+        path: dir.to_path_buf(),
+        source,
+    })?;
     let entries = fs::read_dir(dir).map_err(|source| MigrateError::Io {
         path: dir.to_path_buf(),
         source,
@@ -609,13 +710,30 @@ pub fn load_migrations(dir: &Path) -> Result<Vec<MigrationFile>, MigrateError> {
         let (number, version) = parse_version(stem)
             .ok_or_else(|| MigrateError::InvalidFileName { name: name.clone() })?;
 
-        let bytes = fs::read(&path).map_err(|source| MigrateError::Io {
+        // SEC01-I002-04：lstat 判定符号链接并确认解析后的真实路径仍在迁移目录内。
+        let metadata = fs::symlink_metadata(&path).map_err(|source| MigrateError::Io {
             path: path.clone(),
             source,
         })?;
+        if metadata.file_type().is_symlink() {
+            return Err(MigrateError::Symlink { name });
+        }
+        let resolved = fs::canonicalize(&path).map_err(|source| MigrateError::Io {
+            path: path.clone(),
+            source,
+        })?;
+        if !resolved.starts_with(&root) {
+            return Err(MigrateError::OutsideDirectory { name, resolved });
+        }
+
+        let bytes = fs::read(&resolved).map_err(|source| MigrateError::Io {
+            path: resolved.clone(),
+            source,
+        })?;
         let checksum = hex_digest(&bytes);
-        let sql =
-            String::from_utf8(bytes).map_err(|_| MigrateError::NotUtf8 { path: path.clone() })?;
+        let sql = String::from_utf8(bytes).map_err(|_| MigrateError::NotUtf8 {
+            path: resolved.clone(),
+        })?;
 
         if let Some(statement) = find_transaction_statements(&sql).into_iter().next() {
             return Err(MigrateError::TransactionStatement {
@@ -624,11 +742,18 @@ pub fn load_migrations(dir: &Path) -> Result<Vec<MigrationFile>, MigrateError> {
                 offset: statement.offset,
             });
         }
+        if let Some(reference) = find_advisory_lock_references(&sql).into_iter().next() {
+            return Err(MigrateError::AdvisoryLockReference {
+                version,
+                identifier: reference.identifier,
+                offset: reference.offset,
+            });
+        }
 
         files.push(MigrationFile {
             number,
             version,
-            path,
+            path: resolved,
             sql,
             checksum,
         });
@@ -733,6 +858,36 @@ fn version_number(version: &str) -> u32 {
         .split_once('_')
         .and_then(|(number, _)| number.parse().ok())
         .unwrap_or(u32::MAX)
+}
+
+/// 静态拒绝迁移脚本中的 advisory lock 函数（`pg_advisory*` / `pg_try_advisory*`）。
+///
+/// 扫描原始文本，包含注释、字符串与 `$$` 引用体：这些位置同样可能执行解锁语句，
+/// 而迁移锁握在专用连接上，脚本既不允许也不需要触碰它。
+pub fn find_advisory_lock_references(sql: &str) -> Vec<AdvisoryLockReference> {
+    let bytes = sql.as_bytes();
+    let mut found = Vec::new();
+    let mut pos = 0usize;
+    while pos < bytes.len() {
+        let byte = bytes[pos];
+        if !(byte.is_ascii_alphabetic() || byte == b'_') {
+            pos += 1;
+            continue;
+        }
+        let start = pos;
+        while pos < bytes.len() && (bytes[pos].is_ascii_alphanumeric() || bytes[pos] == b'_') {
+            pos += 1;
+        }
+        let identifier = &sql[start..pos];
+        let lower = identifier.to_ascii_lowercase();
+        if lower.starts_with("pg_advisory") || lower.starts_with("pg_try_advisory") {
+            found.push(AdvisoryLockReference {
+                identifier: identifier.to_owned(),
+                offset: start,
+            });
+        }
+    }
+    found
 }
 
 /// 扫描 SQL 文本，返回**顶层**事务控制语句（迁移文件禁止自带 BEGIN/COMMIT）。
@@ -930,6 +1085,14 @@ mod tests {
         dir
     }
 
+    fn baseline_path() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .expect("workspace root")
+            .join("db/migrations/0001_baseline_v1_3.sql")
+    }
+
     #[test]
     fn checksum_matches_nist_sha256_vectors() {
         assert_eq!(
@@ -1040,6 +1203,66 @@ mod tests {
     }
 
     #[test]
+    fn load_rejects_symlinked_entries() {
+        let dir = temp_dir("symlink");
+        let outside_dir = temp_dir("symlink-outside");
+        let outside = outside_dir.join("outside.sql");
+        fs::write(&outside, "CREATE TABLE t_outside(id int);\n").expect("write outside");
+        std::os::unix::fs::symlink(&outside, dir.join("0001_link.sql")).expect("create symlink");
+
+        match load_migrations(&dir) {
+            Err(MigrateError::Symlink { name }) => assert_eq!(name, "0001_link.sql"),
+            other => panic!("expected symlink error, got {other:?}"),
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&outside_dir);
+    }
+
+    #[test]
+    fn load_rejects_files_referencing_advisory_locks() {
+        let dir = temp_dir("advisory");
+        fs::write(
+            dir.join("0001_unlock.sql"),
+            "CREATE TABLE a(id int);\nSELECT pg_advisory_unlock_all();\nSELECT pg_sleep(1);\n",
+        )
+        .expect("write");
+        match load_migrations(&dir) {
+            Err(MigrateError::AdvisoryLockReference {
+                version,
+                identifier,
+                ..
+            }) => {
+                assert_eq!(version, "0001_unlock");
+                assert_eq!(identifier, "pg_advisory_unlock_all");
+            }
+            other => panic!("expected advisory lock reference error, got {other:?}"),
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn advisory_lock_references_are_found_anywhere() {
+        let cases = [
+            "SELECT pg_advisory_unlock_all();",
+            "select PG_ADVISORY_LOCK(1);",
+            "SELECT pg_try_advisory_lock(1);",
+            "-- pg_advisory_unlock_all()\nSELECT 1;",
+            "DO $$ BEGIN PERFORM pg_advisory_unlock_all(); END $$;",
+            "INSERT INTO t(note) VALUES ('pg_advisory_unlock_all()');",
+        ];
+        for sql in cases {
+            assert_eq!(
+                find_advisory_lock_references(sql).len(),
+                1,
+                "must reject: {sql}"
+            );
+        }
+        assert!(find_advisory_lock_references("CREATE TABLE t(advisory_note text);").is_empty());
+        assert!(find_advisory_lock_references("SELECT pg_sleep(1);").is_empty());
+    }
+
+    #[test]
     fn plan_returns_pending_versions_for_a_clean_prefix() {
         let disk = vec![
             file(1, "0001_a", "aa"),
@@ -1126,17 +1349,17 @@ mod tests {
     }
 
     #[test]
-    fn baseline_migration_file_has_no_transaction_statements() {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .and_then(Path::parent)
-            .expect("workspace root")
-            .join("db/migrations/0001_baseline_v1_3.sql");
-        let sql = fs::read_to_string(&path).expect("read baseline migration");
+    fn baseline_migration_file_is_clean() {
+        let sql = fs::read_to_string(baseline_path()).expect("read baseline migration");
         assert!(
             find_transaction_statements(&sql).is_empty(),
             "found: {:?}",
             find_transaction_statements(&sql)
+        );
+        assert!(
+            find_advisory_lock_references(&sql).is_empty(),
+            "found: {:?}",
+            find_advisory_lock_references(&sql)
         );
         assert!(sql.contains("CREATE SCHEMA mall;"));
         assert!(sql.contains("CREATE ROLE mall_command NOLOGIN;"));
@@ -1145,6 +1368,13 @@ mod tests {
     #[test]
     fn config_errors_exit_with_code_two() {
         assert_eq!(MigrateError::Config("x".to_owned()).exit_code(), 2);
+        assert_eq!(
+            MigrateError::NonSocketHost {
+                host: "127.0.0.1".to_owned()
+            }
+            .exit_code(),
+            2
+        );
         assert_eq!(MigrateError::UnregisteredSchema.exit_code(), 1);
         assert_eq!(
             MigrateError::LockUnavailable {
@@ -1154,5 +1384,12 @@ mod tests {
             1
         );
         assert_eq!(MigrateError::ConnectTimeout { secs: 1 }.exit_code(), 1);
+        assert_eq!(
+            MigrateError::Symlink {
+                name: "0001_link.sql".to_owned()
+            }
+            .exit_code(),
+            1
+        );
     }
 }

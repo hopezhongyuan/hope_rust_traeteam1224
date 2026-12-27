@@ -22,8 +22,10 @@ sha2 = "=0.10.9"
 # 关闭默认特性：不启用编译期查询宏（macros）与 sqlx 自带 migrate/json/any，
 # 迁移器只用运行时 query/query_scalar/raw_sql，无需数据库或 .sqlx 离线缓存。
 # TLS 选型：tls-none。I0-02 目标库为私有 Unix socket、TCP 关闭，无 TLS 需求；
-# 引入 rustls/ring 或 native-tls 会增加原生编译依赖与供应链面，且当前无 TCP 部署可验证，
-# TLS 后端待真实部署环境确定后按需开启（改 feature 即可，无需改代码）。
+# 引入 rustls/ring 或 native-tls 会增加原生编译依赖与供应链面，且当前无 TCP 部署可验证。
+# 安全约束（SEC01-I002-01）：tls-none 下 `mall migrate` 只接受 PGHOST 为绝对路径的 Unix socket 目录，
+# 主机名/IP 在连接前即被拒绝，杜绝 TCP 明文传输 SQL 或口令。
+# 切换点：确需 TCP 时先在此打开 TLS feature（如 tls-rustls-ring），再放宽 migrate 的 host 校验并补 TLS 用例。
 sqlx = { version = "=0.8.6", default-features = false, features = [
     "postgres",
     "runtime-tokio",
