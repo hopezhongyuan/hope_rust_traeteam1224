@@ -7,7 +7,8 @@ pub const USAGE: &str = "usage: mall <serve|migrate|verify|--help>
   migrate  run database migrations once (target from PGHOST, PGPORT, PGUSER, PGDATABASE)
              --status   list applied and pending migrations without changing anything
              --dry-run  show what would be applied without changing anything
-  verify   verify database schema (not implemented in I0-01)
+  verify   run B2B-Verify.sql then compare catalog (70 tables / 571 columns / 7 roles / RLS FORCE)
+           target from PGHOST, PGPORT, PGUSER, PGDATABASE; exit 0 pass / 1 script failed / 3 catalog mismatch
   --help   show this help";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,11 +119,11 @@ where
                 error.exit_code()
             }
         },
-        Command::Verify => match crate::verify::run() {
+        Command::Verify => match crate::verify::run().await {
             Ok(()) => 0,
             Err(error) => {
                 eprintln!("mall verify: {error}");
-                2
+                error.exit_code()
             }
         },
     }

@@ -20,8 +20,25 @@ const DEFAULT_HOSTS: SurfaceHosts = {
   admin: 'admin.localhost',
 };
 
+/** 只声明三端 Host 三个键：默认参数不得把整个 `import.meta.env` 对象带进产物。 */
+export interface SurfaceHostEnv {
+  readonly VITE_BUYER_HOST?: string | undefined;
+  readonly VITE_SUPPLIER_HOST?: string | undefined;
+  readonly VITE_ADMIN_HOST?: string | undefined;
+}
+
+function defaultHostEnv(): SurfaceHostEnv {
+  // 逐个显式读取三个声明键：Vite 只内联这三处属性访问，
+  // 其他未声明的 VITE_* 变量不会随 `import.meta.env` 整对象进入构建产物。
+  return {
+    VITE_BUYER_HOST: import.meta.env.VITE_BUYER_HOST,
+    VITE_SUPPLIER_HOST: import.meta.env.VITE_SUPPLIER_HOST,
+    VITE_ADMIN_HOST: import.meta.env.VITE_ADMIN_HOST,
+  };
+}
+
 /** 各端配置的 Host，取值来自 Vite 环境变量，缺省与 .env.example / mall 默认值一致。 */
-export function configuredHosts(env: ImportMetaEnv = import.meta.env): SurfaceHosts {
+export function configuredHosts(env: SurfaceHostEnv = defaultHostEnv()): SurfaceHosts {
   const read = (value: string | undefined, fallback: string): string => {
     const trimmed = value?.trim();
     return trimmed ? trimmed.toLowerCase() : fallback;

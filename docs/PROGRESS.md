@@ -146,3 +146,12 @@
 - normalizeHost 不再 trimEnd 主机段："buyer.test :443" 与 Rust split_once 口径一致
   经比较不命中而拒绝（前端 resolveSurface null、服务端 404）；端口段空格仍为非法。
 - hosts.test.ts 与 docs/PROGRESS.md 中过期的"12 条共用路径"改为 14。
+
+## I0-04 CI、隔离测试库与验证工具（2026-12-27，Rust-01）
+
+- 分支 `feat/i0-04-ci`（自 `8fdd05b5` / feat/i0-03-web HEAD 新建）；未改基线文档、迁移文件、`docs/baseline`，未新增 Rust 生产依赖，未接入真实 GitHub 仓库或触发远程流水线。
+- `.github/workflows/ci.yml`：四组作业（前端、Rust、基线与契约校验、嵌入校验）；PostgreSQL 17 service container 每作业独立声明；每个迁移/verify 集成测试另起独立临时集群（0001 的 7 个角色集群共享，同集群第二个 mall 库必失败）；缓存 pnpm store（setup-node cache: pnpm）与 cargo registry；全部步骤 fail-closed。
+- `mall verify`：嵌入只读 `B2B-Verify.sql` 直接执行（不嵌套事务，脚本自带 BEGIN…ROLLBACK），随后按 `db/verify/expected_catalog.txt` 做目录比对（70 表 / 571 字段 / 7 角色 / 70 表 RLS+FORCE）；退出码 0 通过 / 1 脚本失败 / 2 配置错误 / 3 目录不一致。隔离临时 PG17 实测：正常库 0、改坏字段名 3、空库 1。
+- `ops/perf/k6/`：商品读取 2,000 QPS P95≤200ms、搜索 300 QPS P95≤500ms、建单 100 TPS P95≤500ms、混合 60 分钟 1,000/150/50 四份脚本骨架与 README；仅 `k6 inspect` 确认可加载，本轮未压测、未产生性能结论。
+- 技术债清理：根 `.npmrc` 固定 npmjs registry；`hosts.ts` 默认参数只显式读取三个 `VITE_*_HOST` 键（新增构建产物内联范围测试证明未声明 `VITE_*` 不进入产物）；Vite dev server 绑定 `127.0.0.1`；`build.rs` 对生成 URL 做 Rust 字符串字面量转义并新增含引号文件名单元测试。
+- 门禁：`ops/ci/web-check.sh` 全绿（web 103 测试；Rust 87 测试含 13 迁移 + 4 verify 集成；嵌入 11 个文件字节校验）；`actionlint v1.7.7` 静态校验 0 问题。GitHub Actions 未在沙箱真跑，未声称流水线通过。

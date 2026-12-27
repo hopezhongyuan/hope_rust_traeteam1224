@@ -36,20 +36,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 # migrate 集成测试自建临时 PostgreSQL，需要 initdb/pg_ctl 在 PATH（预检脚本已提供）
 cargo test --workspace --locked
 
-step "二进制嵌入证据（产物字节必须能在 mall 内找到）"
-python3 - "${root}" <<'PY'
-import sys, pathlib
-root = pathlib.Path(sys.argv[1])
-binary = (root / 'target/debug/mall').read_bytes()
-missing = []
-for asset in sorted((root / 'web/dist').rglob('*')):
-    if asset.is_file():
-        if binary.find(asset.read_bytes()) == -1:
-            missing.append(str(asset.relative_to(root)))
-if missing:
-    print('missing embedded assets:', missing)
-    sys.exit(1)
-print('all web/dist assets embedded in target/debug/mall')
-PY
+step "二进制嵌入证据（web/dist 产物字节必须能在 mall 内找到）"
+bash "${root}/ops/ci/check-embedded.sh" "${root}/target/debug/mall" "${root}/web/dist"
 
 printf '\nweb-check: ALL GATES PASSED\n'

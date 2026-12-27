@@ -11,6 +11,9 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[path = "build_support.rs"]
+mod build_support;
+
 const DIST_RELPATH: &str = "../../web/dist";
 const GEN_FILE: &str = "web_assets_gen.rs";
 
@@ -86,12 +89,11 @@ fn main() {
     let mut rows: Vec<(String, PathBuf)> = Vec::new();
     for file in &files {
         let rel = file.strip_prefix(&dist).expect("file under dist");
-        let joined = rel
+        let components = rel
             .components()
-            .map(|component| component.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/");
-        let url = format!("/{joined}");
+            .map(|component| component.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        let url = build_support::asset_url(&components);
         rows.push((url, file.clone()));
         println!("cargo:rerun-if-changed={}", file.display());
     }
@@ -114,8 +116,11 @@ fn main() {
     for (url, file) in &rows {
         let content_type = content_type(Path::new(file));
         let cache = cache_control(Path::new(file));
+        let url_literal = build_support::rust_string_literal(url);
+        let content_type_literal = build_support::rust_string_literal(content_type);
+        let cache_literal = build_support::rust_string_literal(cache);
         rust.push_str(&format!(
-            "    (\"{url}\", EmbeddedAsset {{ body: include_bytes!({file:?}), content_type: \"{content_type}\", cache_control: \"{cache}\" }}),\n"
+            "    ({url_literal}, EmbeddedAsset {{ body: include_bytes!({file:?}), content_type: {content_type_literal}, cache_control: {cache_literal} }}),\n"
         ));
     }
     rust.push_str("];\n");

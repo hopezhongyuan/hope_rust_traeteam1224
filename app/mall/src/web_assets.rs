@@ -3,6 +3,10 @@
 
 include!(concat!(env!("OUT_DIR"), "/web_assets_gen.rs"));
 
+#[cfg(test)]
+#[path = "../build_support.rs"]
+mod build_support;
+
 /// 三端入口 HTML 的 URL 路径（与 web/ 根入口同名，Vite 产物保留文件名）。
 /// 入口 HTML 只能经各自 Host 的 `/` 提供（见 http::dispatch_by_host），
 /// 直链一律拒绝，杜绝跨端取入口。

@@ -107,4 +107,16 @@ describe('configuredHosts', () => {
     expect(hosts.buyer).toBe('buy.example.test');
     expect(hosts.supplier).toBe('supplier.localhost');
   });
+
+  it('只读取三个声明键，其他 VITE_* 键不参与配置', () => {
+    const hosts = configuredHosts({
+      VITE_BUYER_HOST: 'buyer.test',
+      VITE_UNDECLARED_SECRET: 'must-not-be-used',
+    } as unknown as ImportMetaEnv);
+    expect(hosts).toEqual({
+      buyer: 'buyer.test',
+      supplier: 'supplier.localhost',
+      admin: 'admin.localhost',
+    });
+  });
 });

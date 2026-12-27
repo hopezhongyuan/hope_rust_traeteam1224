@@ -53,8 +53,9 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       // 三端 Host 隔离在开发态同样生效：浏览器访问 buyer.localhost:5173 等
-      // （*.localhost 在本机解析为 127.0.0.1），Vite 绑定全部本机地址。
-      host: true,
+      // （*.localhost 在本机解析为 127.0.0.1）；dev server 仅绑定回环地址 127.0.0.1，
+      // 不向局域网/外部网卡暴露开发服务。
+      host: '127.0.0.1',
       port: 5173,
       // API 请求（带 x-request-id 请求号）代理到本机 mall，保留原始 Host，
       // mall 按Host 分域；其余请求（页面、HMR、静态资源）由 Vite 本地服务。
