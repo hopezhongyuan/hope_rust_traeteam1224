@@ -162,3 +162,12 @@
   - SQL 规范化改为词法级（单引号/E 字符串、双引号标识符、dollar-quoted 函数体内部空白保留，仅折叠字面量外空白）；清单字段 `\\ \n \r \t` 转义；解析 fail-closed（未知键、字段数、转义、重复对象、计数/owner 覆盖、缺失 header 均 exit 1）。
   - 新增只读再生成脚本 `db/verify/regenerate_expected_catalog.py`（仅 SELECT，输出到 stdout，人工复核提交，不接 CI）；`cli.rs` USAGE 与 README 同步新维度。
   - 负向集成测试覆盖 owner 变更、owner ACL 收回、owner ACL WITH GRANT OPTION、`GRANT mall_admin TO mall_buyer`、DROP INDEX、函数改名、ALTER DEFAULT PRIVILEGES、NOINHERIT（均 exit 3），以及 search_path 污染（exit 0 无假差异）与不同迁移执行者 owner 别名（exit 0）。**v3 清单待 DBA-01 复核。**
+
+## I0-04 DBA-01 v4 整改（2026-12-27，Rust-01，叠在 `ee2d7bf9` 上的单提交）
+
+- 范围严格限定 DBA-01 v3 复核四项 N-1/N-2/N-3/N-4；未改 CI/依赖/workflow、未改基线脚本与迁移、未改写历史、v1–v3 导出产物不动。
+- N-1 owner 别名：移除按 `current_user` 逐对象放行；仅当基线全部对象（70 表/20 函数/schema）属主一致且 live 全部对象属主一致等于同一个非 `pg_*`/非 `mall_*` 角色时启用；映射使用不可碰撞 owner 哨兵（NUL 前缀，清单解析拒绝 NUL）对表/列/函数/schema ACL 逐条精确比对，不以计数中性放行；基线属主在 live 中作为普通角色出现时也不会被误映射为 owner。单表/函数/schema 属主改为 verify 用户、`REVOKE FROM trae + GRANT TO verifier`（851 计数不变）均新增负例 exit 3。
+- N-2 全角色/成员关系：基线记录全部非预置系统角色（8 个：基线属主 `trae` + 7 个 `mall_*`），属性扩至 LOGIN/SUPERUSER/BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION/INHERIT/CONNLIMIT/VALID UNTIL（UTC ISO8601）；`pg_*` 预置角色显式白名单（15 个）排除；成员关系记录全部 role 或 member 为非系统角色的 `pg_auth_members`，字段扩为 role/member/grantor/admin_option/inherit_option/set_option。新增负例：`CREATE ROLE zz_shadow LOGIN SUPERUSER`、`GRANT pg_read_all_data TO mall_buyer`、`GRANT pg_monitor TO mall_buyer` 均 exit 3。
+- N-3 低权限 CREATEROLE 执行者：实测 PG 17.12 自动生成 7 条 `mall_* → 执行者`（member=执行者、grantor=初始超级用户 OID 10、admin_option=true、inherit_option=false、set_option=false）；仅当 owner=执行者且执行者为非超级用户 CREATEROLE 时允许恰好 7 条完整自动形态（同时兼容 DBA 描述 grantor=执行者且 admin_option=false，选项仍须 false/false；其余任何成员关系/缺条/选项变化 exit 3）。跨环境角色规则：基线属主角色与 live 初始超级用户/统一属主/verify 连接角色作为环境角色对应，其余非系统角色严格逐项比对属性。超级用户执行（owner=基线属主）、低权限 CREATEROLE 执行（verify 用测试超级用户）、verify 用户 ≠ 属主三形态均 exit 0。同用户低权限 verify 实测 exit 1（B2B-Verify.sql 按 B.3 要求测试超级用户，脚本首段插入受 FORCE RLS 拒绝），已在 README 故障表列明，非目录比对缺陷。
+- N-4 声明：基线文件头、`cli.rs` USAGE、README 明确覆盖范围与不覆盖项；不覆盖项登记后续项本轮不实现：`mall` 内视图/序列、其它 schema 表/对象、新 schema、扩展、角色密码/rolconfig/注释等其他属性（N-2 已列属性除外）等。注：N-4 示例中的“角色 CONNLIMIT/VALID UNTIL”与 N-2 强制要求记录该属性冲突，按 N-2 必修项实现并纳入覆盖范围，其余未列角色属性归入不覆盖项。
+- 清单与测试：`db/verify/expected_catalog.txt` 更新为 v4（8 角色、新角色/成员关系字段，解析 fail-closed 并拒绝 NUL，补充角色字段/成员关系字段负例）；`regenerate_expected_catalog.py` 同步白名单/属性/选项并复跑 diff 为 0；新增 8 个真库集成测试（N-1 表/函数/schema 属主、计数中性换授权，N-2 新 SUPERUSER 角色、pg_read_all_data、pg_monitor，N-3 低权限执行者正向+额外/缺条成员关系负向+同用户 exit 1）与相应单元测试。**v4 清单待 DBA-01 复核。**

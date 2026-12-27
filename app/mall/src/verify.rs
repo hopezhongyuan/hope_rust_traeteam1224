@@ -1,11 +1,22 @@
 //! `mall verify`：在**隔离空测试库**用测试超级用户执行 `B2B-Verify.sql`，随后做目录比对。
 //!
 //! 冻结口径（70 表 / 571 字段 / 7 角色 / 70 表 RLS 与 FORCE）之外，按冻结包 B.3/B.5.3
-//! 与 DBA-01 v3 复核意见进一步比对：
+//! 与 DBA-01 v3/v4 复核意见进一步比对：
 //! - 表/函数/schema 属主与含 owner 显式 ACL 的表级/列级/函数/schema 授权；
 //! - 列类型/默认值、约束、策略全量定义、索引、触发器、函数定义；
-//! - 角色属性（NOLOGIN/INHERIT 等）、涉及 mall_* 角色的 `pg_auth_members` 成员关系；
+//! - 全部非系统角色的全部记录属性（LOGIN/SUPERUSER/BYPASSRLS/CREATEROLE/CREATEDB/
+//!   REPLICATION/INHERIT/CONNLIMIT/VALID UNTIL），预置 `pg_*` 角色用显式白名单排除；
+//! - 全部涉及非系统角色的 `pg_auth_members` 成员关系（role/member/grantor 与
+//!   admin/inherit/set 选项）；
 //! - `pg_default_acl`。
+//!
+//! owner 别名（v4 收口 N-1）：仅当基线全部对象（表/函数/schema）属主一致且 live 全部对象
+//! 属主一致等于同一个非应用角色时启用；映射后用不可碰撞的 owner 哨兵逐条精确比对 ACL，
+//! 不以计数中性放行。低权限 CREATEROLE 执行者（owner=执行者）在严格满足“恰好 7 条
+//! `mall_* → 执行者` 自动成员关系”时允许其自动成员关系（v4 收口 N-3），其余成员关系一律严格比对。
+//!
+//! 覆盖范围：上述维度；不覆盖（登记后续项，v4 仅声明）：mall 内视图/序列、其它 schema 表、
+//! 新 schema、扩展、角色其它属性（密码/rolconfig/注释等，N-2 已明确列出的属性除外）等。
 //!
 //! 比对连接固定 `SET LOCAL search_path = pg_catalog` 且所有 catalog 查询全 schema 限定，
 //! 同一库在任意数据库级 `search_path` 下结论一致；SQL 文本规范化按词法区分字面量内外，
@@ -28,6 +39,33 @@ const MAX_REPORTED_ISSUES: usize = 50;
 
 const VERIFY_SQL: &str = include_str!("../../../docs/baseline/BL-1/B2B-Verify.sql");
 const EXPECTED_CATALOG: &str = include_str!("../../../db/verify/expected_catalog.txt");
+
+/// 预置系统角色显式白名单（PostgreSQL 17 预定义角色）。基线不记录、成员关系仅当两端均为
+/// 白名单角色时排除（如 initdb 默认的 `pg_* → pg_monitor` 内部关系）。
+const SYSTEM_PREDEFINED_ROLES: &[&str] = &[
+    "pg_monitor",
+    "pg_read_all_settings",
+    "pg_read_all_stats",
+    "pg_stat_scan_tables",
+    "pg_signal_backend",
+    "pg_checkpoint",
+    "pg_use_reserved_connections",
+    "pg_read_server_files",
+    "pg_write_server_files",
+    "pg_execute_server_program",
+    "pg_database_owner",
+    "pg_read_all_data",
+    "pg_write_all_data",
+    "pg_create_subscription",
+    "pg_maintain",
+];
+
+/// 属主 ACL 规范化哨兵：PostgreSQL 角色名不可能包含 NUL，清单解析也拒绝 NUL，故不会与真实角色碰撞。
+const OWNER_SENTINEL: &str = "\u{0}owner";
+
+fn is_system_predefined_role(name: &str) -> bool {
+    SYSTEM_PREDEFINED_ROLES.contains(&name)
+}
 
 #[derive(Debug)]
 pub enum VerifyError {
@@ -204,6 +242,8 @@ pub struct RoleMembership {
     pub member: String,
     pub grantor: String,
     pub admin_option: bool,
+    pub inherit_option: bool,
+    pub set_option: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -216,6 +256,8 @@ pub struct RoleDef {
     pub create_db: bool,
     pub replication: bool,
     pub inherit: bool,
+    pub conn_limit: i32,
+    pub valid_until: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,6 +301,7 @@ pub struct ExpectedCatalog {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveCatalog {
     pub current_user: String,
+    pub bootstrap_superuser: Option<String>,
     pub tables: Vec<String>,
     pub table_owners: BTreeMap<String, String>,
     pub schema_owner: String,
@@ -433,7 +476,8 @@ async fn verify_on_connection(
         (Ok(_), Err(source)) => return Err(database("rollback catalog transaction", source)),
     };
 
-    let issues = compare_catalogs(expected, &live);
+    let normalization = normalize_catalog(expected, &live);
+    let issues = compare_catalogs_with_normalization(expected, &live, &normalization);
     if !issues.is_empty() {
         return Err(VerifyError::CatalogMismatch { issues });
     }
@@ -446,7 +490,7 @@ async fn verify_on_connection(
         live.columns.len(),
         live.constraints.len(),
         live.policies.len(),
-        live.roles.len(),
+        normalization.normalized_roles.len(),
         live.rls_enabled,
         live.table_grants.len(),
         live.column_grants.len(),
@@ -456,7 +500,7 @@ async fn verify_on_connection(
         live.function_grants.len(),
         live.schema_grants.len(),
         live.default_acls.len(),
-        live.role_memberships.len()
+        normalization.effective_memberships.len()
     );
     Ok(())
 }
@@ -816,24 +860,32 @@ async fn read_live_catalog(
     }
 
     let membership_rows = sqlx::query(
-        "SELECT gr.rolname, mr.rolname, gor.rolname, am.admin_option \
+        "SELECT gr.rolname, mr.rolname, gor.rolname, am.admin_option, \
+                am.inherit_option, am.set_option \
          FROM pg_catalog.pg_auth_members am \
          JOIN pg_catalog.pg_roles gr ON gr.oid = am.roleid \
          JOIN pg_catalog.pg_roles mr ON mr.oid = am.member \
          JOIN pg_catalog.pg_roles gor ON gor.oid = am.grantor \
-         WHERE gr.rolname LIKE 'mall\\_%' OR mr.rolname LIKE 'mall\\_%' \
-         ORDER BY 1, 2, 3, 4",
+         ORDER BY 1, 2, 3, 4, 5, 6",
     )
     .fetch_all(&mut *connection)
     .await
     .map_err(|source| database("read role memberships", source))?;
     let mut role_memberships = BTreeSet::new();
     for row in membership_rows {
+        let role = row_string(&row, 0, "read role memberships")?;
+        let member = row_string(&row, 1, "read role memberships")?;
+        // 记录全部涉及非预置系统角色的成员关系（role 或 member 至少一端不是白名单角色）。
+        if is_system_predefined_role(&role) && is_system_predefined_role(&member) {
+            continue;
+        }
         role_memberships.insert(RoleMembership {
-            role: row_string(&row, 0, "read role memberships")?,
-            member: row_string(&row, 1, "read role memberships")?,
+            role,
+            member,
             grantor: row_string(&row, 2, "read role memberships")?,
             admin_option: row_bool(&row, 3, "read role memberships")?,
+            inherit_option: row_bool(&row, 4, "read role memberships")?,
+            set_option: row_bool(&row, 5, "read role memberships")?,
         });
     }
 
@@ -868,32 +920,50 @@ async fn read_live_catalog(
 
     let role_rows = sqlx::query(
         "SELECT rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreaterole, \
-                rolcreatedb, rolreplication, rolinherit \
-         FROM pg_catalog.pg_roles WHERE rolname LIKE 'mall\\_%' ORDER BY rolname",
+                rolcreatedb, rolreplication, rolinherit, rolconnlimit, \
+                coalesce(to_char(rolvaliduntil AT TIME ZONE 'UTC', \
+                    'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), '-') \
+         FROM pg_catalog.pg_roles ORDER BY rolname",
     )
     .fetch_all(&mut *connection)
     .await
-    .map_err(|source| database("read mall roles", source))?;
+    .map_err(|source| database("read roles", source))?;
     let mut roles = BTreeMap::new();
     for row in role_rows {
-        let name = row_string(&row, 0, "read mall roles")?;
+        let name = row_string(&row, 0, "read roles")?;
+        if is_system_predefined_role(&name) {
+            continue;
+        }
         roles.insert(
             name.clone(),
             RoleDef {
                 name,
-                can_login: row_bool(&row, 1, "read mall roles")?,
-                superuser: row_bool(&row, 2, "read mall roles")?,
-                bypass_rls: row_bool(&row, 3, "read mall roles")?,
-                create_role: row_bool(&row, 4, "read mall roles")?,
-                create_db: row_bool(&row, 5, "read mall roles")?,
-                replication: row_bool(&row, 6, "read mall roles")?,
-                inherit: row_bool(&row, 7, "read mall roles")?,
+                can_login: row_bool(&row, 1, "read roles")?,
+                superuser: row_bool(&row, 2, "read roles")?,
+                bypass_rls: row_bool(&row, 3, "read roles")?,
+                create_role: row_bool(&row, 4, "read roles")?,
+                create_db: row_bool(&row, 5, "read roles")?,
+                replication: row_bool(&row, 6, "read roles")?,
+                inherit: row_bool(&row, 7, "read roles")?,
+                conn_limit: row
+                    .try_get::<i32, _>(8)
+                    .map_err(|source| database("read roles", source))?,
+                valid_until: row_string(&row, 9, "read roles")?,
             },
         );
     }
 
+    let bootstrap_superuser =
+        sqlx::query("SELECT rolname FROM pg_catalog.pg_roles WHERE oid = 10 AND rolsuper")
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(|source| database("read bootstrap superuser", source))?
+            .map(|row| row_string(&row, 0, "read bootstrap superuser"))
+            .transpose()?;
+
     Ok(LiveCatalog {
         current_user,
+        bootstrap_superuser,
         tables,
         table_owners,
         schema_owner,
@@ -933,6 +1003,9 @@ async fn query_strings(
 }
 
 fn decode_field(value: &str, line_no: usize, field: &str) -> Result<String, String> {
+    if value.contains('\0') {
+        return Err(format!("line {line_no}: {field} contains a NUL byte"));
+    }
     let mut decoded = String::with_capacity(value.len());
     let mut chars = value.chars();
     while let Some(ch) = chars.next() {
@@ -993,6 +1066,12 @@ fn parse_count(value: &str, line_no: usize) -> Result<usize, String> {
     value
         .parse::<usize>()
         .map_err(|_| format!("line {line_no}: expected a non-negative integer, got {value:?}"))
+}
+
+fn parse_i32(value: &str, line_no: usize, field: &str) -> Result<i32, String> {
+    value
+        .parse::<i32>()
+        .map_err(|_| format!("line {line_no}: {field} expects an integer, got {value:?}"))
 }
 
 fn set_header(
@@ -1108,7 +1187,7 @@ pub fn parse_expected_catalog(text: &str) -> Result<ExpectedCatalog, String> {
                 set_header(&mut headers, "role_memberships", parts[1], line_no)?;
             }
             "role" => {
-                expect_fields(&parts, 9, line_no, "role")?;
+                expect_fields(&parts, 11, line_no, "role")?;
                 let name = decode_field(parts[1], line_no, "role name")?;
                 let role = RoleDef {
                     name: name.clone(),
@@ -1119,6 +1198,8 @@ pub fn parse_expected_catalog(text: &str) -> Result<ExpectedCatalog, String> {
                     create_db: parse_bool(parts[6], line_no, "role create_db")?,
                     replication: parse_bool(parts[7], line_no, "role replication")?,
                     inherit: parse_bool(parts[8], line_no, "role inherit")?,
+                    conn_limit: parse_i32(parts[9], line_no, "role conn_limit")?,
+                    valid_until: decode_field(parts[10], line_no, "role valid_until")?,
                 };
                 if roles.insert(name.clone(), role).is_some() {
                     return Err(format!("line {line_no}: duplicate role {name:?}"));
@@ -1291,12 +1372,18 @@ pub fn parse_expected_catalog(text: &str) -> Result<ExpectedCatalog, String> {
                 }
             }
             "role_membership" => {
-                expect_fields(&parts, 5, line_no, "role_membership")?;
+                expect_fields(&parts, 7, line_no, "role_membership")?;
                 let membership = RoleMembership {
                     role: decode_field(parts[1], line_no, "role_membership role")?,
                     member: decode_field(parts[2], line_no, "role_membership member")?,
                     grantor: decode_field(parts[3], line_no, "role_membership grantor")?,
                     admin_option: parse_bool(parts[4], line_no, "role_membership admin_option")?,
+                    inherit_option: parse_bool(
+                        parts[5],
+                        line_no,
+                        "role_membership inherit_option",
+                    )?,
+                    set_option: parse_bool(parts[6], line_no, "role_membership set_option")?,
                 };
                 if !role_memberships.insert(membership) {
                     return Err(format!("line {line_no}: duplicate role_membership"));
@@ -1484,19 +1571,215 @@ pub fn parse_expected_catalog(text: &str) -> Result<ExpectedCatalog, String> {
     })
 }
 
-fn owners_match(expected: &str, live: &str, current_user: &str) -> bool {
-    live == expected || live == current_user
+#[derive(Debug, Clone)]
+struct CatalogNormalization {
+    /// 仅在基线全部对象属主一致且 live 全部对象属主一致等于同一个允许角色时启用。
+    owner_alias: Option<String>,
+    normalized_roles: BTreeMap<String, RoleDef>,
+    effective_memberships: BTreeSet<RoleMembership>,
 }
 
-fn canonical_grantee(grantee: &str, current_user: &str, expected_owner: Option<&str>) -> String {
-    match expected_owner {
-        Some(owner) if grantee == current_user => owner.to_owned(),
+fn expected_owners_uniform(expected: &ExpectedCatalog) -> bool {
+    expected
+        .table_owners
+        .values()
+        .chain(expected.functions.values().map(|function| &function.owner))
+        .all(|owner| owner == &expected.schema_owner)
+}
+
+fn uniform_live_owner(live: &LiveCatalog) -> Option<String> {
+    let owner = &live.schema_owner;
+    let tables_uniform = live
+        .table_owners
+        .values()
+        .all(|table_owner| table_owner == owner);
+    let functions_uniform = live
+        .functions
+        .values()
+        .all(|function| &function.owner == owner);
+    if tables_uniform && functions_uniform {
+        Some(owner.clone())
+    } else {
+        None
+    }
+}
+
+fn owner_alias_live_owner(expected: &ExpectedCatalog, live: &LiveCatalog) -> Option<String> {
+    if !expected_owners_uniform(expected) {
+        return None;
+    }
+    let live_owner = uniform_live_owner(live)?;
+    if is_system_predefined_role(&live_owner) {
+        return None;
+    }
+    // 应用角色（mall_*）不得借别名整体接管属主。
+    if live_owner != expected.schema_owner && expected.roles.contains_key(&live_owner) {
+        return None;
+    }
+    Some(live_owner)
+}
+
+fn owner_matches(
+    expected_owner: &str,
+    live_owner: &str,
+    alias: Option<&str>,
+    expected_baseline_owner: &str,
+) -> bool {
+    if expected_owner == live_owner {
+        return true;
+    }
+    matches!(alias, Some(alias_owner)
+        if expected_owner == expected_baseline_owner && live_owner == alias_owner)
+}
+
+fn canonicalize_grantee(grantee: &str, owner_role: Option<&str>) -> String {
+    match owner_role {
+        Some(owner) if grantee == owner => OWNER_SENTINEL.to_owned(),
         _ => grantee.to_owned(),
     }
 }
 
+fn role_attributes_equal(left: &RoleDef, right: &RoleDef) -> bool {
+    left.can_login == right.can_login
+        && left.superuser == right.superuser
+        && left.bypass_rls == right.bypass_rls
+        && left.create_role == right.create_role
+        && left.create_db == right.create_db
+        && left.replication == right.replication
+        && left.inherit == right.inherit
+        && left.conn_limit == right.conn_limit
+        && left.valid_until == right.valid_until
+}
+
+fn auto_membership_shape_match(
+    membership: &RoleMembership,
+    executor: &str,
+    bootstrap_superuser: Option<&str>,
+    dba_shape: bool,
+) -> bool {
+    if membership.member != executor || membership.inherit_option || membership.set_option {
+        return false;
+    }
+    if dba_shape {
+        membership.grantor == executor && !membership.admin_option
+    } else {
+        bootstrap_superuser == Some(membership.grantor.as_str()) && membership.admin_option
+    }
+}
+
+/// 低权限 CREATEROLE 执行者（非超级用户且 CREATE ROLE，owner=执行者）在 PostgreSQL 17
+/// 创建 7 个 mall_* 角色时会自动获得成员关系；仅当 live 恰好存在 7 条完整自动形态
+/// （member=执行者、inherit_option=false、set_option=false；grantor=初始超级用户且
+/// admin_option=true，或 DBA-01 描述的 grantor=执行者且 admin_option=false）时才允许排除。
+fn allowed_auto_memberships(
+    expected: &ExpectedCatalog,
+    live: &LiveCatalog,
+    live_owner: &str,
+) -> BTreeSet<RoleMembership> {
+    let empty = BTreeSet::new();
+    if live_owner == expected.schema_owner {
+        return empty;
+    }
+    let Some(owner_role) = live.roles.get(live_owner) else {
+        return empty;
+    };
+    if owner_role.superuser || !owner_role.create_role {
+        return empty;
+    }
+    let auto_roles: BTreeSet<&str> = expected
+        .roles
+        .keys()
+        .filter(|name| name.as_str() != expected.schema_owner && name.starts_with("mall_"))
+        .map(String::as_str)
+        .collect();
+    if auto_roles.len() != 7 {
+        return empty;
+    }
+    for dba_shape in [false, true] {
+        let matched: BTreeSet<RoleMembership> = live
+            .role_memberships
+            .iter()
+            .filter(|membership| {
+                auto_roles.contains(membership.role.as_str())
+                    && auto_membership_shape_match(
+                        membership,
+                        live_owner,
+                        live.bootstrap_superuser.as_deref(),
+                        dba_shape,
+                    )
+            })
+            .cloned()
+            .collect();
+        let roles: BTreeSet<&str> = matched
+            .iter()
+            .map(|membership| membership.role.as_str())
+            .collect();
+        if matched.len() == auto_roles.len() && roles.len() == auto_roles.len() {
+            return matched;
+        }
+    }
+    empty
+}
+
+fn normalize_catalog(expected: &ExpectedCatalog, live: &LiveCatalog) -> CatalogNormalization {
+    let owner_alias = owner_alias_live_owner(expected, live);
+    let mut env_live_roles = BTreeSet::new();
+    if let Some(name) = &live.bootstrap_superuser {
+        env_live_roles.insert(name.clone());
+    }
+    env_live_roles.insert(live.current_user.clone());
+    if let Some(name) = uniform_live_owner(live) {
+        env_live_roles.insert(name);
+    }
+
+    let mut normalized_roles = BTreeMap::new();
+    for (name, role) in &live.roles {
+        if expected.roles.contains_key(name) || !env_live_roles.contains(name) {
+            normalized_roles.insert(name.clone(), role.clone());
+        }
+    }
+    if !normalized_roles.contains_key(&expected.schema_owner) {
+        if let Some(expected_env) = expected.roles.get(&expected.schema_owner) {
+            if let Some(matched_role) = env_live_roles.iter().find_map(|name| {
+                live.roles
+                    .get(name)
+                    .filter(|role| role_attributes_equal(role, expected_env))
+                    .cloned()
+            }) {
+                let mut role = matched_role;
+                role.name = expected.schema_owner.clone();
+                normalized_roles.insert(expected.schema_owner.clone(), role);
+            }
+        }
+    }
+
+    let mut effective_memberships = live.role_memberships.clone();
+    if let Some(live_owner) = &owner_alias {
+        for membership in allowed_auto_memberships(expected, live, live_owner) {
+            effective_memberships.remove(&membership);
+        }
+    }
+
+    CatalogNormalization {
+        owner_alias,
+        normalized_roles,
+        effective_memberships,
+    }
+}
+
+#[cfg(test)]
 pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<String> {
+    let normalization = normalize_catalog(expected, live);
+    compare_catalogs_with_normalization(expected, live, &normalization)
+}
+
+fn compare_catalogs_with_normalization(
+    expected: &ExpectedCatalog,
+    live: &LiveCatalog,
+    normalization: &CatalogNormalization,
+) -> Vec<String> {
     let mut issues = Vec::new();
+    let alias = normalization.owner_alias.as_deref();
 
     if live.tables.len() != expected.tables_count {
         issues.push(format!(
@@ -1510,7 +1793,7 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
         match live.table_owners.get(table) {
             None => issues.push(format!("missing table owner: mall.{table}")),
             Some(live_owner) => {
-                if !owners_match(expected_owner, live_owner, &live.current_user) {
+                if !owner_matches(expected_owner, live_owner, alias, &expected.schema_owner) {
                     issues.push(format!(
                         "table owner changed: mall.{table}: expected {expected_owner}, found {live_owner}"
                     ));
@@ -1523,10 +1806,11 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
             issues.push(format!("unexpected table owner: mall.{table}"));
         }
     }
-    if !owners_match(
+    if !owner_matches(
         &expected.schema_owner,
         &live.schema_owner,
-        &live.current_user,
+        alias,
+        &expected.schema_owner,
     ) {
         issues.push(format!(
             "schema owner changed: mall: expected {}, found {}",
@@ -1589,7 +1873,8 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
     compare_functions(
         &expected.functions,
         &live.functions,
-        &live.current_user,
+        alias,
+        &expected.schema_owner,
         &mut issues,
     );
 
@@ -1600,31 +1885,44 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
             live.table_grants.len()
         ));
     }
+    let expected_table_grants: BTreeSet<TableGrant> = expected
+        .table_grants
+        .iter()
+        .map(|grant| {
+            let owner_role = alias.map(|_| {
+                expected
+                    .table_owners
+                    .get(&grant.table)
+                    .map(String::as_str)
+                    .unwrap_or(expected.schema_owner.as_str())
+            });
+            TableGrant {
+                grantee: canonicalize_grantee(&grant.grantee, owner_role),
+                ..grant.clone()
+            }
+        })
+        .collect();
     let live_table_grants: BTreeSet<TableGrant> = live
         .table_grants
         .iter()
         .map(|grant| TableGrant {
-            grantee: canonical_grantee(
-                &grant.grantee,
-                &live.current_user,
-                expected.table_owners.get(&grant.table).map(String::as_str),
-            ),
+            grantee: canonicalize_grantee(&grant.grantee, alias),
             ..grant.clone()
         })
         .collect();
-    for grant in &expected.table_grants {
+    for grant in &expected_table_grants {
         if !live_table_grants.contains(grant) {
             issues.push(format!(
                 "missing table grant: {}",
-                describe_table_grant(grant)
+                describe_table_grant(grant, &expected.schema_owner)
             ));
         }
     }
     for grant in &live_table_grants {
-        if !expected.table_grants.contains(grant) {
+        if !expected_table_grants.contains(grant) {
             issues.push(format!(
                 "unexpected table grant: {}",
-                describe_table_grant(grant)
+                describe_table_grant(grant, alias.unwrap_or(&live.schema_owner))
             ));
         }
     }
@@ -1636,31 +1934,44 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
             live.column_grants.len()
         ));
     }
+    let expected_column_grants: BTreeSet<ColumnGrant> = expected
+        .column_grants
+        .iter()
+        .map(|grant| {
+            let owner_role = alias.map(|_| {
+                expected
+                    .table_owners
+                    .get(&grant.table)
+                    .map(String::as_str)
+                    .unwrap_or(expected.schema_owner.as_str())
+            });
+            ColumnGrant {
+                grantee: canonicalize_grantee(&grant.grantee, owner_role),
+                ..grant.clone()
+            }
+        })
+        .collect();
     let live_column_grants: BTreeSet<ColumnGrant> = live
         .column_grants
         .iter()
         .map(|grant| ColumnGrant {
-            grantee: canonical_grantee(
-                &grant.grantee,
-                &live.current_user,
-                expected.table_owners.get(&grant.table).map(String::as_str),
-            ),
+            grantee: canonicalize_grantee(&grant.grantee, alias),
             ..grant.clone()
         })
         .collect();
-    for grant in &expected.column_grants {
+    for grant in &expected_column_grants {
         if !live_column_grants.contains(grant) {
             issues.push(format!(
                 "missing column grant: {}",
-                describe_column_grant(grant)
+                describe_column_grant(grant, &expected.schema_owner)
             ));
         }
     }
     for grant in &live_column_grants {
-        if !expected.column_grants.contains(grant) {
+        if !expected_column_grants.contains(grant) {
             issues.push(format!(
                 "unexpected column grant: {}",
-                describe_column_grant(grant)
+                describe_column_grant(grant, alias.unwrap_or(&live.schema_owner))
             ));
         }
     }
@@ -1672,34 +1983,44 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
             live.function_grants.len()
         ));
     }
+    let expected_function_grants: BTreeSet<FunctionGrant> = expected
+        .function_grants
+        .iter()
+        .map(|grant| {
+            let owner_role = alias.map(|_| {
+                expected
+                    .functions
+                    .get(&grant.function)
+                    .map(|function| function.owner.as_str())
+                    .unwrap_or(expected.schema_owner.as_str())
+            });
+            FunctionGrant {
+                grantee: canonicalize_grantee(&grant.grantee, owner_role),
+                ..grant.clone()
+            }
+        })
+        .collect();
     let live_function_grants: BTreeSet<FunctionGrant> = live
         .function_grants
         .iter()
         .map(|grant| FunctionGrant {
-            grantee: canonical_grantee(
-                &grant.grantee,
-                &live.current_user,
-                expected
-                    .functions
-                    .get(&grant.function)
-                    .map(|function| function.owner.as_str()),
-            ),
+            grantee: canonicalize_grantee(&grant.grantee, alias),
             ..grant.clone()
         })
         .collect();
-    for grant in &expected.function_grants {
+    for grant in &expected_function_grants {
         if !live_function_grants.contains(grant) {
             issues.push(format!(
                 "missing function grant: {}",
-                describe_function_grant(grant)
+                describe_function_grant(grant, &expected.schema_owner)
             ));
         }
     }
     for grant in &live_function_grants {
-        if !expected.function_grants.contains(grant) {
+        if !expected_function_grants.contains(grant) {
             issues.push(format!(
                 "unexpected function grant: {}",
-                describe_function_grant(grant)
+                describe_function_grant(grant, alias.unwrap_or(&live.schema_owner))
             ));
         }
     }
@@ -1711,31 +2032,38 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
             live.schema_grants.len()
         ));
     }
-    let live_schema_grants: BTreeSet<SchemaGrant> = live
+    let expected_schema_grants: BTreeSet<SchemaGrant> = expected
         .schema_grants
         .iter()
         .map(|grant| SchemaGrant {
-            grantee: canonical_grantee(
+            grantee: canonicalize_grantee(
                 &grant.grantee,
-                &live.current_user,
-                Some(expected.schema_owner.as_str()),
+                alias.map(|_| expected.schema_owner.as_str()),
             ),
             ..grant.clone()
         })
         .collect();
-    for grant in &expected.schema_grants {
+    let live_schema_grants: BTreeSet<SchemaGrant> = live
+        .schema_grants
+        .iter()
+        .map(|grant| SchemaGrant {
+            grantee: canonicalize_grantee(&grant.grantee, alias),
+            ..grant.clone()
+        })
+        .collect();
+    for grant in &expected_schema_grants {
         if !live_schema_grants.contains(grant) {
             issues.push(format!(
                 "missing schema grant: {}",
-                describe_schema_grant(grant)
+                describe_schema_grant(grant, &expected.schema_owner)
             ));
         }
     }
     for grant in &live_schema_grants {
-        if !expected.schema_grants.contains(grant) {
+        if !expected_schema_grants.contains(grant) {
             issues.push(format!(
                 "unexpected schema grant: {}",
-                describe_schema_grant(grant)
+                describe_schema_grant(grant, alias.unwrap_or(&live.schema_owner))
             ));
         }
     }
@@ -1764,22 +2092,22 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
         }
     }
 
-    if live.role_memberships.len() != expected.role_memberships_count {
+    if normalization.effective_memberships.len() != expected.role_memberships_count {
         issues.push(format!(
             "role membership count: expected {}, found {}",
             expected.role_memberships_count,
-            live.role_memberships.len()
+            normalization.effective_memberships.len()
         ));
     }
     for membership in &expected.role_memberships {
-        if !live.role_memberships.contains(membership) {
+        if !normalization.effective_memberships.contains(membership) {
             issues.push(format!(
                 "missing role membership: {}",
                 describe_role_membership(membership)
             ));
         }
     }
-    for membership in &live.role_memberships {
+    for membership in &normalization.effective_memberships {
         if !expected.role_memberships.contains(membership) {
             issues.push(format!(
                 "unexpected role membership: {}",
@@ -1802,15 +2130,15 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
     }
     issues.extend(live.rls_issues.iter().cloned());
 
-    if live.roles.len() != expected.roles_count {
+    if normalization.normalized_roles.len() != expected.roles_count {
         issues.push(format!(
             "role count: expected {}, found {}",
             expected.roles_count,
-            live.roles.len()
+            normalization.normalized_roles.len()
         ));
     }
     for (name, expected_role) in &expected.roles {
-        match live.roles.get(name) {
+        match normalization.normalized_roles.get(name) {
             None => issues.push(format!("missing role: {name}")),
             Some(live_role) => {
                 let mut diffs = Vec::new();
@@ -1838,6 +2166,18 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
                         ));
                     }
                 }
+                if expected_role.conn_limit != live_role.conn_limit {
+                    diffs.push(format!(
+                        "connlimit: expected {}, found {}",
+                        expected_role.conn_limit, live_role.conn_limit
+                    ));
+                }
+                if expected_role.valid_until != live_role.valid_until {
+                    diffs.push(format!(
+                        "valid_until: expected {}, found {}",
+                        expected_role.valid_until, live_role.valid_until
+                    ));
+                }
                 if !diffs.is_empty() {
                     issues.push(format!(
                         "role {name} attributes changed: {}",
@@ -1847,7 +2187,7 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
             }
         }
     }
-    for name in live.roles.keys() {
+    for name in normalization.normalized_roles.keys() {
         if !expected.roles.contains_key(name) {
             issues.push(format!("unexpected role: {name}"));
         }
@@ -2060,14 +2400,20 @@ fn compare_triggers(
 fn compare_functions(
     expected: &BTreeMap<String, FunctionDef>,
     live: &BTreeMap<String, FunctionDef>,
-    current_user: &str,
+    alias: Option<&str>,
+    expected_baseline_owner: &str,
     issues: &mut Vec<String>,
 ) {
     for (key, expected_def) in expected {
         match live.get(key) {
             None => issues.push(format!("missing function: mall.{key}")),
             Some(live_def) => {
-                if !owners_match(&expected_def.owner, &live_def.owner, current_user) {
+                if !owner_matches(
+                    &expected_def.owner,
+                    &live_def.owner,
+                    alias,
+                    expected_baseline_owner,
+                ) {
                     issues.push(format!(
                         "function owner changed: mall.{key}: expected {}, found {}",
                         expected_def.owner, live_def.owner
@@ -2097,10 +2443,20 @@ fn display_expr(value: &str) -> &str {
     }
 }
 
-fn describe_table_grant(grant: &TableGrant) -> String {
+fn display_grantee(grantee: &str, owner_label: &str) -> String {
+    if grantee == OWNER_SENTINEL {
+        owner_label.to_owned()
+    } else {
+        grantee.to_owned()
+    }
+}
+
+fn describe_table_grant(grant: &TableGrant, owner_label: &str) -> String {
     let mut text = format!(
         "mall.{} {} to {}",
-        grant.table, grant.privilege, grant.grantee
+        grant.table,
+        grant.privilege,
+        display_grantee(&grant.grantee, owner_label)
     );
     if grant.grantable {
         text.push_str(" WITH GRANT OPTION");
@@ -2108,10 +2464,13 @@ fn describe_table_grant(grant: &TableGrant) -> String {
     text
 }
 
-fn describe_column_grant(grant: &ColumnGrant) -> String {
+fn describe_column_grant(grant: &ColumnGrant, owner_label: &str) -> String {
     let mut text = format!(
         "mall.{}.{} {} to {}",
-        grant.table, grant.column, grant.privilege, grant.grantee
+        grant.table,
+        grant.column,
+        grant.privilege,
+        display_grantee(&grant.grantee, owner_label)
     );
     if grant.grantable {
         text.push_str(" WITH GRANT OPTION");
@@ -2119,10 +2478,12 @@ fn describe_column_grant(grant: &ColumnGrant) -> String {
     text
 }
 
-fn describe_function_grant(grant: &FunctionGrant) -> String {
+fn describe_function_grant(grant: &FunctionGrant, owner_label: &str) -> String {
     let mut text = format!(
         "mall.{} {} to {}",
-        grant.function, grant.privilege, grant.grantee
+        grant.function,
+        grant.privilege,
+        display_grantee(&grant.grantee, owner_label)
     );
     if grant.grantable {
         text.push_str(" WITH GRANT OPTION");
@@ -2130,10 +2491,12 @@ fn describe_function_grant(grant: &FunctionGrant) -> String {
     text
 }
 
-fn describe_schema_grant(grant: &SchemaGrant) -> String {
+fn describe_schema_grant(grant: &SchemaGrant, owner_label: &str) -> String {
     let mut text = format!(
         "schema {} {} to {}",
-        grant.schema, grant.privilege, grant.grantee
+        grant.schema,
+        grant.privilege,
+        display_grantee(&grant.grantee, owner_label)
     );
     if grant.grantable {
         text.push_str(" WITH GRANT OPTION");
@@ -2150,8 +2513,13 @@ fn describe_default_acl(acl: &DefaultAcl) -> String {
 
 fn describe_role_membership(membership: &RoleMembership) -> String {
     format!(
-        "{} -> {} (grantor {}, admin_option={})",
-        membership.role, membership.member, membership.grantor, membership.admin_option
+        "{} -> {} (grantor {}, admin_option={}, inherit_option={}, set_option={})",
+        membership.role,
+        membership.member,
+        membership.grantor,
+        membership.admin_option,
+        membership.inherit_option,
+        membership.set_option
     )
 }
 
@@ -2336,6 +2704,7 @@ mod tests {
     fn live_from_expected(expected: &ExpectedCatalog) -> LiveCatalog {
         LiveCatalog {
             current_user: expected.schema_owner.clone(),
+            bootstrap_superuser: Some(expected.schema_owner.clone()),
             tables: expected.tables.clone(),
             table_owners: expected.table_owners.clone(),
             schema_owner: expected.schema_owner.clone(),
@@ -2356,6 +2725,60 @@ mod tests {
             rls_forced: expected.rls_forced,
             rls_issues: Vec::new(),
         }
+    }
+
+    fn rewrite_owner_grants(live: &mut LiveCatalog, from: &str, to: &str) {
+        let map_table = |grant: &TableGrant| TableGrant {
+            grantee: if grant.grantee == from {
+                to.to_owned()
+            } else {
+                grant.grantee.clone()
+            },
+            ..grant.clone()
+        };
+        let map_column = |grant: &ColumnGrant| ColumnGrant {
+            grantee: if grant.grantee == from {
+                to.to_owned()
+            } else {
+                grant.grantee.clone()
+            },
+            ..grant.clone()
+        };
+        let map_function = |grant: &FunctionGrant| FunctionGrant {
+            grantee: if grant.grantee == from {
+                to.to_owned()
+            } else {
+                grant.grantee.clone()
+            },
+            ..grant.clone()
+        };
+        let map_schema = |grant: &SchemaGrant| SchemaGrant {
+            grantee: if grant.grantee == from {
+                to.to_owned()
+            } else {
+                grant.grantee.clone()
+            },
+            ..grant.clone()
+        };
+        live.table_grants = live.table_grants.iter().map(map_table).collect();
+        live.column_grants = live.column_grants.iter().map(map_column).collect();
+        live.function_grants = live.function_grants.iter().map(map_function).collect();
+        live.schema_grants = live.schema_grants.iter().map(map_schema).collect();
+    }
+
+    fn rewrite_uniform_owner(live: &mut LiveCatalog, from: &str, to: &str) {
+        live.schema_owner = to.to_owned();
+        for owner in live.table_owners.values_mut() {
+            if *owner == from {
+                *owner = to.to_owned();
+            }
+        }
+        for function in live.functions.values_mut() {
+            if function.owner == from {
+                function.owner = to.to_owned();
+            }
+        }
+        rewrite_owner_grants(live, from, to);
     }
 
     const MINIMAL_MANIFEST: &str = "tables\t1\n\
@@ -2387,7 +2810,7 @@ mod tests {
         assert_eq!(expected.table_owners_count, 70);
         assert_eq!(expected.schemas_count, 1);
         assert_eq!(expected.columns_count, 571);
-        assert_eq!(expected.roles_count, 7);
+        assert_eq!(expected.roles_count, 8);
         assert_eq!(expected.rls_enabled, 70);
         assert_eq!(expected.rls_forced, 70);
         assert_eq!(expected.constraints_count, 451);
@@ -2456,6 +2879,14 @@ mod tests {
         let buyer = expected.roles.get("mall_buyer").expect("mall_buyer");
         assert!(!buyer.can_login);
         assert!(buyer.inherit);
+        assert_eq!(buyer.conn_limit, -1);
+        assert_eq!(buyer.valid_until, "-");
+        let baseline_owner = expected.roles.get("trae").expect("baseline owner role");
+        assert!(baseline_owner.can_login);
+        assert!(baseline_owner.superuser);
+        assert!(baseline_owner.create_role);
+        assert!(baseline_owner.create_db);
+        assert!(baseline_owner.bypass_rls);
     }
 
     #[test]
@@ -2524,11 +2955,33 @@ mod tests {
             .contains("missing 'tables'"));
         let bad_bool = MINIMAL_MANIFEST.replace(
             "schema\tmall\ttrae\n",
-            "schema\tmall\ttrae\nrole\tr\tmaybe\tfalse\tfalse\tfalse\tfalse\tfalse\ttrue\n",
+            "schema\tmall\ttrae\nrole\tr\tmaybe\tfalse\tfalse\tfalse\tfalse\tfalse\ttrue\t-1\t-\n",
         );
         assert!(parse_expected_catalog(&bad_bool)
             .expect_err("bad bool")
             .contains("must be true/false"));
+        let bad_conn_limit = MINIMAL_MANIFEST.replace(
+            "schema\tmall\ttrae\n",
+            "schema\tmall\ttrae\nrole\tr\tfalse\tfalse\tfalse\tfalse\tfalse\tfalse\ttrue\tnope\t-\n",
+        );
+        assert!(parse_expected_catalog(&bad_conn_limit)
+            .expect_err("bad conn_limit")
+            .contains("role conn_limit expects an integer"));
+        let bad_role_fields = format!(
+            "{MINIMAL_MANIFEST}role\tr\tfalse\tfalse\tfalse\tfalse\tfalse\tfalse\ttrue\t-1\n"
+        );
+        assert!(parse_expected_catalog(&bad_role_fields)
+            .expect_err("bad role field count")
+            .contains("expects 11 fields"));
+        let bad_membership_fields =
+            format!("{MINIMAL_MANIFEST}role_membership\tmall_admin\tmall_buyer\ttrae\tfalse\n");
+        assert!(parse_expected_catalog(&bad_membership_fields)
+            .expect_err("bad membership field count")
+            .contains("expects 7 fields"));
+        let nul_field = MINIMAL_MANIFEST.replace("table\ta\n", "table\ta\u{0}b\n");
+        assert!(parse_expected_catalog(&nul_field)
+            .expect_err("NUL field")
+            .contains("NUL byte"));
         let bad_fields = format!("{MINIMAL_MANIFEST}policy\ta.b\n");
         assert!(parse_expected_catalog(&bad_fields)
             .expect_err("bad field count")
@@ -2622,8 +3075,393 @@ mod tests {
                 function.owner = "ci_runner".to_owned();
             }
         }
+        let mut executor_role = live
+            .roles
+            .get(&baseline_owner)
+            .expect("baseline owner role")
+            .clone();
+        executor_role.name = "ci_runner".to_owned();
+        live.roles.insert("ci_runner".to_owned(), executor_role);
         let issues = compare_catalogs(&expected, &live);
         assert!(issues.is_empty(), "issues: {issues:?}");
+    }
+
+    #[test]
+    fn single_object_owner_to_verify_user_is_not_masked() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let baseline_owner = expected.schema_owner.clone();
+        let verifier = "verifier";
+        let mut live = live_from_expected(&expected);
+        let mut verifier_role = live.roles.get(&baseline_owner).expect("owner role").clone();
+        verifier_role.name = verifier.to_owned();
+        live.roles.insert(verifier.to_owned(), verifier_role);
+        live.current_user = verifier.to_owned();
+
+        // 单表属主改为 verify 连接用户：live 属主不再一致，别名必须禁用并逐字面报错。
+        live.table_owners
+            .insert("audit".to_owned(), verifier.to_owned());
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.iter().any(|issue| {
+            issue == "table owner changed: mall.audit: expected trae, found verifier"
+        }));
+
+        // 单函数属主改为 verify 连接用户。
+        let mut live = live_from_expected(&expected);
+        live.current_user = verifier.to_owned();
+        let mut verifier_role = live.roles.get(&baseline_owner).expect("owner role").clone();
+        verifier_role.name = verifier.to_owned();
+        live.roles.insert(verifier.to_owned(), verifier_role);
+        live.functions
+            .get_mut("actor(scope text)")
+            .expect("actor")
+            .owner = verifier.to_owned();
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.iter().any(|issue| {
+            issue == "function owner changed: mall.actor(scope text): expected trae, found verifier"
+        }));
+
+        // schema 属主改为 verify 连接用户。
+        let mut live = live_from_expected(&expected);
+        live.current_user = verifier.to_owned();
+        let mut verifier_role = live.roles.get(&baseline_owner).expect("owner role").clone();
+        verifier_role.name = verifier.to_owned();
+        live.roles.insert(verifier.to_owned(), verifier_role);
+        live.schema_owner = verifier.to_owned();
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues
+            .iter()
+            .any(|issue| { issue == "schema owner changed: mall: expected trae, found verifier" }));
+    }
+
+    #[test]
+    fn count_neutral_revoke_owner_grant_and_grant_to_verifier_is_reported() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let mut live = live_from_expected(&expected);
+        let baseline_owner = expected.schema_owner.clone();
+        let verifier = "verifier";
+        let mut verifier_role = live.roles.get(&baseline_owner).expect("owner role").clone();
+        verifier_role.name = verifier.to_owned();
+        live.roles.insert(verifier.to_owned(), verifier_role);
+        live.current_user = verifier.to_owned();
+
+        let owner_grant = TableGrant {
+            table: "audit".to_owned(),
+            grantee: baseline_owner.clone(),
+            privilege: "SELECT".to_owned(),
+            grantable: false,
+        };
+        assert!(live.table_grants.remove(&owner_grant));
+        live.table_grants.insert(TableGrant {
+            grantee: verifier.to_owned(),
+            ..owner_grant
+        });
+        assert_eq!(live.table_grants.len(), expected.table_grants_count);
+        let issues = compare_catalogs(&expected, &live);
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue == "missing table grant: mall.audit SELECT to trae"),
+            "issues: {issues:?}"
+        );
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue == "unexpected table grant: mall.audit SELECT to verifier"),
+            "issues: {issues:?}"
+        );
+    }
+
+    #[test]
+    fn uniform_lowpriv_executor_alias_accepts_only_exact_auto_memberships() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let mut live = live_from_expected(&expected);
+        let baseline_owner = expected.schema_owner.clone();
+        let executor = "lowpriv";
+        let executor_role = RoleDef {
+            name: executor.to_owned(),
+            can_login: true,
+            superuser: false,
+            bypass_rls: false,
+            create_role: true,
+            create_db: false,
+            replication: false,
+            inherit: true,
+            conn_limit: -1,
+            valid_until: "-".to_owned(),
+        };
+        live.roles
+            .insert(executor.to_owned(), executor_role.clone());
+        live.current_user = baseline_owner.clone();
+        live.bootstrap_superuser = Some(baseline_owner.clone());
+        rewrite_uniform_owner(&mut live, &baseline_owner, executor);
+        let auto_memberships: BTreeSet<RoleMembership> = expected
+            .roles
+            .keys()
+            .filter(|name| name.starts_with("mall_"))
+            .map(|role| RoleMembership {
+                role: role.clone(),
+                member: executor.to_owned(),
+                grantor: baseline_owner.clone(),
+                admin_option: true,
+                inherit_option: false,
+                set_option: false,
+            })
+            .collect();
+        live.role_memberships = auto_memberships.clone();
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.is_empty(), "issues: {issues:?}");
+
+        // 任意额外成员关系都必须严格报错（即使自动 7 条完整存在）。
+        live.role_memberships.insert(RoleMembership {
+            role: "mall_admin".to_owned(),
+            member: "mall_buyer".to_owned(),
+            grantor: baseline_owner.clone(),
+            admin_option: false,
+            inherit_option: true,
+            set_option: true,
+        });
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.iter().any(|issue| {
+            issue.contains("unexpected role membership: mall_admin -> mall_buyer")
+        }));
+
+        // 自动成员关系缺一条或选项被改：不满足“恰好 7 条完整自动形态”，全部报 unexpected。
+        let mut tampered = live_from_expected(&expected);
+        tampered.roles.insert(executor.to_owned(), executor_role);
+        tampered.current_user = baseline_owner.clone();
+        tampered.bootstrap_superuser = Some(baseline_owner.clone());
+        rewrite_uniform_owner(&mut tampered, &baseline_owner, executor);
+        let mut incomplete = auto_memberships;
+        let removed = incomplete.iter().next().cloned().expect("auto row");
+        incomplete.remove(&removed);
+        tampered.role_memberships = incomplete;
+        let issues = compare_catalogs(&expected, &tampered);
+        assert!(issues
+            .iter()
+            .any(|issue| { issue.contains("unexpected role membership: mall_") }));
+        assert!(
+            !compare_catalogs(&expected, &tampered).is_empty(),
+            "incomplete auto memberships must not pass"
+        );
+    }
+
+    #[test]
+    fn uniform_owner_alias_does_not_mask_grant_to_verifier_named_like_baseline_owner() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let baseline_owner = expected.schema_owner.clone();
+        let executor = "lowpriv";
+        let mut live = live_from_expected(&expected);
+        live.roles.insert(
+            executor.to_owned(),
+            RoleDef {
+                name: executor.to_owned(),
+                can_login: true,
+                superuser: false,
+                bypass_rls: false,
+                create_role: true,
+                create_db: false,
+                replication: false,
+                inherit: true,
+                conn_limit: -1,
+                valid_until: "-".to_owned(),
+            },
+        );
+        live.current_user = baseline_owner.clone();
+        live.bootstrap_superuser = Some(baseline_owner.clone());
+        rewrite_uniform_owner(&mut live, &baseline_owner, executor);
+        live.role_memberships = expected
+            .roles
+            .keys()
+            .filter(|name| name.starts_with("mall_"))
+            .map(|role| RoleMembership {
+                role: role.clone(),
+                member: executor.to_owned(),
+                grantor: baseline_owner.clone(),
+                admin_option: true,
+                inherit_option: false,
+                set_option: false,
+            })
+            .collect();
+
+        // 将 owner 的 SELECT 授权换给与基线属主同名的真实角色 trae（verify 连接角色）：
+        // 不能因名字与基线属主相同而被映射成 owner 哨兵掩盖。
+        let owner_grant = TableGrant {
+            table: "audit".to_owned(),
+            grantee: executor.to_owned(),
+            privilege: "SELECT".to_owned(),
+            grantable: false,
+        };
+        assert!(live.table_grants.remove(&owner_grant));
+        live.table_grants.insert(TableGrant {
+            grantee: baseline_owner.clone(),
+            ..owner_grant
+        });
+        let issues = compare_catalogs(&expected, &live);
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue == "missing table grant: mall.audit SELECT to trae"),
+            "issues: {issues:?}"
+        );
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue == "unexpected table grant: mall.audit SELECT to trae"),
+            "issues: {issues:?}"
+        );
+    }
+
+    #[test]
+    fn lowpriv_executor_accepts_dba_described_auto_membership_shape() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let baseline_owner = expected.schema_owner.clone();
+        let executor = "lowpriv";
+        let mut live = live_from_expected(&expected);
+        live.roles.insert(
+            executor.to_owned(),
+            RoleDef {
+                name: executor.to_owned(),
+                can_login: true,
+                superuser: false,
+                bypass_rls: false,
+                create_role: true,
+                create_db: false,
+                replication: false,
+                inherit: true,
+                conn_limit: -1,
+                valid_until: "-".to_owned(),
+            },
+        );
+        live.current_user = baseline_owner.clone();
+        live.bootstrap_superuser = Some(baseline_owner.clone());
+        rewrite_uniform_owner(&mut live, &baseline_owner, executor);
+        live.role_memberships = expected
+            .roles
+            .keys()
+            .filter(|name| name.starts_with("mall_"))
+            .map(|role| RoleMembership {
+                role: role.clone(),
+                member: executor.to_owned(),
+                grantor: executor.to_owned(),
+                admin_option: false,
+                inherit_option: false,
+                set_option: false,
+            })
+            .collect();
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.is_empty(), "issues: {issues:?}");
+    }
+
+    #[test]
+    fn role_and_membership_scope_covers_all_non_system_roles() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let mut live = live_from_expected(&expected);
+        live.roles.insert(
+            "zz_shadow".to_owned(),
+            RoleDef {
+                name: "zz_shadow".to_owned(),
+                can_login: true,
+                superuser: true,
+                bypass_rls: false,
+                create_role: false,
+                create_db: false,
+                replication: false,
+                inherit: true,
+                conn_limit: -1,
+                valid_until: "-".to_owned(),
+            },
+        );
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues
+            .iter()
+            .any(|issue| issue == "unexpected role: zz_shadow"));
+
+        for role in ["pg_read_all_data", "pg_monitor"] {
+            let mut live = live_from_expected(&expected);
+            live.role_memberships.insert(RoleMembership {
+                role: role.to_owned(),
+                member: "mall_buyer".to_owned(),
+                grantor: "trae".to_owned(),
+                admin_option: false,
+                inherit_option: true,
+                set_option: true,
+            });
+            let issues = compare_catalogs(&expected, &live);
+            assert!(issues.iter().any(|issue| {
+                issue.starts_with(&format!("unexpected role membership: {role} -> mall_buyer"))
+            }));
+        }
+
+        let mut live = live_from_expected(&expected);
+        live.roles
+            .get_mut("mall_buyer")
+            .expect("mall_buyer")
+            .conn_limit = 5;
+        live.roles
+            .get_mut("mall_buyer")
+            .expect("mall_buyer")
+            .valid_until = "2030-01-01T00:00:00.000000Z".to_owned();
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.iter().any(|issue| {
+            issue.contains("role mall_buyer attributes changed:")
+                && issue.contains("connlimit: expected -1, found 5")
+                && issue.contains("valid_until: expected -, found 2030-01-01T00:00:00.000000Z")
+        }));
+    }
+
+    #[test]
+    fn verify_user_differs_from_owner_and_bootstrap_alias_are_accepted() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let baseline_owner = expected.schema_owner.clone();
+        let mut live = live_from_expected(&expected);
+        let mut verifier_role = live.roles.get(&baseline_owner).expect("owner role").clone();
+        verifier_role.name = "verifier".to_owned();
+        live.roles.insert("verifier".to_owned(), verifier_role);
+        live.current_user = "verifier".to_owned();
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.is_empty(), "issues: {issues:?}");
+
+        // 模拟 CI 以当前 OS 用户 runner 建集群与迁移（基线属主 trae 不存在 live 角色）。
+        let mut live = live_from_expected(&expected);
+        live.current_user = "runner".to_owned();
+        live.bootstrap_superuser = Some("runner".to_owned());
+        live.roles.remove(&baseline_owner);
+        let runner_role = RoleDef {
+            name: "runner".to_owned(),
+            can_login: true,
+            superuser: true,
+            bypass_rls: true,
+            create_role: true,
+            create_db: true,
+            replication: true,
+            inherit: true,
+            conn_limit: -1,
+            valid_until: "-".to_owned(),
+        };
+        live.roles.insert("runner".to_owned(), runner_role);
+        rewrite_uniform_owner(&mut live, &baseline_owner, "runner");
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.is_empty(), "issues: {issues:?}");
+    }
+
+    #[test]
+    fn uniform_app_role_owner_cannot_use_alias() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let mut live = live_from_expected(&expected);
+        live.schema_owner = "mall_jobs".to_owned();
+        for owner in live.table_owners.values_mut() {
+            *owner = "mall_jobs".to_owned();
+        }
+        for function in live.functions.values_mut() {
+            function.owner = "mall_jobs".to_owned();
+        }
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.iter().any(|issue| {
+            issue == "table owner changed: mall.audit: expected trae, found mall_jobs"
+        }));
+        assert!(issues.iter().any(|issue| {
+            issue == "schema owner changed: mall: expected trae, found mall_jobs"
+        }));
     }
 
     #[test]
@@ -2815,6 +3653,8 @@ mod tests {
             member: "mall_buyer".to_owned(),
             grantor: "trae".to_owned(),
             admin_option: false,
+            inherit_option: true,
+            set_option: true,
         });
         live.default_acls.insert(DefaultAcl {
             role: "trae".to_owned(),
@@ -2829,7 +3669,8 @@ mod tests {
         let issues = compare_catalogs(&expected, &live);
         assert!(issues.iter().any(|issue| {
             issue
-                == "unexpected role membership: mall_admin -> mall_buyer (grantor trae, admin_option=false)"
+                == "unexpected role membership: mall_admin -> mall_buyer \
+                    (grantor trae, admin_option=false, inherit_option=true, set_option=true)"
         }));
         assert!(issues.iter().any(|issue| {
             issue

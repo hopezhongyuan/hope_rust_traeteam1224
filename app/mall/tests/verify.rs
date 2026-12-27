@@ -206,7 +206,7 @@ fn verify_passes_on_migrated_database_and_script_rolls_back() {
     );
     assert!(
         stdout.contains(
-            "OK (70 tables, 571 columns, 451 constraints, 135 policies, 7 roles, \
+            "OK (70 tables, 571 columns, 451 constraints, 135 policies, 8 roles, \
              70 RLS enabled+forced, 851 table grants, 14 column grants, 201 indexes, \
              43 triggers, 20 functions, 27 function grants, 9 schema grants, \
              0 default ACLs, 0 role memberships)"
@@ -545,6 +545,238 @@ fn verify_passes_when_tables_are_owned_by_current_migration_executor_alias() {
         stdout_of(&out).contains("OK (70 tables, 571 columns"),
         "stdout: {}",
         stdout_of(&out)
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_single_table_owner_becomes_verify_user() {
+    let cluster = Cluster::start("n1-table-owner");
+    cluster.psql("postgres", "CREATE ROLE verifier SUPERUSER LOGIN");
+    cluster.migrate_baseline();
+    // verify 用户 ≠ 基线属主（N-3 第三形态）先通过。
+    let baseline = cluster.mall_as("verifier", &["verify"]);
+    assert_eq!(
+        baseline.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&baseline)
+    );
+
+    cluster.psql(DB, "ALTER TABLE mall.audit OWNER TO verifier");
+    let out = cluster.mall_as("verifier", &["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("table owner changed: mall.audit: expected trae, found verifier"),
+        "stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("missing table grant: mall.audit SELECT to trae"),
+        "stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("unexpected table grant: mall.audit SELECT to verifier"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_single_function_owner_becomes_verify_user() {
+    let cluster = Cluster::start("n1-function-owner");
+    cluster.psql("postgres", "CREATE ROLE verifier SUPERUSER LOGIN");
+    cluster.migrate_baseline();
+    cluster.psql(
+        DB,
+        "ALTER FUNCTION mall.actor(scope text) OWNER TO verifier",
+    );
+
+    let out = cluster.mall_as("verifier", &["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains(
+            "function owner changed: mall.actor(scope text): expected trae, found verifier"
+        ),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_schema_owner_becomes_verify_user() {
+    let cluster = Cluster::start("n1-schema-owner");
+    cluster.psql("postgres", "CREATE ROLE verifier SUPERUSER LOGIN");
+    cluster.migrate_baseline();
+    cluster.psql(DB, "ALTER SCHEMA mall OWNER TO verifier");
+
+    let out = cluster.mall_as("verifier", &["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("schema owner changed: mall: expected trae, found verifier"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_count_neutral_owner_grant_swap_to_verify_user() {
+    let cluster = Cluster::start("n1-count-neutral");
+    cluster.psql("postgres", "CREATE ROLE verifier SUPERUSER LOGIN");
+    cluster.migrate_baseline();
+    let baseline = cluster.mall_as("verifier", &["verify"]);
+    assert_eq!(
+        baseline.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&baseline)
+    );
+
+    cluster.psql(
+        DB,
+        "REVOKE SELECT ON mall.audit FROM trae; GRANT SELECT ON mall.audit TO verifier;",
+    );
+    // 确认表级授权总数仍为 851（计数中性），只能靠逐条 ACL 精确比对检出。
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_class c \
+             JOIN pg_namespace n ON n.oid = c.relnamespace \
+             CROSS JOIN LATERAL aclexplode(c.relacl) a \
+             WHERE n.nspname = 'mall' AND c.relkind = 'r'"
+        ),
+        "851"
+    );
+
+    let out = cluster.mall_as("verifier", &["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("missing table grant: mall.audit SELECT to trae"),
+        "stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("unexpected table grant: mall.audit SELECT to verifier"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_new_superuser_role_is_created() {
+    let cluster = Cluster::start("n2-new-superuser");
+    cluster.migrate_baseline();
+    cluster.psql(DB, "CREATE ROLE zz_shadow LOGIN SUPERUSER");
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("unexpected role: zz_shadow"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_pg_read_all_data_is_granted_to_mall_role() {
+    let cluster = Cluster::start("n2-read-all-data");
+    cluster.migrate_baseline();
+    cluster.psql(DB, "GRANT pg_read_all_data TO mall_buyer");
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("unexpected role membership: pg_read_all_data -> mall_buyer"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_pg_monitor_is_granted_to_mall_role() {
+    let cluster = Cluster::start("n2-pg-monitor");
+    cluster.migrate_baseline();
+    cluster.psql(DB, "GRANT pg_monitor TO mall_buyer");
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("unexpected role membership: pg_monitor -> mall_buyer"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_passes_for_low_privilege_createrole_executor_and_keeps_memberships_strict() {
+    let cluster = Cluster::start("n3-lowpriv");
+    cluster.psql(
+        "postgres",
+        "CREATE ROLE lowpriv LOGIN CREATEROLE; \
+         GRANT CREATE, CONNECT ON DATABASE mall_verify_test TO lowpriv;",
+    );
+    let migrate = cluster.mall_as("lowpriv", &["migrate"]);
+    assert_eq!(
+        migrate.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&migrate)
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT tableowner FROM pg_tables WHERE schemaname='mall' AND tablename='audit'"
+        ),
+        "lowpriv"
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am \
+             JOIN pg_roles gr ON gr.oid=am.roleid JOIN pg_roles mr ON mr.oid=am.member \
+             WHERE gr.rolname LIKE 'mall\\_%' AND mr.rolname='lowpriv'"
+        ),
+        "7"
+    );
+
+    // 低权限执行者（owner=执行者）+ 测试超级用户 verify：允许恰好 7 条自动成员关系。
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr_of(&out));
+    let stdout = stdout_of(&out);
+    assert!(
+        stdout.contains("OK (70 tables, 571 columns"),
+        "stdout: {stdout}"
+    );
+    assert!(stdout.contains("8 roles"), "stdout: {stdout}");
+    assert!(stdout.contains("0 role memberships"), "stdout: {stdout}");
+
+    // B.3/B2B-Verify.sql 要求测试超级用户：低权限同用户执行 verify 在脚本 RLS 处失败（exit 1）。
+    let same_user = cluster.mall_as("lowpriv", &["verify"]);
+    assert_eq!(
+        same_user.status.code(),
+        Some(1),
+        "stderr: {}",
+        stderr_of(&same_user)
+    );
+    assert!(
+        stderr_of(&same_user).contains("B2B-Verify.sql script failed"),
+        "stderr: {}",
+        stderr_of(&same_user)
+    );
+
+    // 额外成员关系一律严格报错。
+    cluster.psql(DB, "GRANT mall_admin TO mall_buyer");
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    assert!(
+        stderr_of(&out).contains("unexpected role membership: mall_admin -> mall_buyer"),
+        "stderr: {}",
+        stderr_of(&out)
+    );
+    cluster.psql(DB, "REVOKE mall_admin FROM mall_buyer");
+
+    // 自动 7 条缺一条：不满足“恰好 7 条完整自动形态”，严格报错。
+    cluster.psql(DB, "REVOKE mall_jobs FROM lowpriv GRANTED BY trae");
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    assert!(
+        stderr_of(&out).contains("unexpected role membership: "),
+        "stderr: {}",
+        stderr_of(&out)
     );
 }
 

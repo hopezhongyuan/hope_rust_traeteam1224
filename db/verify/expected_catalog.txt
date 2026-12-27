@@ -1,15 +1,18 @@
-# mall verify 目录基线 v3（表/owner / 列定义 / 约束 / 策略 / 索引 / 触发器 / 函数 / RLS / ACL / 角色成员关系）
-# 生成方式：只读脚本 db/verify/regenerate_expected_catalog.py 在 PostgreSQL 17 执行 0001 基线迁移后导出（会话 search_path=pg_catalog）
-# 口径：70 表 / 571 列 / 451 约束 / 135 策略 / 201 索引 / 43 触发器 / 20 函数 / 27 函数授权 / 7 角色 / 70 表 RLS+FORCE / 851 表级授权 / 14 列级授权 / 9 schema 授权 / 0 default ACL / 0 角色成员关系
-# 注意：本文件格式已由 I0-04 v3 扩展（owner、owner ACL、角色成员关系、索引/触发器/函数/schema 授权、default ACL）；待 DBA-01 复核。
-# owner 口径：记录 0001 迁移后的真实属主（本基线生成时为 trae）；验证时允许 live owner == 当前连接迁移执行者（面向不同执行用户的环境）；表级/列级/函数/schema ACL 均含 owner 显式 ACL，owner 变更或 owner ACL 增删改判为差异。
-# 规范化口径：仅折叠 SQL 字面量外空白；单引号/E 字符串、双引号标识符、dollar-quoted 函数体内部空白原样保留；字段转义 \\ \n \r \t；空表达式为 -。
-# 角色成员关系范围：仅记录涉及 mall_* 角色的 pg_auth_members（member/role/grantor/admin_option），不记录 initdb 默认 pg_monitor 内部成员关系。
+# mall verify 目录基线 v4（表/owner / 列定义 / 约束 / 策略 / 索引 / 触发器 / 函数 / RLS / ACL / 全非系统角色与属性 / 成员关系）
+# 生成方式：只读脚本 db/verify/regenerate_expected_catalog.py 在 PostgreSQL 17 用测试超级用户执行 0001 基线迁移后导出（会话 search_path=pg_catalog）
+# 口径：70 表 / 571 列 / 451 约束 / 135 策略 / 201 索引 / 43 触发器 / 20 函数 / 27 函数授权 / 8 角色（全部非系统角色，含基线属主角色） / 70 表 RLS+FORCE / 851 表级授权 / 14 列级授权 / 9 schema 授权 / 0 default ACL / 0 角色成员关系
+# 注意：本文件格式已由 I0-04 v4 扩展（N-2 全非系统角色+全部属性/成员关系选项、N-3 自动成员关系规则）；待 DBA-01 复核。
+# owner 别名口径（I0-04 v4 N-1）：仅当基线全部对象（70 表/20 函数/schema mall）属主一致且 live 全部对象属主一致等于同一个非应用角色（且非预置系统角色）时启用；映射后用 owner 哨兵逐条精确比对表级/列级/函数/schema ACL（含 owner 显式 ACL），不以计数中性放行。
+# 角色口径（I0-04 v4 N-2）：记录全部非预置系统角色（名称 + LOGIN/SUPERUSER/BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION/INHERIT/CONNLIMIT/VALID UNTIL）；预置 pg_* 角色以显式白名单排除；跨环境验证时基线属主角色与 live 初始超级用户/统一属主/验证连接角色按环境角色规则对应，其余角色严格逐项比对。
+# 成员关系口径（I0-04 v4 N-2/N-3）：记录全部 role 或 member 为非预置系统角色的 pg_auth_members（role/member/grantor/admin_option/inherit_option/set_option）；仅当低权限 CREATEROLE 执行者（owner=执行者且非超级用户）严格满足“恰好 7 条 mall_* → 执行者、inherit_option=false、set_option=false、grantor=初始超级用户且 admin_option=true（或兼容 DBA 描述：grantor=执行者且 admin_option=false）”时允许该自动成员关系，其他成员关系一律严格比对。
+# 规范化口径：仅折叠 SQL 字面量外空白；单引号/E 字符串、双引号标识符、dollar-quoted 函数体内部空白原样保留；字段转义 \\ \n \r \t；空表达式为 -；角色 VALID UNTIL 为空为 -（UTC ISO8601）。
+# 覆盖范围：mall schema 普通表（relkind='r'）列表/属主/列定义/约束/策略/RLS/ACL、索引、触发器、函数定义与属主/ACL、schema mall 授权、pg_default_acl、全部非系统角色与涉及非系统角色的成员关系。
+# 不覆盖项（N-4 仅声明，登记后续项本轮不实现）：mall 内视图/序列（relkind<>'r'）、其它 schema 的表与对象、新建 schema、扩展（pg_extension）、角色密码/rolconfig/注释等其他属性（N-2 已列出的角色属性除外）、行级安全表达式外的对象安全属性等；请勿将本清单视为 PostgreSQL 实例全量安全基线。
 tables	70
 table_owners	70
 schemas	1
 columns	571
-roles	7
+roles	8
 rls_enabled	70
 rls_forced	70
 constraints	451
@@ -23,13 +26,14 @@ function_grants	27
 schema_grants	9
 default_acls	0
 role_memberships	0
-role	mall_admin	false	false	false	false	false	false	true
-role	mall_buyer	false	false	false	false	false	false	true
-role	mall_callback	false	false	false	false	false	false	true
-role	mall_command	false	false	false	false	false	false	true
-role	mall_finance	false	false	false	false	false	false	true
-role	mall_jobs	false	false	false	false	false	false	true
-role	mall_supplier	false	false	false	false	false	false	true
+role	mall_admin	false	false	false	false	false	false	true	-1	-
+role	mall_buyer	false	false	false	false	false	false	true	-1	-
+role	mall_callback	false	false	false	false	false	false	true	-1	-
+role	mall_command	false	false	false	false	false	false	true	-1	-
+role	mall_finance	false	false	false	false	false	false	true	-1	-
+role	mall_jobs	false	false	false	false	false	false	true	-1	-
+role	mall_supplier	false	false	false	false	false	false	true	-1	-
+role	trae	true	true	true	true	true	true	true	-1	-
 table	accounts
 table	addresses
 table	allocations

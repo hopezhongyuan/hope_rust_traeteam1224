@@ -2,16 +2,20 @@
 """只读再生成 `db/verify/expected_catalog.txt`（人工复核/提交，不接 CI 自动改写）。
 
 用法：
-  PGHOST=<Unix socket 目录> PGPORT=<端口> PGUSER=<迁移执行者> PGDATABASE=<已迁移 0001 的隔离库> \
+  PGHOST=<Unix socket 目录> PGPORT=<端口> PGUSER=<测试超级用户/迁移执行者> PGDATABASE=<已迁移 0001 的隔离库> \
     python3 db/verify/regenerate_expected_catalog.py > /tmp/expected_catalog.txt
   人工 diff/复核后自行覆盖并提交；脚本只执行 SELECT，不写数据库、不写仓库文件、不自动提交。
+  基线须用超级用户执行 0001 迁移后生成（owner=基线属主、无低权限 CREATEROLE 自动成员关系）。
 
 约束：
   - 仅连接 PostgreSQL 17；连接会话设置 search_path=pg_catalog，所有 catalog 查询完全限定；
   - SQL 规范化与 Rust 侧 `verify::normalize_sql` 词法一致：仅折叠字面量外空白，
     单引号/E 字符串、双引号标识符与 dollar-quoted 函数体内部空白原样保留；
-  - 清单字段使用 \\ \n \r \t 转义；空表达式使用 `-` 占位；
-  - owner 记录 0001 基线迁移后的真实属主；表级/列级/函数/schema ACL 均含 owner 显式 ACL。
+  - 清单字段使用 \\ \n \r \t 转义；空表达式使用 `-` 占位；角色 VALID UNTIL 为空用 `-`；
+  - owner 记录 0001 基线迁移后的真实属主；表级/列级/函数/schema ACL 均含 owner 显式 ACL；
+  - v4（DBA-01 N-2）：记录全部非预置系统角色及其全部属性（含 CONNLIMIT/VALID UNTIL），
+    记录全部涉及非预置系统角色的 pg_auth_members（含 admin/inherit/set 选项）；
+    预置 `pg_*` 角色用显式白名单排除。
 """
 
 from __future__ import annotations
@@ -21,6 +25,27 @@ import io
 import os
 import subprocess
 import sys
+
+# 与 Rust 侧 verify::SYSTEM_PREDEFINED_ROLES 保持一致（PostgreSQL 17 预定义角色显式白名单）。
+SYSTEM_PREDEFINED_ROLES = frozenset(
+    {
+        "pg_monitor",
+        "pg_read_all_settings",
+        "pg_read_all_stats",
+        "pg_stat_scan_tables",
+        "pg_signal_backend",
+        "pg_checkpoint",
+        "pg_use_reserved_connections",
+        "pg_read_server_files",
+        "pg_write_server_files",
+        "pg_execute_server_program",
+        "pg_database_owner",
+        "pg_read_all_data",
+        "pg_write_all_data",
+        "pg_create_subscription",
+        "pg_maintain",
+    }
+)
 
 
 def sql_psql_env() -> dict[str, str]:
@@ -209,6 +234,10 @@ def bool_expr(col: str) -> str:
     return f"CASE WHEN {col} THEN 'true' ELSE 'false' END"
 
 
+def is_system_predefined_role(name: str) -> bool:
+    return name in SYSTEM_PREDEFINED_ROLES
+
+
 def main() -> int:
     version = query("SELECT current_setting('server_version_num')::int")
     if not version or int(version[0][0]) // 10000 != 17:
@@ -268,14 +297,19 @@ def main() -> int:
             r[5],
             r[6],
             r[7],
+            r[8],
+            r[9],
         )
         for r in query(
             "SELECT rolname, " + bool_expr("rolcanlogin") + ", " + bool_expr("rolsuper") + ", "
             + bool_expr("rolbypassrls") + ", " + bool_expr("rolcreaterole") + ", "
             + bool_expr("rolcreatedb") + ", " + bool_expr("rolreplication") + ", "
-            + bool_expr("rolinherit") + " "
-            "FROM pg_catalog.pg_roles WHERE rolname LIKE 'mall\\_%'"
+            + bool_expr("rolinherit") + ", rolconnlimit::text, "
+            "coalesce(to_char(rolvaliduntil AT TIME ZONE 'UTC', "
+            "'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), '-') "
+            "FROM pg_catalog.pg_roles ORDER BY rolname"
         )
+        if not is_system_predefined_role(r[0])
     )
     constraints = sorted(
         (r[0], r[1], normalize_sql(r[2]))
@@ -403,14 +437,17 @@ def main() -> int:
         )
     )
     role_memberships = sorted(
-        (r[0], r[1], r[2], r[3])
+        (r[0], r[1], r[2], r[3], r[4], r[5])
         for r in query(
-            "SELECT gr.rolname, mr.rolname, gor.rolname, " + bool_expr("am.admin_option") + " "
+            "SELECT gr.rolname, mr.rolname, gor.rolname, " + bool_expr("am.admin_option") + ", "
+            + bool_expr("am.inherit_option") + ", " + bool_expr("am.set_option") + " "
             "FROM pg_catalog.pg_auth_members am "
             "JOIN pg_catalog.pg_roles gr ON gr.oid = am.roleid "
             "JOIN pg_catalog.pg_roles mr ON mr.oid = am.member "
-            "JOIN pg_catalog.pg_roles gor ON gor.oid = am.grantor "
-            "WHERE gr.rolname LIKE 'mall\\_%' OR mr.rolname LIKE 'mall\\_%'"
+            "JOIN pg_catalog.pg_roles gor ON gor.oid = am.grantor ORDER BY 1, 2, 3, 4, 5, 6"
+        )
+        if not (
+            is_system_predefined_role(r[0]) and is_system_predefined_role(r[1])
         )
     )
 
@@ -419,13 +456,16 @@ def main() -> int:
         raise SystemExit("regenerate_expected_catalog: table owner count mismatch")
 
     lines: list[str] = [
-        "# mall verify 目录基线 v3（表/owner / 列定义 / 约束 / 策略 / 索引 / 触发器 / 函数 / RLS / ACL / 角色成员关系）",
-        "# 生成方式：只读脚本 db/verify/regenerate_expected_catalog.py 在 PostgreSQL 17 执行 0001 基线迁移后导出（会话 search_path=pg_catalog）",
-        f"# 口径：{table_count} 表 / {len(columns)} 列 / {len(constraints)} 约束 / {len(policies)} 策略 / {len(indexes)} 索引 / {len(triggers)} 触发器 / {len(functions)} 函数 / {len(function_grants)} 函数授权 / {len(roles)} 角色 / {table_count} 表 RLS+FORCE / {len(table_grants)} 表级授权 / {len(column_grants)} 列级授权 / {len(schema_grants)} schema 授权 / {len(default_acls)} default ACL / {len(role_memberships)} 角色成员关系",
-        "# 注意：本文件格式已由 I0-04 v3 扩展（owner、owner ACL、角色成员关系、索引/触发器/函数/schema 授权、default ACL）；待 DBA-01 复核。",
-        "# owner 口径：记录 0001 迁移后的真实属主（本基线生成时为 trae）；验证时允许 live owner == 当前连接迁移执行者（面向不同执行用户的环境）；表级/列级/函数/schema ACL 均含 owner 显式 ACL，owner 变更或 owner ACL 增删改判为差异。",
-        "# 规范化口径：仅折叠 SQL 字面量外空白；单引号/E 字符串、双引号标识符、dollar-quoted 函数体内部空白原样保留；字段转义 \\\\ \\n \\r \\t；空表达式为 -。",
-        "# 角色成员关系范围：仅记录涉及 mall_* 角色的 pg_auth_members（member/role/grantor/admin_option），不记录 initdb 默认 pg_monitor 内部成员关系。",
+        "# mall verify 目录基线 v4（表/owner / 列定义 / 约束 / 策略 / 索引 / 触发器 / 函数 / RLS / ACL / 全非系统角色与属性 / 成员关系）",
+        "# 生成方式：只读脚本 db/verify/regenerate_expected_catalog.py 在 PostgreSQL 17 用测试超级用户执行 0001 基线迁移后导出（会话 search_path=pg_catalog）",
+        f"# 口径：{table_count} 表 / {len(columns)} 列 / {len(constraints)} 约束 / {len(policies)} 策略 / {len(indexes)} 索引 / {len(triggers)} 触发器 / {len(functions)} 函数 / {len(function_grants)} 函数授权 / {len(roles)} 角色（全部非系统角色，含基线属主角色） / {table_count} 表 RLS+FORCE / {len(table_grants)} 表级授权 / {len(column_grants)} 列级授权 / {len(schema_grants)} schema 授权 / {len(default_acls)} default ACL / {len(role_memberships)} 角色成员关系",
+        "# 注意：本文件格式已由 I0-04 v4 扩展（N-2 全非系统角色+全部属性/成员关系选项、N-3 自动成员关系规则）；待 DBA-01 复核。",
+        "# owner 别名口径（I0-04 v4 N-1）：仅当基线全部对象（70 表/20 函数/schema mall）属主一致且 live 全部对象属主一致等于同一个非应用角色（且非预置系统角色）时启用；映射后用 owner 哨兵逐条精确比对表级/列级/函数/schema ACL（含 owner 显式 ACL），不以计数中性放行。",
+        "# 角色口径（I0-04 v4 N-2）：记录全部非预置系统角色（名称 + LOGIN/SUPERUSER/BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION/INHERIT/CONNLIMIT/VALID UNTIL）；预置 pg_* 角色以显式白名单排除；跨环境验证时基线属主角色与 live 初始超级用户/统一属主/验证连接角色按环境角色规则对应，其余角色严格逐项比对。",
+        "# 成员关系口径（I0-04 v4 N-2/N-3）：记录全部 role 或 member 为非预置系统角色的 pg_auth_members（role/member/grantor/admin_option/inherit_option/set_option）；仅当低权限 CREATEROLE 执行者（owner=执行者且非超级用户）严格满足“恰好 7 条 mall_* → 执行者、inherit_option=false、set_option=false、grantor=初始超级用户且 admin_option=true（或兼容 DBA 描述：grantor=执行者且 admin_option=false）”时允许该自动成员关系，其他成员关系一律严格比对。",
+        "# 规范化口径：仅折叠 SQL 字面量外空白；单引号/E 字符串、双引号标识符、dollar-quoted 函数体内部空白原样保留；字段转义 \\\\ \\n \\r \\t；空表达式为 -；角色 VALID UNTIL 为空为 -（UTC ISO8601）。",
+        "# 覆盖范围：mall schema 普通表（relkind='r'）列表/属主/列定义/约束/策略/RLS/ACL、索引、触发器、函数定义与属主/ACL、schema mall 授权、pg_default_acl、全部非系统角色与涉及非系统角色的成员关系。",
+        "# 不覆盖项（N-4 仅声明，登记后续项本轮不实现）：mall 内视图/序列（relkind<>'r'）、其它 schema 的表与对象、新建 schema、扩展（pg_extension）、角色密码/rolconfig/注释等其他属性（N-2 已列出的角色属性除外）、行级安全表达式外的对象安全属性等；请勿将本清单视为 PostgreSQL 实例全量安全基线。",
         f"tables\t{table_count}",
         f"table_owners\t{len(table_owners)}",
         f"schemas\t{len(schemas)}",
@@ -445,11 +485,22 @@ def main() -> int:
         f"default_acls\t{len(default_acls)}",
         f"role_memberships\t{len(role_memberships)}",
     ]
-    for (name, can_login, superuser, bypass_rls, create_role, create_db, replicate, inherit) in roles:
+    for (
+        name,
+        can_login,
+        superuser,
+        bypass_rls,
+        create_role,
+        create_db,
+        replicate,
+        inherit,
+        conn_limit,
+        valid_until,
+    ) in roles:
         lines.append(
             "\t".join([
                 "role", esc(name), can_login, superuser, bypass_rls, create_role, create_db,
-                replicate, inherit,
+                replicate, inherit, conn_limit, esc(valid_until),
             ])
         )
     for name in tables:
@@ -507,10 +558,11 @@ def main() -> int:
                 "default_acl", esc(role), esc(namespace), esc(objtype), esc(entries),
             ])
         )
-    for role, member, grantor, admin_option in role_memberships:
+    for role, member, grantor, admin_option, inherit_option, set_option in role_memberships:
         lines.append(
             "\t".join([
                 "role_membership", esc(role), esc(member), esc(grantor), admin_option,
+                inherit_option, set_option,
             ])
         )
 
