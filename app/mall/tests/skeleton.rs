@@ -324,7 +324,7 @@ fn sigterm_drains_and_exits_cleanly() {
 }
 
 #[test]
-fn cli_help_and_unimplemented_subcommands_are_explicit() {
+fn cli_help_and_subcommand_errors_are_explicit() {
     let out = clean_command(&["--help"]).output().expect("run --help");
     assert_eq!(out.status.code(), Some(0));
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -332,12 +332,20 @@ fn cli_help_and_unimplemented_subcommands_are_explicit() {
     assert!(stdout.contains("migrate"), "stdout: {stdout}");
     assert!(stdout.contains("verify"), "stdout: {stdout}");
 
-    for sub in ["migrate", "verify"] {
-        let out = clean_command(&[sub]).output().expect("run subcommand");
-        assert_eq!(out.status.code(), Some(2));
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(stderr.contains("not implemented"), "stderr: {stderr}");
+    let out = clean_command(&["verify"]).output().expect("run verify");
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("not implemented"), "stderr: {stderr}");
+
+    // I0-02 起 migrate 已实现：未显式指定目标库时必须明确失败，不触碰任何数据库。
+    let mut cmd = clean_command(&["migrate"]);
+    for key in ["PGHOST", "PGPORT", "PGUSER", "PGDATABASE", "PGPASSWORD"] {
+        cmd.env_remove(key);
     }
+    let out = cmd.output().expect("run migrate");
+    assert_eq!(out.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("PGHOST"), "stderr: {stderr}");
 
     let out = clean_command(&["bogus"]).output().expect("run bogus");
     assert_eq!(out.status.code(), Some(2));

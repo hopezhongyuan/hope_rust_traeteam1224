@@ -1,0 +1,580 @@
+//! I0-02 迁移器集成测试：每项用例自建独立临时 PostgreSQL 集群（私有数据目录 700、
+//! 私有 Unix socket、关闭 TCP、当前 OS 用户为超级用户），退出时停库并删除目录。
+//! 缺库（找不到 initdb/pg_ctl/psql）直接判失败，不跳过。
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+const PORT: u16 = 55440;
+const DB: &str = "mall_test";
+const TEST_DB: &str = "postgres";
+
+static COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("workspace root")
+        .to_path_buf()
+}
+
+fn current_user() -> String {
+    let out = Command::new("id").arg("-un").output().expect("run id -un");
+    assert!(out.status.success(), "id -un failed");
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+fn tool(name: &str, args: &[&str]) -> std::process::Output {
+    Command::new(name)
+        .args(args)
+        .output()
+        .unwrap_or_else(|err| panic!("{name} 不可用（缺库判失败）: {err}"))
+}
+
+struct Cluster {
+    dir: PathBuf,
+    user: String,
+}
+
+impl Cluster {
+    fn start(label: &str) -> Self {
+        let unique = format!(
+            "hope-i0-02-{label}-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::SeqCst)
+        );
+        let dir = std::env::temp_dir().join(unique);
+        fs::create_dir(&dir).expect("create cluster dir");
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).expect("chmod 700");
+        let user = current_user();
+        let data = dir.join("db");
+        let data_str = data.to_str().expect("utf-8 path");
+
+        let init = tool(
+            "initdb",
+            &[
+                "-D",
+                data_str,
+                "--auth-local=trust",
+                "--auth-host=reject",
+                "--locale=C",
+                "-E",
+                "UTF8",
+                "-U",
+                &user,
+            ],
+        );
+        assert!(
+            init.status.success(),
+            "initdb failed: {}",
+            String::from_utf8_lossy(&init.stderr)
+        );
+
+        let options = format!(
+            "-k {} -h '' -p {PORT} -c shared_buffers=16MB -c max_connections=12",
+            dir.display()
+        );
+        let log = dir.join("postgres.log");
+        let start = tool(
+            "pg_ctl",
+            &[
+                "-D",
+                data_str,
+                "-l",
+                log.to_str().expect("utf-8 path"),
+                "-o",
+                &options,
+                "-w",
+                "start",
+            ],
+        );
+        assert!(
+            start.status.success(),
+            "pg_ctl start failed: {}",
+            String::from_utf8_lossy(&start.stderr)
+        );
+
+        let cluster = Self { dir, user };
+        cluster.psql(TEST_DB, &format!("CREATE DATABASE {DB}"));
+        cluster
+    }
+
+    fn psql(&self, db: &str, sql: &str) -> String {
+        let out = tool(
+            "psql",
+            &[
+                "-X",
+                "-q",
+                "-A",
+                "-t",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-h",
+                self.dir.to_str().expect("utf-8 path"),
+                "-p",
+                &PORT.to_string(),
+                "-U",
+                &self.user,
+                "-d",
+                db,
+                "-c",
+                sql,
+            ],
+        );
+        assert!(
+            out.status.success(),
+            "psql failed: {}\nSQL: {sql}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    }
+
+    fn scalar(&self, sql: &str) -> String {
+        self.psql(DB, sql)
+    }
+
+    fn schema_dump(&self) -> String {
+        let out = tool(
+            "pg_dump",
+            &[
+                "-h",
+                self.dir.to_str().expect("utf-8 path"),
+                "-p",
+                &PORT.to_string(),
+                "-U",
+                &self.user,
+                "-d",
+                DB,
+                "--schema-only",
+            ],
+        );
+        assert!(
+            out.status.success(),
+            "pg_dump failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        // pg_dump 17.12 每次输出随机 \restrict / \unrestrict 令牌，比较前剔除。
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter(|line| !line.starts_with("\\restrict") && !line.starts_with("\\unrestrict"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn mall(&self, args: &[&str], migrations_dir: &Path) -> std::process::Output {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_mall"));
+        cmd.args(args)
+            .env("PGHOST", &self.dir)
+            .env("PGPORT", PORT.to_string())
+            .env("PGUSER", &self.user)
+            .env("PGDATABASE", DB)
+            .env("MALL_MIGRATIONS_DIR", migrations_dir)
+            .env_remove("PGPASSWORD")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        cmd.output().expect("run mall")
+    }
+
+    fn mall_spawn(&self, args: &[&str], migrations_dir: &Path) -> Child {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_mall"));
+        cmd.args(args)
+            .env("PGHOST", &self.dir)
+            .env("PGPORT", PORT.to_string())
+            .env("PGUSER", &self.user)
+            .env("PGDATABASE", DB)
+            .env("MALL_MIGRATIONS_DIR", migrations_dir)
+            .env_remove("PGPASSWORD")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        cmd.spawn().expect("spawn mall")
+    }
+
+    fn migrations_dir(&self, name: &str) -> PathBuf {
+        let dir = self.dir.join(name);
+        fs::create_dir_all(&dir).expect("create migrations dir");
+        dir
+    }
+}
+
+impl Drop for Cluster {
+    fn drop(&mut self) {
+        let data = self.dir.join("db");
+        let data_str = data.to_str().expect("utf-8 path");
+        let stopped = tool("pg_ctl", &["-D", data_str, "-m", "fast", "-w", "stop"]);
+        if !stopped.status.success() {
+            let _ = tool("pg_ctl", &["-D", data_str, "-m", "immediate", "-w", "stop"]);
+        }
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn write_migration(dir: &Path, name: &str, sql: &str) {
+    fs::write(dir.join(name), sql).expect("write migration file");
+}
+
+fn stdout_of(out: &std::process::Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn stderr_of(out: &std::process::Output) -> String {
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+fn sha256_of(path: &Path) -> String {
+    let out = tool("sha256sum", &[path.to_str().expect("utf-8 path")]);
+    assert!(out.status.success(), "sha256sum failed");
+    String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .expect("sha256 digest")
+        .to_owned()
+}
+
+#[test]
+fn baseline_migration_applies_and_second_run_changes_nothing() {
+    let cluster = Cluster::start("baseline");
+    let migrations = repo_root().join("db/migrations");
+    let baseline = migrations.join("0001_baseline_v1_3.sql");
+
+    let first = cluster.mall(&["migrate"], &migrations);
+    assert_eq!(
+        first.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&first)
+    );
+    let out = stdout_of(&first);
+    assert!(out.contains("applied 0001_baseline_v1_3"), "stdout: {out}");
+    assert!(out.contains("advisory_lock_key="), "stdout: {out}");
+
+    // 冻结口径：70 表 / 571 字段 / 7 个 NOLOGIN 角色 / 70 表全部启用 RLS
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM information_schema.tables WHERE table_schema='mall'"),
+        "70"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema='mall'"),
+        "571"
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_roles WHERE rolname IN ('mall_buyer','mall_supplier','mall_admin','mall_finance','mall_jobs','mall_callback','mall_command') AND NOT rolcanlogin"
+        ),
+        "7"
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='mall' AND c.relkind='r' AND c.relrowsecurity"
+        ),
+        "70"
+    );
+
+    // 版本行：版本 / 校验和 / 应用时间 / 执行者 / 耗时
+    let rows = cluster.scalar(
+        "SELECT version || '|' || checksum || '|' || (applied_at IS NOT NULL)::text || '|' || applied_by || '|' || (duration_ms >= 0)::text FROM mall_meta.schema_migrations",
+    );
+    let fields: Vec<&str> = rows.split('|').collect();
+    assert_eq!(fields.len(), 5, "rows: {rows}");
+    assert_eq!(fields[0], "0001_baseline_v1_3");
+    assert_eq!(
+        fields[1],
+        sha256_of(&baseline),
+        "checksum 必须等于文件字节 sha256"
+    );
+    assert_eq!(fields[2], "true");
+    assert_eq!(fields[3], cluster.user);
+    assert_eq!(fields[4], "true");
+
+    let dump_before = cluster.schema_dump();
+    let row_before = cluster.scalar(
+        "SELECT version || '|' || checksum || '|' || applied_at::text || '|' || applied_by || '|' || duration_ms::text FROM mall_meta.schema_migrations",
+    );
+
+    let second = cluster.mall(&["migrate"], &migrations);
+    assert_eq!(
+        second.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&second)
+    );
+    let out = stdout_of(&second);
+    assert!(out.contains("up to date"), "stdout: {out}");
+    assert!(!out.contains("applied 0001"), "stdout: {out}");
+
+    assert_eq!(cluster.schema_dump(), dump_before, "二次执行必须零变更");
+    assert_eq!(
+        cluster.scalar(
+            "SELECT version || '|' || checksum || '|' || applied_at::text || '|' || applied_by || '|' || duration_ms::text FROM mall_meta.schema_migrations"
+        ),
+        row_before
+    );
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM mall_meta.schema_migrations"),
+        "1"
+    );
+}
+
+#[test]
+fn tampered_checksum_fails_without_touching_the_database() {
+    let cluster = Cluster::start("tamper");
+    let migrations = cluster.migrations_dir("migrations");
+    write_migration(&migrations, "0001_ok.sql", "CREATE TABLE t1(id int);\n");
+
+    let first = cluster.mall(&["migrate"], &migrations);
+    assert_eq!(
+        first.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&first)
+    );
+
+    let dump_before = cluster.schema_dump();
+    let path = migrations.join("0001_ok.sql");
+    let mut tampered = fs::read_to_string(&path).expect("read migration");
+    tampered.push_str("-- tampered after apply\n");
+    fs::write(&path, tampered).expect("write tampered migration");
+
+    let second = cluster.mall(&["migrate"], &migrations);
+    assert_ne!(second.status.code(), Some(0), "篡改校验和必须失败");
+    let err = stderr_of(&second);
+    assert!(err.contains("checksum"), "stderr: {err}");
+    assert!(err.contains("0001_ok"), "stderr: {err}");
+
+    assert_eq!(cluster.schema_dump(), dump_before, "失败不得改动数据库");
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM mall_meta.schema_migrations"),
+        "1"
+    );
+}
+
+#[test]
+fn gap_in_numbering_fails_before_any_change() {
+    let cluster = Cluster::start("gap");
+    let migrations = cluster.migrations_dir("migrations");
+    write_migration(&migrations, "0001_first.sql", "CREATE TABLE t1(id int);\n");
+    write_migration(&migrations, "0003_third.sql", "CREATE TABLE t3(id int);\n");
+
+    let out = cluster.mall(&["migrate"], &migrations);
+    assert_ne!(out.status.code(), Some(0), "跳号必须失败");
+    let err = stderr_of(&out);
+    assert!(err.contains("gap"), "stderr: {err}");
+    assert!(err.contains("0003"), "stderr: {err}");
+
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('mall_meta.schema_migrations') IS NULL"),
+        "t",
+        "跳号必须在任何写入前失败"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('public.t1') IS NULL"),
+        "t"
+    );
+}
+
+#[test]
+fn concurrent_migrates_apply_exactly_once() {
+    let cluster = Cluster::start("concurrent");
+    let migrations = cluster.migrations_dir("migrations");
+    // pg_sleep 只用于保证两个进程的窗口重叠；断言不依赖先后顺序。
+    write_migration(
+        &migrations,
+        "0001_slow.sql",
+        "CREATE TABLE t_concurrent(id int);\nINSERT INTO t_concurrent SELECT g FROM generate_series(1,50000) g;\nSELECT pg_sleep(1.5);\n",
+    );
+
+    let first = cluster.mall_spawn(&["migrate"], &migrations);
+    let second = cluster.mall_spawn(&["migrate"], &migrations);
+    let first_out = first.wait_with_output().expect("wait first");
+    let second_out = second.wait_with_output().expect("wait second");
+
+    let applied = [&first_out, &second_out]
+        .iter()
+        .filter(|out| stdout_of(out).contains("applied 0001_slow"))
+        .count();
+    assert_eq!(applied, 1, "只能有一个进程执行迁移");
+
+    for out in [&first_out, &second_out] {
+        if out.status.code() != Some(0) {
+            let err = stderr_of(out);
+            assert!(
+                err.contains("advisory lock"),
+                "非零退出必须是取锁失败: {err}"
+            );
+        }
+    }
+
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM mall_meta.schema_migrations"),
+        "1"
+    );
+    assert_eq!(cluster.scalar("SELECT count(*) FROM t_concurrent"), "50000");
+}
+
+#[test]
+fn held_advisory_lock_makes_migrate_fail_fast() {
+    let cluster = Cluster::start("lock");
+    let migrations = cluster.migrations_dir("migrations");
+    write_migration(&migrations, "0001_ok.sql", "CREATE TABLE t1(id int);\n");
+
+    let status = cluster.mall(&["migrate", "--status"], &migrations);
+    assert_eq!(
+        status.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&status)
+    );
+    let key = stdout_of(&status)
+        .split("advisory_lock_key=")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|raw| raw.parse::<i64>().ok())
+        .expect("status 输出必须包含 advisory_lock_key");
+
+    // 由 psql 持有会话级 advisory lock；轮询 pg_locks 确认已获取，不靠固定 sleep 推断。
+    let mut holder = Command::new("psql")
+        .args([
+            "-X",
+            "-q",
+            "-A",
+            "-t",
+            "-h",
+            cluster.dir.to_str().expect("utf-8 path"),
+            "-p",
+            &PORT.to_string(),
+            "-U",
+            &cluster.user,
+            "-d",
+            DB,
+            "-c",
+            &format!("SELECT pg_advisory_lock({key}); SELECT pg_sleep(30);"),
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn psql lock holder");
+
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        let held = cluster.scalar(&format!(
+            "SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND ((classid::bigint << 32) | objid::bigint) = {key}"
+        ));
+        if held == "1" {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "psql 未在超时内取得 advisory lock"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    let out = cluster.mall(&["migrate"], &migrations);
+    assert_ne!(out.status.code(), Some(0), "取不到锁必须立即失败");
+    let err = stderr_of(&out);
+    assert!(err.contains("advisory lock"), "stderr: {err}");
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('mall_meta.schema_migrations') IS NULL"),
+        "t",
+        "取锁失败不得写入任何对象"
+    );
+
+    let _ = holder.kill();
+    let _ = holder.wait();
+}
+
+#[test]
+fn failed_migration_leaves_no_half_applied_state() {
+    let cluster = Cluster::start("failure");
+    let migrations = cluster.migrations_dir("migrations");
+    write_migration(&migrations, "0001_ok.sql", "CREATE TABLE t1(id int);\n");
+    write_migration(
+        &migrations,
+        "0002_bad.sql",
+        "CREATE TABLE t2(id int);\nINSERT INTO t2 VALUES (1);\nSELECT 1/0;\n",
+    );
+
+    let out = cluster.mall(&["migrate"], &migrations);
+    assert_ne!(out.status.code(), Some(0), "执行失败必须非零退出");
+    let err = stderr_of(&out);
+    assert!(err.contains("0002_bad"), "stderr: {err}");
+
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM mall_meta.schema_migrations"),
+        "1",
+        "只允许已提交的 0001 留在版本表"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT version FROM mall_meta.schema_migrations"),
+        "0001_ok"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('public.t2') IS NULL"),
+        "t",
+        "失败版本必须整体回滚"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('public.t1') IS NULL"),
+        "f"
+    );
+}
+
+#[test]
+fn migration_file_with_transaction_statements_is_rejected() {
+    let cluster = Cluster::start("wrapper");
+    let migrations = cluster.migrations_dir("migrations");
+    write_migration(
+        &migrations,
+        "0001_wrapped.sql",
+        "BEGIN;\nCREATE TABLE t1(id int);\nCOMMIT;\n",
+    );
+
+    let out = cluster.mall(&["migrate"], &migrations);
+    assert_ne!(out.status.code(), Some(0), "自带事务语句必须被拒绝");
+    let err = stderr_of(&out);
+    assert!(err.contains("BEGIN"), "stderr: {err}");
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('public.t1') IS NULL"),
+        "t"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('mall_meta.schema_migrations') IS NULL"),
+        "t"
+    );
+}
+
+#[test]
+fn status_and_dry_run_are_read_only() {
+    let cluster = Cluster::start("readonly");
+    let migrations = cluster.migrations_dir("migrations");
+    write_migration(&migrations, "0001_ok.sql", "CREATE TABLE t1(id int);\n");
+
+    let status = cluster.mall(&["migrate", "--status"], &migrations);
+    assert_eq!(
+        status.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&status)
+    );
+    let out = stdout_of(&status);
+    assert!(out.contains("pending 0001_ok"), "stdout: {out}");
+
+    let dry = cluster.mall(&["migrate", "--dry-run"], &migrations);
+    assert_eq!(dry.status.code(), Some(0), "stderr: {}", stderr_of(&dry));
+    let out = stdout_of(&dry);
+    assert!(out.contains("would apply 1"), "stdout: {out}");
+
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('mall_meta.schema_migrations') IS NULL"),
+        "t",
+        "只读模式不得创建版本表"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT to_regclass('public.t1') IS NULL"),
+        "t"
+    );
+}
