@@ -1,24 +1,35 @@
-# mall verify 目录基线（表 / 列定义 / 约束 / 策略 / RLS / 表级与列级 ACL）
-# 生成依据：db/migrations/0001_baseline_v1_3.sql 在 PostgreSQL 17.12 迁移后的 mall schema 实测导出（2026-12-27）
-# 口径：70 表 / 571 列 / 451 约束 / 135 策略 / 7 角色 / 70 表 ENABLE+FORCE RLS / 291 表级授权 / 14 列级授权
-# 注意：本文件格式已由 I0-04 扩展（列类型/约束/策略/ACL），**待 DBA-01 独立复核**；复核前不得据此改动基线。
-# 授权清单已排除迁移执行者（表 owner）自身 ACL，避免环境 owner 差异误报；其余授权按 表/列/被授予角色/权限/可转授 全量比对。
+# mall verify 目录基线 v3（表/owner / 列定义 / 约束 / 策略 / 索引 / 触发器 / 函数 / RLS / ACL / 角色成员关系）
+# 生成方式：只读脚本 db/verify/regenerate_expected_catalog.py 在 PostgreSQL 17 执行 0001 基线迁移后导出（会话 search_path=pg_catalog）
+# 口径：70 表 / 571 列 / 451 约束 / 135 策略 / 201 索引 / 43 触发器 / 20 函数 / 27 函数授权 / 7 角色 / 70 表 RLS+FORCE / 851 表级授权 / 14 列级授权 / 9 schema 授权 / 0 default ACL / 0 角色成员关系
+# 注意：本文件格式已由 I0-04 v3 扩展（owner、owner ACL、角色成员关系、索引/触发器/函数/schema 授权、default ACL）；待 DBA-01 复核。
+# owner 口径：记录 0001 迁移后的真实属主（本基线生成时为 trae）；验证时允许 live owner == 当前连接迁移执行者（面向不同执行用户的环境）；表级/列级/函数/schema ACL 均含 owner 显式 ACL，owner 变更或 owner ACL 增删改判为差异。
+# 规范化口径：仅折叠 SQL 字面量外空白；单引号/E 字符串、双引号标识符、dollar-quoted 函数体内部空白原样保留；字段转义 \\ \n \r \t；空表达式为 -。
+# 角色成员关系范围：仅记录涉及 mall_* 角色的 pg_auth_members（member/role/grantor/admin_option），不记录 initdb 默认 pg_monitor 内部成员关系。
 tables	70
+table_owners	70
+schemas	1
 columns	571
 roles	7
 rls_enabled	70
 rls_forced	70
 constraints	451
 policies	135
-table_grants	291
+table_grants	851
 column_grants	14
-role	mall_admin
-role	mall_buyer
-role	mall_callback
-role	mall_command
-role	mall_finance
-role	mall_jobs
-role	mall_supplier
+indexes	201
+triggers	43
+functions	20
+function_grants	27
+schema_grants	9
+default_acls	0
+role_memberships	0
+role	mall_admin	false	false	false	false	false	false	true
+role	mall_buyer	false	false	false	false	false	false	true
+role	mall_callback	false	false	false	false	false	false	true
+role	mall_command	false	false	false	false	false	false	true
+role	mall_finance	false	false	false	false	false	false	true
+role	mall_jobs	false	false	false	false	false	false	true
+role	mall_supplier	false	false	false	false	false	false	true
 table	accounts
 table	addresses
 table	allocations
@@ -89,6 +100,77 @@ table	tokens
 table	user_roles
 table	users
 table	verifications
+table_owner	accounts	trae
+table_owner	addresses	trae
+table_owner	allocations	trae
+table_owner	applications	trae
+table_owner	approvals	trae
+table_owner	attempts	trae
+table_owner	audit	trae
+table_owner	bank_instructions	trae
+table_owner	buyers	trae
+table_owner	cart_lines	trae
+table_owner	carts	trae
+table_owner	case_decisions	trae
+table_owner	cases	trae
+table_owner	categories	trae
+table_owner	checkout_previews	trae
+table_owner	collection_changes	trae
+table_owner	commissions	trae
+table_owner	companies	trae
+table_owner	content	trae
+table_owner	delivery	trae
+table_owner	differences	trae
+table_owner	disputes	trae
+table_owner	entries	trae
+table_owner	files	trae
+table_owner	freight	trae
+table_owner	fund_attempts	trae
+table_owner	holds	trae
+table_owner	idempotency	trae
+table_owner	inbox	trae
+table_owner	inquiries	trae
+table_owner	inquiry_lines	trae
+table_owner	journals	trae
+table_owner	markets	trae
+table_owner	members	trae
+table_owner	merchants	trae
+table_owner	messages	trae
+table_owner	migration_review	trae
+table_owner	notifications	trae
+table_owner	offers	trae
+table_owner	order_events	trae
+table_owner	order_lines	trae
+table_owner	orders	trae
+table_owner	outbox	trae
+table_owner	payout_items	trae
+table_owner	payouts	trae
+table_owner	products	trae
+table_owner	quote_lines	trae
+table_owner	quote_versions	trae
+table_owner	receipts	trae
+table_owner	refunds	trae
+table_owner	reservations	trae
+table_owner	return_checks	trae
+table_owner	returns_unmatched	trae
+table_owner	revisions	trae
+table_owner	roles	trae
+table_owner	routes	trae
+table_owner	sessions	trae
+table_owner	shipments	trae
+table_owner	skus	trae
+table_owner	snapshots	trae
+table_owner	statement_imports	trae
+table_owner	statements	trae
+table_owner	stock	trae
+table_owner	stock_moves	trae
+table_owner	stores	trae
+table_owner	tiers	trae
+table_owner	tokens	trae
+table_owner	user_roles	trae
+table_owner	users	trae
+table_owner	verifications	trae
+schema	mall	trae
 column	accounts.created_at	timestamp with time zone	true	now()
 column	accounts.enabled	boolean	true	-
 column	accounts.entity_id	uuid	true	-
@@ -1250,36 +1332,108 @@ table_grant	accounts	mall_command	INSERT	false
 table_grant	accounts	mall_command	SELECT	false
 table_grant	accounts	mall_command	UPDATE	false
 table_grant	accounts	mall_finance	SELECT	false
+table_grant	accounts	trae	DELETE	false
+table_grant	accounts	trae	INSERT	false
+table_grant	accounts	trae	MAINTAIN	false
+table_grant	accounts	trae	REFERENCES	false
+table_grant	accounts	trae	SELECT	false
+table_grant	accounts	trae	TRIGGER	false
+table_grant	accounts	trae	TRUNCATE	false
+table_grant	accounts	trae	UPDATE	false
 table_grant	addresses	mall_buyer	INSERT	false
 table_grant	addresses	mall_buyer	SELECT	false
 table_grant	addresses	mall_buyer	UPDATE	false
 table_grant	addresses	mall_command	INSERT	false
 table_grant	addresses	mall_command	SELECT	false
 table_grant	addresses	mall_command	UPDATE	false
+table_grant	addresses	trae	DELETE	false
+table_grant	addresses	trae	INSERT	false
+table_grant	addresses	trae	MAINTAIN	false
+table_grant	addresses	trae	REFERENCES	false
+table_grant	addresses	trae	SELECT	false
+table_grant	addresses	trae	TRIGGER	false
+table_grant	addresses	trae	TRUNCATE	false
+table_grant	addresses	trae	UPDATE	false
 table_grant	allocations	mall_command	INSERT	false
 table_grant	allocations	mall_command	SELECT	false
 table_grant	allocations	mall_finance	SELECT	false
+table_grant	allocations	trae	DELETE	false
+table_grant	allocations	trae	INSERT	false
+table_grant	allocations	trae	MAINTAIN	false
+table_grant	allocations	trae	REFERENCES	false
+table_grant	allocations	trae	SELECT	false
+table_grant	allocations	trae	TRIGGER	false
+table_grant	allocations	trae	TRUNCATE	false
+table_grant	allocations	trae	UPDATE	false
 table_grant	applications	mall_admin	SELECT	false
 table_grant	applications	mall_command	INSERT	false
 table_grant	applications	mall_command	SELECT	false
 table_grant	applications	mall_command	UPDATE	false
+table_grant	applications	trae	DELETE	false
+table_grant	applications	trae	INSERT	false
+table_grant	applications	trae	MAINTAIN	false
+table_grant	applications	trae	REFERENCES	false
+table_grant	applications	trae	SELECT	false
+table_grant	applications	trae	TRIGGER	false
+table_grant	applications	trae	TRUNCATE	false
+table_grant	applications	trae	UPDATE	false
 table_grant	approvals	mall_command	INSERT	false
 table_grant	approvals	mall_command	SELECT	false
 table_grant	approvals	mall_command	UPDATE	false
 table_grant	approvals	mall_finance	SELECT	false
+table_grant	approvals	trae	DELETE	false
+table_grant	approvals	trae	INSERT	false
+table_grant	approvals	trae	MAINTAIN	false
+table_grant	approvals	trae	REFERENCES	false
+table_grant	approvals	trae	SELECT	false
+table_grant	approvals	trae	TRIGGER	false
+table_grant	approvals	trae	TRUNCATE	false
+table_grant	approvals	trae	UPDATE	false
 table_grant	attempts	mall_command	INSERT	false
 table_grant	attempts	mall_command	SELECT	false
 table_grant	attempts	mall_command	UPDATE	false
+table_grant	attempts	trae	DELETE	false
+table_grant	attempts	trae	INSERT	false
+table_grant	attempts	trae	MAINTAIN	false
+table_grant	attempts	trae	REFERENCES	false
+table_grant	attempts	trae	SELECT	false
+table_grant	attempts	trae	TRIGGER	false
+table_grant	attempts	trae	TRUNCATE	false
+table_grant	attempts	trae	UPDATE	false
 table_grant	audit	mall_command	INSERT	false
 table_grant	audit	mall_command	SELECT	false
+table_grant	audit	trae	DELETE	false
+table_grant	audit	trae	INSERT	false
+table_grant	audit	trae	MAINTAIN	false
+table_grant	audit	trae	REFERENCES	false
+table_grant	audit	trae	SELECT	false
+table_grant	audit	trae	TRIGGER	false
+table_grant	audit	trae	TRUNCATE	false
+table_grant	audit	trae	UPDATE	false
 table_grant	bank_instructions	mall_command	INSERT	false
 table_grant	bank_instructions	mall_command	SELECT	false
 table_grant	bank_instructions	mall_command	UPDATE	false
 table_grant	bank_instructions	mall_finance	SELECT	false
+table_grant	bank_instructions	trae	DELETE	false
+table_grant	bank_instructions	trae	INSERT	false
+table_grant	bank_instructions	trae	MAINTAIN	false
+table_grant	bank_instructions	trae	REFERENCES	false
+table_grant	bank_instructions	trae	SELECT	false
+table_grant	bank_instructions	trae	TRIGGER	false
+table_grant	bank_instructions	trae	TRUNCATE	false
+table_grant	bank_instructions	trae	UPDATE	false
 table_grant	buyers	mall_buyer	SELECT	false
 table_grant	buyers	mall_command	INSERT	false
 table_grant	buyers	mall_command	SELECT	false
 table_grant	buyers	mall_command	UPDATE	false
+table_grant	buyers	trae	DELETE	false
+table_grant	buyers	trae	INSERT	false
+table_grant	buyers	trae	MAINTAIN	false
+table_grant	buyers	trae	REFERENCES	false
+table_grant	buyers	trae	SELECT	false
+table_grant	buyers	trae	TRIGGER	false
+table_grant	buyers	trae	TRUNCATE	false
+table_grant	buyers	trae	UPDATE	false
 table_grant	cart_lines	mall_buyer	DELETE	false
 table_grant	cart_lines	mall_buyer	INSERT	false
 table_grant	cart_lines	mall_buyer	SELECT	false
@@ -1288,119 +1442,327 @@ table_grant	cart_lines	mall_command	DELETE	false
 table_grant	cart_lines	mall_command	INSERT	false
 table_grant	cart_lines	mall_command	SELECT	false
 table_grant	cart_lines	mall_command	UPDATE	false
+table_grant	cart_lines	trae	DELETE	false
+table_grant	cart_lines	trae	INSERT	false
+table_grant	cart_lines	trae	MAINTAIN	false
+table_grant	cart_lines	trae	REFERENCES	false
+table_grant	cart_lines	trae	SELECT	false
+table_grant	cart_lines	trae	TRIGGER	false
+table_grant	cart_lines	trae	TRUNCATE	false
+table_grant	cart_lines	trae	UPDATE	false
 table_grant	carts	mall_buyer	INSERT	false
 table_grant	carts	mall_buyer	SELECT	false
 table_grant	carts	mall_buyer	UPDATE	false
 table_grant	carts	mall_command	INSERT	false
 table_grant	carts	mall_command	SELECT	false
 table_grant	carts	mall_command	UPDATE	false
+table_grant	carts	trae	DELETE	false
+table_grant	carts	trae	INSERT	false
+table_grant	carts	trae	MAINTAIN	false
+table_grant	carts	trae	REFERENCES	false
+table_grant	carts	trae	SELECT	false
+table_grant	carts	trae	TRIGGER	false
+table_grant	carts	trae	TRUNCATE	false
+table_grant	carts	trae	UPDATE	false
 table_grant	case_decisions	mall_admin	SELECT	false
 table_grant	case_decisions	mall_command	INSERT	false
 table_grant	case_decisions	mall_command	SELECT	false
+table_grant	case_decisions	trae	DELETE	false
+table_grant	case_decisions	trae	INSERT	false
+table_grant	case_decisions	trae	MAINTAIN	false
+table_grant	case_decisions	trae	REFERENCES	false
+table_grant	case_decisions	trae	SELECT	false
+table_grant	case_decisions	trae	TRIGGER	false
+table_grant	case_decisions	trae	TRUNCATE	false
+table_grant	case_decisions	trae	UPDATE	false
 table_grant	cases	mall_admin	SELECT	false
 table_grant	cases	mall_command	INSERT	false
 table_grant	cases	mall_command	SELECT	false
 table_grant	cases	mall_command	UPDATE	false
 table_grant	cases	mall_finance	SELECT	false
+table_grant	cases	trae	DELETE	false
+table_grant	cases	trae	INSERT	false
+table_grant	cases	trae	MAINTAIN	false
+table_grant	cases	trae	REFERENCES	false
+table_grant	cases	trae	SELECT	false
+table_grant	cases	trae	TRIGGER	false
+table_grant	cases	trae	TRUNCATE	false
+table_grant	cases	trae	UPDATE	false
 table_grant	categories	mall_admin	INSERT	false
 table_grant	categories	mall_admin	SELECT	false
 table_grant	categories	mall_admin	UPDATE	false
 table_grant	categories	mall_command	INSERT	false
 table_grant	categories	mall_command	SELECT	false
 table_grant	categories	mall_command	UPDATE	false
+table_grant	categories	trae	DELETE	false
+table_grant	categories	trae	INSERT	false
+table_grant	categories	trae	MAINTAIN	false
+table_grant	categories	trae	REFERENCES	false
+table_grant	categories	trae	SELECT	false
+table_grant	categories	trae	TRIGGER	false
+table_grant	categories	trae	TRUNCATE	false
+table_grant	categories	trae	UPDATE	false
 table_grant	checkout_previews	mall_buyer	SELECT	false
 table_grant	checkout_previews	mall_command	INSERT	false
 table_grant	checkout_previews	mall_command	SELECT	false
+table_grant	checkout_previews	trae	DELETE	false
+table_grant	checkout_previews	trae	INSERT	false
+table_grant	checkout_previews	trae	MAINTAIN	false
+table_grant	checkout_previews	trae	REFERENCES	false
+table_grant	checkout_previews	trae	SELECT	false
+table_grant	checkout_previews	trae	TRIGGER	false
+table_grant	checkout_previews	trae	TRUNCATE	false
+table_grant	checkout_previews	trae	UPDATE	false
 table_grant	collection_changes	mall_command	INSERT	false
 table_grant	collection_changes	mall_command	SELECT	false
 table_grant	collection_changes	mall_command	UPDATE	false
 table_grant	collection_changes	mall_finance	SELECT	false
+table_grant	collection_changes	trae	DELETE	false
+table_grant	collection_changes	trae	INSERT	false
+table_grant	collection_changes	trae	MAINTAIN	false
+table_grant	collection_changes	trae	REFERENCES	false
+table_grant	collection_changes	trae	SELECT	false
+table_grant	collection_changes	trae	TRIGGER	false
+table_grant	collection_changes	trae	TRUNCATE	false
+table_grant	collection_changes	trae	UPDATE	false
 table_grant	commissions	mall_command	INSERT	false
 table_grant	commissions	mall_command	SELECT	false
 table_grant	commissions	mall_command	UPDATE	false
+table_grant	commissions	trae	DELETE	false
+table_grant	commissions	trae	INSERT	false
+table_grant	commissions	trae	MAINTAIN	false
+table_grant	commissions	trae	REFERENCES	false
+table_grant	commissions	trae	SELECT	false
+table_grant	commissions	trae	TRIGGER	false
+table_grant	commissions	trae	TRUNCATE	false
+table_grant	commissions	trae	UPDATE	false
 table_grant	companies	mall_command	INSERT	false
 table_grant	companies	mall_command	SELECT	false
 table_grant	companies	mall_command	UPDATE	false
+table_grant	companies	trae	DELETE	false
+table_grant	companies	trae	INSERT	false
+table_grant	companies	trae	MAINTAIN	false
+table_grant	companies	trae	REFERENCES	false
+table_grant	companies	trae	SELECT	false
+table_grant	companies	trae	TRIGGER	false
+table_grant	companies	trae	TRUNCATE	false
+table_grant	companies	trae	UPDATE	false
 table_grant	content	mall_admin	INSERT	false
 table_grant	content	mall_admin	SELECT	false
 table_grant	content	mall_admin	UPDATE	false
 table_grant	content	mall_command	INSERT	false
 table_grant	content	mall_command	SELECT	false
 table_grant	content	mall_command	UPDATE	false
+table_grant	content	trae	DELETE	false
+table_grant	content	trae	INSERT	false
+table_grant	content	trae	MAINTAIN	false
+table_grant	content	trae	REFERENCES	false
+table_grant	content	trae	SELECT	false
+table_grant	content	trae	TRIGGER	false
+table_grant	content	trae	TRUNCATE	false
+table_grant	content	trae	UPDATE	false
 table_grant	delivery	mall_command	INSERT	false
 table_grant	delivery	mall_command	SELECT	false
 table_grant	delivery	mall_command	UPDATE	false
 table_grant	delivery	mall_jobs	INSERT	false
 table_grant	delivery	mall_jobs	SELECT	false
 table_grant	delivery	mall_jobs	UPDATE	false
+table_grant	delivery	trae	DELETE	false
+table_grant	delivery	trae	INSERT	false
+table_grant	delivery	trae	MAINTAIN	false
+table_grant	delivery	trae	REFERENCES	false
+table_grant	delivery	trae	SELECT	false
+table_grant	delivery	trae	TRIGGER	false
+table_grant	delivery	trae	TRUNCATE	false
+table_grant	delivery	trae	UPDATE	false
 table_grant	differences	mall_command	INSERT	false
 table_grant	differences	mall_command	SELECT	false
 table_grant	differences	mall_command	UPDATE	false
 table_grant	differences	mall_finance	INSERT	false
 table_grant	differences	mall_finance	SELECT	false
 table_grant	differences	mall_finance	UPDATE	false
+table_grant	differences	trae	DELETE	false
+table_grant	differences	trae	INSERT	false
+table_grant	differences	trae	MAINTAIN	false
+table_grant	differences	trae	REFERENCES	false
+table_grant	differences	trae	SELECT	false
+table_grant	differences	trae	TRIGGER	false
+table_grant	differences	trae	TRUNCATE	false
+table_grant	differences	trae	UPDATE	false
 table_grant	disputes	mall_command	INSERT	false
 table_grant	disputes	mall_command	SELECT	false
 table_grant	disputes	mall_command	UPDATE	false
 table_grant	disputes	mall_finance	INSERT	false
 table_grant	disputes	mall_finance	SELECT	false
 table_grant	disputes	mall_finance	UPDATE	false
+table_grant	disputes	trae	DELETE	false
+table_grant	disputes	trae	INSERT	false
+table_grant	disputes	trae	MAINTAIN	false
+table_grant	disputes	trae	REFERENCES	false
+table_grant	disputes	trae	SELECT	false
+table_grant	disputes	trae	TRIGGER	false
+table_grant	disputes	trae	TRUNCATE	false
+table_grant	disputes	trae	UPDATE	false
 table_grant	entries	mall_command	INSERT	false
 table_grant	entries	mall_command	SELECT	false
 table_grant	entries	mall_finance	SELECT	false
+table_grant	entries	trae	DELETE	false
+table_grant	entries	trae	INSERT	false
+table_grant	entries	trae	MAINTAIN	false
+table_grant	entries	trae	REFERENCES	false
+table_grant	entries	trae	SELECT	false
+table_grant	entries	trae	TRIGGER	false
+table_grant	entries	trae	TRUNCATE	false
+table_grant	entries	trae	UPDATE	false
 table_grant	files	mall_admin	SELECT	false
 table_grant	files	mall_buyer	SELECT	false
 table_grant	files	mall_command	INSERT	false
 table_grant	files	mall_command	SELECT	false
 table_grant	files	mall_command	UPDATE	false
 table_grant	files	mall_supplier	SELECT	false
+table_grant	files	trae	DELETE	false
+table_grant	files	trae	INSERT	false
+table_grant	files	trae	MAINTAIN	false
+table_grant	files	trae	REFERENCES	false
+table_grant	files	trae	SELECT	false
+table_grant	files	trae	TRIGGER	false
+table_grant	files	trae	TRUNCATE	false
+table_grant	files	trae	UPDATE	false
 table_grant	freight	mall_command	INSERT	false
 table_grant	freight	mall_command	SELECT	false
 table_grant	freight	mall_command	UPDATE	false
+table_grant	freight	trae	DELETE	false
+table_grant	freight	trae	INSERT	false
+table_grant	freight	trae	MAINTAIN	false
+table_grant	freight	trae	REFERENCES	false
+table_grant	freight	trae	SELECT	false
+table_grant	freight	trae	TRIGGER	false
+table_grant	freight	trae	TRUNCATE	false
+table_grant	freight	trae	UPDATE	false
 table_grant	fund_attempts	mall_command	INSERT	false
 table_grant	fund_attempts	mall_command	SELECT	false
 table_grant	fund_attempts	mall_command	UPDATE	false
 table_grant	fund_attempts	mall_finance	SELECT	false
+table_grant	fund_attempts	trae	DELETE	false
+table_grant	fund_attempts	trae	INSERT	false
+table_grant	fund_attempts	trae	MAINTAIN	false
+table_grant	fund_attempts	trae	REFERENCES	false
+table_grant	fund_attempts	trae	SELECT	false
+table_grant	fund_attempts	trae	TRIGGER	false
+table_grant	fund_attempts	trae	TRUNCATE	false
+table_grant	fund_attempts	trae	UPDATE	false
 table_grant	holds	mall_admin	SELECT	false
 table_grant	holds	mall_command	INSERT	false
 table_grant	holds	mall_command	SELECT	false
 table_grant	holds	mall_command	UPDATE	false
 table_grant	holds	mall_finance	SELECT	false
+table_grant	holds	trae	DELETE	false
+table_grant	holds	trae	INSERT	false
+table_grant	holds	trae	MAINTAIN	false
+table_grant	holds	trae	REFERENCES	false
+table_grant	holds	trae	SELECT	false
+table_grant	holds	trae	TRIGGER	false
+table_grant	holds	trae	TRUNCATE	false
+table_grant	holds	trae	UPDATE	false
 table_grant	idempotency	mall_command	INSERT	false
 table_grant	idempotency	mall_command	SELECT	false
 table_grant	idempotency	mall_command	UPDATE	false
+table_grant	idempotency	trae	DELETE	false
+table_grant	idempotency	trae	INSERT	false
+table_grant	idempotency	trae	MAINTAIN	false
+table_grant	idempotency	trae	REFERENCES	false
+table_grant	idempotency	trae	SELECT	false
+table_grant	idempotency	trae	TRIGGER	false
+table_grant	idempotency	trae	TRUNCATE	false
+table_grant	idempotency	trae	UPDATE	false
 table_grant	inbox	mall_callback	INSERT	false
 table_grant	inbox	mall_command	INSERT	false
 table_grant	inbox	mall_command	SELECT	false
 table_grant	inbox	mall_command	UPDATE	false
 table_grant	inbox	mall_jobs	SELECT	false
 table_grant	inbox	mall_jobs	UPDATE	false
+table_grant	inbox	trae	DELETE	false
+table_grant	inbox	trae	INSERT	false
+table_grant	inbox	trae	MAINTAIN	false
+table_grant	inbox	trae	REFERENCES	false
+table_grant	inbox	trae	SELECT	false
+table_grant	inbox	trae	TRIGGER	false
+table_grant	inbox	trae	TRUNCATE	false
+table_grant	inbox	trae	UPDATE	false
 table_grant	inquiries	mall_buyer	SELECT	false
 table_grant	inquiries	mall_command	INSERT	false
 table_grant	inquiries	mall_command	SELECT	false
 table_grant	inquiries	mall_command	UPDATE	false
 table_grant	inquiries	mall_jobs	SELECT	false
 table_grant	inquiries	mall_supplier	SELECT	false
+table_grant	inquiries	trae	DELETE	false
+table_grant	inquiries	trae	INSERT	false
+table_grant	inquiries	trae	MAINTAIN	false
+table_grant	inquiries	trae	REFERENCES	false
+table_grant	inquiries	trae	SELECT	false
+table_grant	inquiries	trae	TRIGGER	false
+table_grant	inquiries	trae	TRUNCATE	false
+table_grant	inquiries	trae	UPDATE	false
 table_grant	inquiry_lines	mall_buyer	SELECT	false
 table_grant	inquiry_lines	mall_command	INSERT	false
 table_grant	inquiry_lines	mall_command	SELECT	false
 table_grant	inquiry_lines	mall_supplier	SELECT	false
+table_grant	inquiry_lines	trae	DELETE	false
+table_grant	inquiry_lines	trae	INSERT	false
+table_grant	inquiry_lines	trae	MAINTAIN	false
+table_grant	inquiry_lines	trae	REFERENCES	false
+table_grant	inquiry_lines	trae	SELECT	false
+table_grant	inquiry_lines	trae	TRIGGER	false
+table_grant	inquiry_lines	trae	TRUNCATE	false
+table_grant	inquiry_lines	trae	UPDATE	false
 table_grant	journals	mall_command	INSERT	false
 table_grant	journals	mall_command	SELECT	false
 table_grant	journals	mall_finance	SELECT	false
+table_grant	journals	trae	DELETE	false
+table_grant	journals	trae	INSERT	false
+table_grant	journals	trae	MAINTAIN	false
+table_grant	journals	trae	REFERENCES	false
+table_grant	journals	trae	SELECT	false
+table_grant	journals	trae	TRIGGER	false
+table_grant	journals	trae	TRUNCATE	false
+table_grant	journals	trae	UPDATE	false
 table_grant	markets	mall_admin	INSERT	false
 table_grant	markets	mall_admin	SELECT	false
 table_grant	markets	mall_command	INSERT	false
 table_grant	markets	mall_command	SELECT	false
 table_grant	markets	mall_command	UPDATE	false
+table_grant	markets	trae	DELETE	false
+table_grant	markets	trae	INSERT	false
+table_grant	markets	trae	MAINTAIN	false
+table_grant	markets	trae	REFERENCES	false
+table_grant	markets	trae	SELECT	false
+table_grant	markets	trae	TRIGGER	false
+table_grant	markets	trae	TRUNCATE	false
+table_grant	markets	trae	UPDATE	false
 table_grant	members	mall_command	INSERT	false
 table_grant	members	mall_command	SELECT	false
 table_grant	members	mall_command	UPDATE	false
 table_grant	members	mall_supplier	SELECT	false
+table_grant	members	trae	DELETE	false
+table_grant	members	trae	INSERT	false
+table_grant	members	trae	MAINTAIN	false
+table_grant	members	trae	REFERENCES	false
+table_grant	members	trae	SELECT	false
+table_grant	members	trae	TRIGGER	false
+table_grant	members	trae	TRUNCATE	false
+table_grant	members	trae	UPDATE	false
 table_grant	merchants	mall_admin	SELECT	false
 table_grant	merchants	mall_command	INSERT	false
 table_grant	merchants	mall_command	SELECT	false
 table_grant	merchants	mall_command	UPDATE	false
+table_grant	merchants	trae	DELETE	false
+table_grant	merchants	trae	INSERT	false
+table_grant	merchants	trae	MAINTAIN	false
+table_grant	merchants	trae	REFERENCES	false
+table_grant	merchants	trae	SELECT	false
+table_grant	merchants	trae	TRIGGER	false
+table_grant	merchants	trae	TRUNCATE	false
+table_grant	merchants	trae	UPDATE	false
 table_grant	messages	mall_buyer	INSERT	false
 table_grant	messages	mall_buyer	SELECT	false
 table_grant	messages	mall_command	INSERT	false
@@ -1408,8 +1770,24 @@ table_grant	messages	mall_command	SELECT	false
 table_grant	messages	mall_command	UPDATE	false
 table_grant	messages	mall_supplier	INSERT	false
 table_grant	messages	mall_supplier	SELECT	false
+table_grant	messages	trae	DELETE	false
+table_grant	messages	trae	INSERT	false
+table_grant	messages	trae	MAINTAIN	false
+table_grant	messages	trae	REFERENCES	false
+table_grant	messages	trae	SELECT	false
+table_grant	messages	trae	TRIGGER	false
+table_grant	messages	trae	TRUNCATE	false
+table_grant	messages	trae	UPDATE	false
 table_grant	migration_review	mall_admin	SELECT	false
 table_grant	migration_review	mall_command	SELECT	false
+table_grant	migration_review	trae	DELETE	false
+table_grant	migration_review	trae	INSERT	false
+table_grant	migration_review	trae	MAINTAIN	false
+table_grant	migration_review	trae	REFERENCES	false
+table_grant	migration_review	trae	SELECT	false
+table_grant	migration_review	trae	TRIGGER	false
+table_grant	migration_review	trae	TRUNCATE	false
+table_grant	migration_review	trae	UPDATE	false
 table_grant	notifications	mall_buyer	SELECT	false
 table_grant	notifications	mall_command	INSERT	false
 table_grant	notifications	mall_command	SELECT	false
@@ -1417,15 +1795,47 @@ table_grant	notifications	mall_command	UPDATE	false
 table_grant	notifications	mall_jobs	INSERT	false
 table_grant	notifications	mall_jobs	SELECT	false
 table_grant	notifications	mall_supplier	SELECT	false
+table_grant	notifications	trae	DELETE	false
+table_grant	notifications	trae	INSERT	false
+table_grant	notifications	trae	MAINTAIN	false
+table_grant	notifications	trae	REFERENCES	false
+table_grant	notifications	trae	SELECT	false
+table_grant	notifications	trae	TRIGGER	false
+table_grant	notifications	trae	TRUNCATE	false
+table_grant	notifications	trae	UPDATE	false
 table_grant	offers	mall_command	INSERT	false
 table_grant	offers	mall_command	SELECT	false
 table_grant	offers	mall_command	UPDATE	false
+table_grant	offers	trae	DELETE	false
+table_grant	offers	trae	INSERT	false
+table_grant	offers	trae	MAINTAIN	false
+table_grant	offers	trae	REFERENCES	false
+table_grant	offers	trae	SELECT	false
+table_grant	offers	trae	TRIGGER	false
+table_grant	offers	trae	TRUNCATE	false
+table_grant	offers	trae	UPDATE	false
 table_grant	order_events	mall_command	INSERT	false
 table_grant	order_events	mall_command	SELECT	false
+table_grant	order_events	trae	DELETE	false
+table_grant	order_events	trae	INSERT	false
+table_grant	order_events	trae	MAINTAIN	false
+table_grant	order_events	trae	REFERENCES	false
+table_grant	order_events	trae	SELECT	false
+table_grant	order_events	trae	TRIGGER	false
+table_grant	order_events	trae	TRUNCATE	false
+table_grant	order_events	trae	UPDATE	false
 table_grant	order_lines	mall_buyer	SELECT	false
 table_grant	order_lines	mall_command	INSERT	false
 table_grant	order_lines	mall_command	SELECT	false
 table_grant	order_lines	mall_supplier	SELECT	false
+table_grant	order_lines	trae	DELETE	false
+table_grant	order_lines	trae	INSERT	false
+table_grant	order_lines	trae	MAINTAIN	false
+table_grant	order_lines	trae	REFERENCES	false
+table_grant	order_lines	trae	SELECT	false
+table_grant	order_lines	trae	TRIGGER	false
+table_grant	order_lines	trae	TRUNCATE	false
+table_grant	order_lines	trae	UPDATE	false
 table_grant	orders	mall_buyer	SELECT	false
 table_grant	orders	mall_command	INSERT	false
 table_grant	orders	mall_command	SELECT	false
@@ -1433,110 +1843,342 @@ table_grant	orders	mall_command	UPDATE	false
 table_grant	orders	mall_finance	SELECT	false
 table_grant	orders	mall_jobs	SELECT	false
 table_grant	orders	mall_supplier	SELECT	false
+table_grant	orders	trae	DELETE	false
+table_grant	orders	trae	INSERT	false
+table_grant	orders	trae	MAINTAIN	false
+table_grant	orders	trae	REFERENCES	false
+table_grant	orders	trae	SELECT	false
+table_grant	orders	trae	TRIGGER	false
+table_grant	orders	trae	TRUNCATE	false
+table_grant	orders	trae	UPDATE	false
 table_grant	outbox	mall_command	INSERT	false
 table_grant	outbox	mall_command	SELECT	false
 table_grant	outbox	mall_command	UPDATE	false
 table_grant	outbox	mall_jobs	SELECT	false
+table_grant	outbox	trae	DELETE	false
+table_grant	outbox	trae	INSERT	false
+table_grant	outbox	trae	MAINTAIN	false
+table_grant	outbox	trae	REFERENCES	false
+table_grant	outbox	trae	SELECT	false
+table_grant	outbox	trae	TRIGGER	false
+table_grant	outbox	trae	TRUNCATE	false
+table_grant	outbox	trae	UPDATE	false
 table_grant	payout_items	mall_command	INSERT	false
 table_grant	payout_items	mall_command	SELECT	false
 table_grant	payout_items	mall_command	UPDATE	false
 table_grant	payout_items	mall_finance	SELECT	false
+table_grant	payout_items	trae	DELETE	false
+table_grant	payout_items	trae	INSERT	false
+table_grant	payout_items	trae	MAINTAIN	false
+table_grant	payout_items	trae	REFERENCES	false
+table_grant	payout_items	trae	SELECT	false
+table_grant	payout_items	trae	TRIGGER	false
+table_grant	payout_items	trae	TRUNCATE	false
+table_grant	payout_items	trae	UPDATE	false
 table_grant	payouts	mall_command	INSERT	false
 table_grant	payouts	mall_command	SELECT	false
 table_grant	payouts	mall_command	UPDATE	false
 table_grant	payouts	mall_finance	SELECT	false
+table_grant	payouts	trae	DELETE	false
+table_grant	payouts	trae	INSERT	false
+table_grant	payouts	trae	MAINTAIN	false
+table_grant	payouts	trae	REFERENCES	false
+table_grant	payouts	trae	SELECT	false
+table_grant	payouts	trae	TRIGGER	false
+table_grant	payouts	trae	TRUNCATE	false
+table_grant	payouts	trae	UPDATE	false
 table_grant	products	mall_admin	SELECT	false
 table_grant	products	mall_command	INSERT	false
 table_grant	products	mall_command	SELECT	false
 table_grant	products	mall_command	UPDATE	false
 table_grant	products	mall_supplier	SELECT	false
+table_grant	products	trae	DELETE	false
+table_grant	products	trae	INSERT	false
+table_grant	products	trae	MAINTAIN	false
+table_grant	products	trae	REFERENCES	false
+table_grant	products	trae	SELECT	false
+table_grant	products	trae	TRIGGER	false
+table_grant	products	trae	TRUNCATE	false
+table_grant	products	trae	UPDATE	false
 table_grant	quote_lines	mall_buyer	SELECT	false
 table_grant	quote_lines	mall_command	INSERT	false
 table_grant	quote_lines	mall_command	SELECT	false
 table_grant	quote_lines	mall_supplier	SELECT	false
+table_grant	quote_lines	trae	DELETE	false
+table_grant	quote_lines	trae	INSERT	false
+table_grant	quote_lines	trae	MAINTAIN	false
+table_grant	quote_lines	trae	REFERENCES	false
+table_grant	quote_lines	trae	SELECT	false
+table_grant	quote_lines	trae	TRIGGER	false
+table_grant	quote_lines	trae	TRUNCATE	false
+table_grant	quote_lines	trae	UPDATE	false
 table_grant	quote_versions	mall_buyer	SELECT	false
 table_grant	quote_versions	mall_command	INSERT	false
 table_grant	quote_versions	mall_command	SELECT	false
 table_grant	quote_versions	mall_supplier	SELECT	false
+table_grant	quote_versions	trae	DELETE	false
+table_grant	quote_versions	trae	INSERT	false
+table_grant	quote_versions	trae	MAINTAIN	false
+table_grant	quote_versions	trae	REFERENCES	false
+table_grant	quote_versions	trae	SELECT	false
+table_grant	quote_versions	trae	TRIGGER	false
+table_grant	quote_versions	trae	TRUNCATE	false
+table_grant	quote_versions	trae	UPDATE	false
 table_grant	receipts	mall_command	INSERT	false
 table_grant	receipts	mall_command	SELECT	false
 table_grant	receipts	mall_command	UPDATE	false
 table_grant	receipts	mall_finance	SELECT	false
+table_grant	receipts	trae	DELETE	false
+table_grant	receipts	trae	INSERT	false
+table_grant	receipts	trae	MAINTAIN	false
+table_grant	receipts	trae	REFERENCES	false
+table_grant	receipts	trae	SELECT	false
+table_grant	receipts	trae	TRIGGER	false
+table_grant	receipts	trae	TRUNCATE	false
+table_grant	receipts	trae	UPDATE	false
 table_grant	refunds	mall_command	INSERT	false
 table_grant	refunds	mall_command	SELECT	false
 table_grant	refunds	mall_command	UPDATE	false
 table_grant	refunds	mall_finance	SELECT	false
+table_grant	refunds	trae	DELETE	false
+table_grant	refunds	trae	INSERT	false
+table_grant	refunds	trae	MAINTAIN	false
+table_grant	refunds	trae	REFERENCES	false
+table_grant	refunds	trae	SELECT	false
+table_grant	refunds	trae	TRIGGER	false
+table_grant	refunds	trae	TRUNCATE	false
+table_grant	refunds	trae	UPDATE	false
 table_grant	reservations	mall_command	INSERT	false
 table_grant	reservations	mall_command	SELECT	false
 table_grant	reservations	mall_command	UPDATE	false
+table_grant	reservations	trae	DELETE	false
+table_grant	reservations	trae	INSERT	false
+table_grant	reservations	trae	MAINTAIN	false
+table_grant	reservations	trae	REFERENCES	false
+table_grant	reservations	trae	SELECT	false
+table_grant	reservations	trae	TRIGGER	false
+table_grant	reservations	trae	TRUNCATE	false
+table_grant	reservations	trae	UPDATE	false
 table_grant	return_checks	mall_command	INSERT	false
 table_grant	return_checks	mall_command	SELECT	false
+table_grant	return_checks	trae	DELETE	false
+table_grant	return_checks	trae	INSERT	false
+table_grant	return_checks	trae	MAINTAIN	false
+table_grant	return_checks	trae	REFERENCES	false
+table_grant	return_checks	trae	SELECT	false
+table_grant	return_checks	trae	TRIGGER	false
+table_grant	return_checks	trae	TRUNCATE	false
+table_grant	return_checks	trae	UPDATE	false
 table_grant	returns_unmatched	mall_command	INSERT	false
 table_grant	returns_unmatched	mall_command	SELECT	false
 table_grant	returns_unmatched	mall_command	UPDATE	false
 table_grant	returns_unmatched	mall_finance	SELECT	false
+table_grant	returns_unmatched	trae	DELETE	false
+table_grant	returns_unmatched	trae	INSERT	false
+table_grant	returns_unmatched	trae	MAINTAIN	false
+table_grant	returns_unmatched	trae	REFERENCES	false
+table_grant	returns_unmatched	trae	SELECT	false
+table_grant	returns_unmatched	trae	TRIGGER	false
+table_grant	returns_unmatched	trae	TRUNCATE	false
+table_grant	returns_unmatched	trae	UPDATE	false
 table_grant	revisions	mall_admin	SELECT	false
 table_grant	revisions	mall_command	INSERT	false
 table_grant	revisions	mall_command	SELECT	false
 table_grant	revisions	mall_command	UPDATE	false
+table_grant	revisions	trae	DELETE	false
+table_grant	revisions	trae	INSERT	false
+table_grant	revisions	trae	MAINTAIN	false
+table_grant	revisions	trae	REFERENCES	false
+table_grant	revisions	trae	SELECT	false
+table_grant	revisions	trae	TRIGGER	false
+table_grant	revisions	trae	TRUNCATE	false
+table_grant	revisions	trae	UPDATE	false
 table_grant	roles	mall_command	INSERT	false
 table_grant	roles	mall_command	SELECT	false
 table_grant	roles	mall_command	UPDATE	false
+table_grant	roles	trae	DELETE	false
+table_grant	roles	trae	INSERT	false
+table_grant	roles	trae	MAINTAIN	false
+table_grant	roles	trae	REFERENCES	false
+table_grant	roles	trae	SELECT	false
+table_grant	roles	trae	TRIGGER	false
+table_grant	roles	trae	TRUNCATE	false
+table_grant	roles	trae	UPDATE	false
 table_grant	routes	mall_admin	INSERT	false
 table_grant	routes	mall_admin	SELECT	false
 table_grant	routes	mall_command	INSERT	false
 table_grant	routes	mall_command	SELECT	false
 table_grant	routes	mall_command	UPDATE	false
+table_grant	routes	trae	DELETE	false
+table_grant	routes	trae	INSERT	false
+table_grant	routes	trae	MAINTAIN	false
+table_grant	routes	trae	REFERENCES	false
+table_grant	routes	trae	SELECT	false
+table_grant	routes	trae	TRIGGER	false
+table_grant	routes	trae	TRUNCATE	false
+table_grant	routes	trae	UPDATE	false
 table_grant	sessions	mall_command	INSERT	false
 table_grant	sessions	mall_command	SELECT	false
 table_grant	sessions	mall_command	UPDATE	false
+table_grant	sessions	trae	DELETE	false
+table_grant	sessions	trae	INSERT	false
+table_grant	sessions	trae	MAINTAIN	false
+table_grant	sessions	trae	REFERENCES	false
+table_grant	sessions	trae	SELECT	false
+table_grant	sessions	trae	TRIGGER	false
+table_grant	sessions	trae	TRUNCATE	false
+table_grant	sessions	trae	UPDATE	false
 table_grant	shipments	mall_buyer	SELECT	false
 table_grant	shipments	mall_command	INSERT	false
 table_grant	shipments	mall_command	SELECT	false
 table_grant	shipments	mall_command	UPDATE	false
 table_grant	shipments	mall_supplier	SELECT	false
+table_grant	shipments	trae	DELETE	false
+table_grant	shipments	trae	INSERT	false
+table_grant	shipments	trae	MAINTAIN	false
+table_grant	shipments	trae	REFERENCES	false
+table_grant	shipments	trae	SELECT	false
+table_grant	shipments	trae	TRIGGER	false
+table_grant	shipments	trae	TRUNCATE	false
+table_grant	shipments	trae	UPDATE	false
 table_grant	skus	mall_command	INSERT	false
 table_grant	skus	mall_command	SELECT	false
 table_grant	skus	mall_command	UPDATE	false
 table_grant	skus	mall_supplier	SELECT	false
+table_grant	skus	trae	DELETE	false
+table_grant	skus	trae	INSERT	false
+table_grant	skus	trae	MAINTAIN	false
+table_grant	skus	trae	REFERENCES	false
+table_grant	skus	trae	SELECT	false
+table_grant	skus	trae	TRIGGER	false
+table_grant	skus	trae	TRUNCATE	false
+table_grant	skus	trae	UPDATE	false
 table_grant	snapshots	mall_command	INSERT	false
 table_grant	snapshots	mall_command	SELECT	false
+table_grant	snapshots	trae	DELETE	false
+table_grant	snapshots	trae	INSERT	false
+table_grant	snapshots	trae	MAINTAIN	false
+table_grant	snapshots	trae	REFERENCES	false
+table_grant	snapshots	trae	SELECT	false
+table_grant	snapshots	trae	TRIGGER	false
+table_grant	snapshots	trae	TRUNCATE	false
+table_grant	snapshots	trae	UPDATE	false
 table_grant	statement_imports	mall_command	INSERT	false
 table_grant	statement_imports	mall_command	SELECT	false
 table_grant	statement_imports	mall_command	UPDATE	false
 table_grant	statement_imports	mall_finance	SELECT	false
+table_grant	statement_imports	trae	DELETE	false
+table_grant	statement_imports	trae	INSERT	false
+table_grant	statement_imports	trae	MAINTAIN	false
+table_grant	statement_imports	trae	REFERENCES	false
+table_grant	statement_imports	trae	SELECT	false
+table_grant	statement_imports	trae	TRIGGER	false
+table_grant	statement_imports	trae	TRUNCATE	false
+table_grant	statement_imports	trae	UPDATE	false
 table_grant	statements	mall_command	INSERT	false
 table_grant	statements	mall_command	SELECT	false
 table_grant	statements	mall_command	UPDATE	false
 table_grant	statements	mall_finance	INSERT	false
 table_grant	statements	mall_finance	SELECT	false
+table_grant	statements	trae	DELETE	false
+table_grant	statements	trae	INSERT	false
+table_grant	statements	trae	MAINTAIN	false
+table_grant	statements	trae	REFERENCES	false
+table_grant	statements	trae	SELECT	false
+table_grant	statements	trae	TRIGGER	false
+table_grant	statements	trae	TRUNCATE	false
+table_grant	statements	trae	UPDATE	false
 table_grant	stock	mall_command	INSERT	false
 table_grant	stock	mall_command	SELECT	false
 table_grant	stock	mall_command	UPDATE	false
+table_grant	stock	trae	DELETE	false
+table_grant	stock	trae	INSERT	false
+table_grant	stock	trae	MAINTAIN	false
+table_grant	stock	trae	REFERENCES	false
+table_grant	stock	trae	SELECT	false
+table_grant	stock	trae	TRIGGER	false
+table_grant	stock	trae	TRUNCATE	false
+table_grant	stock	trae	UPDATE	false
 table_grant	stock_moves	mall_command	INSERT	false
 table_grant	stock_moves	mall_command	SELECT	false
+table_grant	stock_moves	trae	DELETE	false
+table_grant	stock_moves	trae	INSERT	false
+table_grant	stock_moves	trae	MAINTAIN	false
+table_grant	stock_moves	trae	REFERENCES	false
+table_grant	stock_moves	trae	SELECT	false
+table_grant	stock_moves	trae	TRIGGER	false
+table_grant	stock_moves	trae	TRUNCATE	false
+table_grant	stock_moves	trae	UPDATE	false
 table_grant	stores	mall_admin	SELECT	false
 table_grant	stores	mall_command	INSERT	false
 table_grant	stores	mall_command	SELECT	false
 table_grant	stores	mall_command	UPDATE	false
 table_grant	stores	mall_supplier	SELECT	false
+table_grant	stores	trae	DELETE	false
+table_grant	stores	trae	INSERT	false
+table_grant	stores	trae	MAINTAIN	false
+table_grant	stores	trae	REFERENCES	false
+table_grant	stores	trae	SELECT	false
+table_grant	stores	trae	TRIGGER	false
+table_grant	stores	trae	TRUNCATE	false
+table_grant	stores	trae	UPDATE	false
 table_grant	tiers	mall_command	INSERT	false
 table_grant	tiers	mall_command	SELECT	false
 table_grant	tiers	mall_command	UPDATE	false
+table_grant	tiers	trae	DELETE	false
+table_grant	tiers	trae	INSERT	false
+table_grant	tiers	trae	MAINTAIN	false
+table_grant	tiers	trae	REFERENCES	false
+table_grant	tiers	trae	SELECT	false
+table_grant	tiers	trae	TRIGGER	false
+table_grant	tiers	trae	TRUNCATE	false
+table_grant	tiers	trae	UPDATE	false
 table_grant	tokens	mall_command	INSERT	false
 table_grant	tokens	mall_command	SELECT	false
 table_grant	tokens	mall_command	UPDATE	false
+table_grant	tokens	trae	DELETE	false
+table_grant	tokens	trae	INSERT	false
+table_grant	tokens	trae	MAINTAIN	false
+table_grant	tokens	trae	REFERENCES	false
+table_grant	tokens	trae	SELECT	false
+table_grant	tokens	trae	TRIGGER	false
+table_grant	tokens	trae	TRUNCATE	false
+table_grant	tokens	trae	UPDATE	false
 table_grant	user_roles	mall_command	INSERT	false
 table_grant	user_roles	mall_command	SELECT	false
 table_grant	user_roles	mall_command	UPDATE	false
+table_grant	user_roles	trae	DELETE	false
+table_grant	user_roles	trae	INSERT	false
+table_grant	user_roles	trae	MAINTAIN	false
+table_grant	user_roles	trae	REFERENCES	false
+table_grant	user_roles	trae	SELECT	false
+table_grant	user_roles	trae	TRIGGER	false
+table_grant	user_roles	trae	TRUNCATE	false
+table_grant	user_roles	trae	UPDATE	false
 table_grant	users	mall_command	INSERT	false
 table_grant	users	mall_command	SELECT	false
 table_grant	users	mall_command	UPDATE	false
+table_grant	users	trae	DELETE	false
+table_grant	users	trae	INSERT	false
+table_grant	users	trae	MAINTAIN	false
+table_grant	users	trae	REFERENCES	false
+table_grant	users	trae	SELECT	false
+table_grant	users	trae	TRIGGER	false
+table_grant	users	trae	TRUNCATE	false
+table_grant	users	trae	UPDATE	false
 table_grant	verifications	mall_command	INSERT	false
 table_grant	verifications	mall_command	SELECT	false
 table_grant	verifications	mall_command	UPDATE	false
 table_grant	verifications	mall_finance	INSERT	false
 table_grant	verifications	mall_finance	SELECT	false
+table_grant	verifications	trae	DELETE	false
+table_grant	verifications	trae	INSERT	false
+table_grant	verifications	trae	MAINTAIN	false
+table_grant	verifications	trae	REFERENCES	false
+table_grant	verifications	trae	SELECT	false
+table_grant	verifications	trae	TRIGGER	false
+table_grant	verifications	trae	TRUNCATE	false
+table_grant	verifications	trae	UPDATE	false
 column_grant	applications	reason	mall_admin	UPDATE	false
 column_grant	applications	reviewer_id	mall_admin	UPDATE	false
 column_grant	applications	state	mall_admin	UPDATE	false
@@ -1551,3 +2193,303 @@ column_grant	revisions	reviewer_id	mall_admin	UPDATE	false
 column_grant	revisions	state	mall_admin	UPDATE	false
 column_grant	stores	profile	mall_supplier	UPDATE	false
 column_grant	stores	title	mall_supplier	UPDATE	false
+index	accounts.accounts_pkey	CREATE UNIQUE INDEX accounts_pkey ON mall.accounts USING btree (id)	true	true	true	true
+index	accounts.accounts_provider_external_ref_key	CREATE UNIQUE INDEX accounts_provider_external_ref_key ON mall.accounts USING btree (provider, external_ref)	true	false	true	true
+index	addresses.addresses_pkey	CREATE UNIQUE INDEX addresses_pkey ON mall.addresses USING btree (id)	true	true	true	true
+index	allocations.allocations_order_id_key	CREATE UNIQUE INDEX allocations_order_id_key ON mall.allocations USING btree (order_id)	true	false	true	true
+index	allocations.allocations_pkey	CREATE UNIQUE INDEX allocations_pkey ON mall.allocations USING btree (id)	true	true	true	true
+index	allocations.allocations_receipt_id_key	CREATE UNIQUE INDEX allocations_receipt_id_key ON mall.allocations USING btree (receipt_id)	true	false	true	true
+index	applications.applications_merchant_id_version_key	CREATE UNIQUE INDEX applications_merchant_id_version_key ON mall.applications USING btree (merchant_id, version)	true	false	true	true
+index	applications.applications_pkey	CREATE UNIQUE INDEX applications_pkey ON mall.applications USING btree (id)	true	true	true	true
+index	approvals.approval_once	CREATE UNIQUE INDEX approval_once ON mall.approvals USING btree (action, target_id, version)	true	false	true	true
+index	approvals.approvals_pkey	CREATE UNIQUE INDEX approvals_pkey ON mall.approvals USING btree (id)	true	true	true	true
+index	attempts.attempts_order_id_attempt_no_key	CREATE UNIQUE INDEX attempts_order_id_attempt_no_key ON mall.attempts USING btree (order_id, attempt_no)	true	false	true	true
+index	attempts.attempts_pkey	CREATE UNIQUE INDEX attempts_pkey ON mall.attempts USING btree (id)	true	true	true	true
+index	attempts.attempts_request_key_key	CREATE UNIQUE INDEX attempts_request_key_key ON mall.attempts USING btree (request_key)	true	false	true	true
+index	attempts.one_payment	CREATE UNIQUE INDEX one_payment ON mall.attempts USING btree (order_id) WHERE (state = ANY (ARRAY['new'::text, 'pending'::text, 'unknown'::text, 'paid'::text]))	true	false	true	true
+index	audit.audit_pkey	CREATE UNIQUE INDEX audit_pkey ON mall.audit USING btree (id)	true	true	true	true
+index	audit.audit_time	CREATE INDEX audit_time ON mall.audit USING brin (created_at)	false	false	true	true
+index	bank_instructions.bank_instructions_order_id_key	CREATE UNIQUE INDEX bank_instructions_order_id_key ON mall.bank_instructions USING btree (order_id)	true	false	true	true
+index	bank_instructions.bank_instructions_pkey	CREATE UNIQUE INDEX bank_instructions_pkey ON mall.bank_instructions USING btree (id)	true	true	true	true
+index	bank_instructions.bank_instructions_reference_key	CREATE UNIQUE INDEX bank_instructions_reference_key ON mall.bank_instructions USING btree (reference)	true	false	true	true
+index	buyers.buyers_company	CREATE INDEX buyers_company ON mall.buyers USING btree (company_id)	false	false	true	true
+index	buyers.buyers_pkey	CREATE UNIQUE INDEX buyers_pkey ON mall.buyers USING btree (id)	true	true	true	true
+index	buyers.buyers_user_id_key	CREATE UNIQUE INDEX buyers_user_id_key ON mall.buyers USING btree (user_id)	true	false	true	true
+index	cart_lines.cart_lines_cart_id_sku_id_key	CREATE UNIQUE INDEX cart_lines_cart_id_sku_id_key ON mall.cart_lines USING btree (cart_id, sku_id)	true	false	true	true
+index	cart_lines.cart_lines_pkey	CREATE UNIQUE INDEX cart_lines_pkey ON mall.cart_lines USING btree (id)	true	true	true	true
+index	carts.carts_buyer_id_key	CREATE UNIQUE INDEX carts_buyer_id_key ON mall.carts USING btree (buyer_id)	true	false	true	true
+index	carts.carts_pkey	CREATE UNIQUE INDEX carts_pkey ON mall.carts USING btree (id)	true	true	true	true
+index	case_decisions.case_decisions_case_id_stage_key	CREATE UNIQUE INDEX case_decisions_case_id_stage_key ON mall.case_decisions USING btree (case_id, stage)	true	false	true	true
+index	case_decisions.case_decisions_pkey	CREATE UNIQUE INDEX case_decisions_pkey ON mall.case_decisions USING btree (id)	true	true	true	true
+index	case_decisions.time_to_appeal	CREATE INDEX time_to_appeal ON mall.case_decisions USING btree (appeal_until, case_id) WHERE (appeal_until IS NOT NULL)	false	false	true	true
+index	cases.cases_id_order_id_key	CREATE UNIQUE INDEX cases_id_order_id_key ON mall.cases USING btree (id, order_id)	true	false	true	true
+index	cases.cases_pkey	CREATE UNIQUE INDEX cases_pkey ON mall.cases USING btree (id)	true	true	true	true
+index	cases.one_case	CREATE UNIQUE INDEX one_case ON mall.cases USING btree (order_id) WHERE (state = ANY (ARRAY['open'::text, 'review'::text, 'dispute'::text, 'refunding'::text, 'failed'::text]))	true	false	true	true
+index	categories.categories_code_key	CREATE UNIQUE INDEX categories_code_key ON mall.categories USING btree (code)	true	false	true	true
+index	categories.categories_pkey	CREATE UNIQUE INDEX categories_pkey ON mall.categories USING btree (id)	true	true	true	true
+index	checkout_previews.checkout_previews_id_buyer_id_merchant_id_key	CREATE UNIQUE INDEX checkout_previews_id_buyer_id_merchant_id_key ON mall.checkout_previews USING btree (id, buyer_id, merchant_id)	true	false	true	true
+index	checkout_previews.checkout_previews_pkey	CREATE UNIQUE INDEX checkout_previews_pkey ON mall.checkout_previews USING btree (id)	true	true	true	true
+index	collection_changes.collection_changes_pkey	CREATE UNIQUE INDEX collection_changes_pkey ON mall.collection_changes USING btree (id)	true	true	true	true
+index	collection_changes.one_collection	CREATE UNIQUE INDEX one_collection ON mall.collection_changes USING btree (merchant_id) WHERE (decision = 'pending'::text)	true	false	true	true
+index	commissions.commissions_pkey	CREATE UNIQUE INDEX commissions_pkey ON mall.commissions USING btree (id)	true	true	true	true
+index	commissions.rate_platform	CREATE UNIQUE INDEX rate_platform ON mall.commissions USING btree (effective_at) WHERE (merchant_id IS NULL)	true	false	true	true
+index	commissions.rate_store	CREATE UNIQUE INDEX rate_store ON mall.commissions USING btree (merchant_id, effective_at) WHERE (merchant_id IS NOT NULL)	true	false	true	true
+index	companies.companies_country_reg_no_key	CREATE UNIQUE INDEX companies_country_reg_no_key ON mall.companies USING btree (country, reg_no)	true	false	true	true
+index	companies.companies_pkey	CREATE UNIQUE INDEX companies_pkey ON mall.companies USING btree (id)	true	true	true	true
+index	content.content_kind_slug_locale_version_key	CREATE UNIQUE INDEX content_kind_slug_locale_version_key ON mall.content USING btree (kind, slug, locale, version)	true	false	true	true
+index	content.content_pkey	CREATE UNIQUE INDEX content_pkey ON mall.content USING btree (id)	true	true	true	true
+index	delivery.consumption	CREATE INDEX consumption ON mall.delivery USING btree (available_at, id) WHERE (state = ANY (ARRAY['ready'::text, 'leased'::text]))	false	false	true	true
+index	delivery.delivery_event_id_target_recipient_key	CREATE UNIQUE INDEX delivery_event_id_target_recipient_key ON mall.delivery USING btree (event_id, target, recipient)	true	false	true	true
+index	delivery.delivery_pkey	CREATE UNIQUE INDEX delivery_pkey ON mall.delivery USING btree (id)	true	true	true	true
+index	differences.differences_pkey	CREATE UNIQUE INDEX differences_pkey ON mall.differences USING btree (id)	true	true	true	true
+index	disputes.dispute_queue	CREATE INDEX dispute_queue ON mall.disputes USING btree (assignee_id, created_at) WHERE (state = 'open'::text)	false	false	true	true
+index	disputes.disputes_external_key_key	CREATE UNIQUE INDEX disputes_external_key_key ON mall.disputes USING btree (external_key)	true	false	true	true
+index	disputes.disputes_id_order_id_key	CREATE UNIQUE INDEX disputes_id_order_id_key ON mall.disputes USING btree (id, order_id)	true	false	true	true
+index	disputes.disputes_pkey	CREATE UNIQUE INDEX disputes_pkey ON mall.disputes USING btree (id)	true	true	true	true
+index	entries.entries_pkey	CREATE UNIQUE INDEX entries_pkey ON mall.entries USING btree (id)	true	true	true	true
+index	entries.ledger_lookup	CREATE INDEX ledger_lookup ON mall.entries USING btree (journal_id, currency)	false	false	true	true
+index	files.files_object_key_key	CREATE UNIQUE INDEX files_object_key_key ON mall.files USING btree (object_key)	true	false	true	true
+index	files.files_pkey	CREATE UNIQUE INDEX files_pkey ON mall.files USING btree (id)	true	true	true	true
+index	freight.freight_merchant_id_route_id_version_key	CREATE UNIQUE INDEX freight_merchant_id_route_id_version_key ON mall.freight USING btree (merchant_id, route_id, version)	true	false	true	true
+index	freight.freight_pkey	CREATE UNIQUE INDEX freight_pkey ON mall.freight USING btree (id)	true	true	true	true
+index	fund_attempts.fund_attempts_payout_id_attempt_no_key	CREATE UNIQUE INDEX fund_attempts_payout_id_attempt_no_key ON mall.fund_attempts USING btree (payout_id, attempt_no)	true	false	true	true
+index	fund_attempts.fund_attempts_pkey	CREATE UNIQUE INDEX fund_attempts_pkey ON mall.fund_attempts USING btree (id)	true	true	true	true
+index	fund_attempts.fund_attempts_refund_id_attempt_no_key	CREATE UNIQUE INDEX fund_attempts_refund_id_attempt_no_key ON mall.fund_attempts USING btree (refund_id, attempt_no)	true	false	true	true
+index	fund_attempts.fund_attempts_request_key_key	CREATE UNIQUE INDEX fund_attempts_request_key_key ON mall.fund_attempts USING btree (request_key)	true	false	true	true
+index	fund_attempts.fund_attempts_return_id_attempt_no_key	CREATE UNIQUE INDEX fund_attempts_return_id_attempt_no_key ON mall.fund_attempts USING btree (return_id, attempt_no)	true	false	true	true
+index	fund_attempts.one_fund_payout	CREATE UNIQUE INDEX one_fund_payout ON mall.fund_attempts USING btree (payout_id) WHERE (state <> 'failed'::text)	true	false	true	true
+index	fund_attempts.one_fund_refund	CREATE UNIQUE INDEX one_fund_refund ON mall.fund_attempts USING btree (refund_id) WHERE (state <> 'failed'::text)	true	false	true	true
+index	fund_attempts.one_fund_return	CREATE UNIQUE INDEX one_fund_return ON mall.fund_attempts USING btree (return_id) WHERE (state <> 'failed'::text)	true	false	true	true
+index	holds.held_orders	CREATE INDEX held_orders ON mall.holds USING btree (order_id, scope) WHERE (released_at IS NULL)	false	false	true	true
+index	holds.held_products	CREATE INDEX held_products ON mall.holds USING btree (product_id) WHERE (released_at IS NULL)	false	false	true	true
+index	holds.holds_pkey	CREATE UNIQUE INDEX holds_pkey ON mall.holds USING btree (id)	true	true	true	true
+index	holds.holds_source_key_key	CREATE UNIQUE INDEX holds_source_key_key ON mall.holds USING btree (source_key)	true	false	true	true
+index	idempotency.idempotency_actor_id_operation_request_key_key	CREATE UNIQUE INDEX idempotency_actor_id_operation_request_key_key ON mall.idempotency USING btree (actor_id, operation, request_key)	true	false	true	true
+index	idempotency.idempotency_expiry	CREATE INDEX idempotency_expiry ON mall.idempotency USING btree (expires_at)	false	false	true	true
+index	idempotency.idempotency_pkey	CREATE UNIQUE INDEX idempotency_pkey ON mall.idempotency USING btree (id)	true	true	true	true
+index	inbox.inbox_account_id_event_key_key	CREATE UNIQUE INDEX inbox_account_id_event_key_key ON mall.inbox USING btree (account_id, event_key)	true	false	true	true
+index	inbox.inbox_pkey	CREATE UNIQUE INDEX inbox_pkey ON mall.inbox USING btree (id)	true	true	true	true
+index	inbox.webhook_pending	CREATE INDEX webhook_pending ON mall.inbox USING btree (available_at, id) WHERE (state = ANY (ARRAY['new'::text, 'error'::text, 'processing'::text]))	false	false	true	true
+index	inquiries.buyer_inquiries	CREATE INDEX buyer_inquiries ON mall.inquiries USING btree (buyer_id, state, created_at DESC, id DESC)	false	false	true	true
+index	inquiries.inquiries_id_merchant_id_buyer_id_key	CREATE UNIQUE INDEX inquiries_id_merchant_id_buyer_id_key ON mall.inquiries USING btree (id, merchant_id, buyer_id)	true	false	true	true
+index	inquiries.inquiries_id_merchant_id_key	CREATE UNIQUE INDEX inquiries_id_merchant_id_key ON mall.inquiries USING btree (id, merchant_id)	true	false	true	true
+index	inquiries.inquiries_pkey	CREATE UNIQUE INDEX inquiries_pkey ON mall.inquiries USING btree (id)	true	true	true	true
+index	inquiries.response_due	CREATE INDEX response_due ON mall.inquiries USING btree (response_since, id) WHERE (state = 'supplier'::text)	false	false	true	true
+index	inquiries.supplier_inquiries	CREATE INDEX supplier_inquiries ON mall.inquiries USING btree (merchant_id, state, due_at)	false	false	true	true
+index	inquiry_lines.inquiry_lines_inquiry_id_sku_id_key	CREATE UNIQUE INDEX inquiry_lines_inquiry_id_sku_id_key ON mall.inquiry_lines USING btree (inquiry_id, sku_id)	true	false	true	true
+index	inquiry_lines.inquiry_lines_pkey	CREATE UNIQUE INDEX inquiry_lines_pkey ON mall.inquiry_lines USING btree (id)	true	true	true	true
+index	inquiry_lines.inquiry_lines_sku	CREATE INDEX inquiry_lines_sku ON mall.inquiry_lines USING btree (merchant_id, sku_id)	false	false	true	true
+index	journals.journals_book_event_key_key	CREATE UNIQUE INDEX journals_book_event_key_key ON mall.journals USING btree (book, event_key)	true	false	true	true
+index	journals.journals_id_order_id_key	CREATE UNIQUE INDEX journals_id_order_id_key ON mall.journals USING btree (id, order_id)	true	false	true	true
+index	journals.journals_pkey	CREATE UNIQUE INDEX journals_pkey ON mall.journals USING btree (id)	true	true	true	true
+index	markets.markets_country_version_key	CREATE UNIQUE INDEX markets_country_version_key ON mall.markets USING btree (country, version)	true	false	true	true
+index	markets.markets_pkey	CREATE UNIQUE INDEX markets_pkey ON mall.markets USING btree (id)	true	true	true	true
+index	members.members_merchant_id_user_id_key	CREATE UNIQUE INDEX members_merchant_id_user_id_key ON mall.members USING btree (merchant_id, user_id)	true	false	true	true
+index	members.members_pkey	CREATE UNIQUE INDEX members_pkey ON mall.members USING btree (id)	true	true	true	true
+index	merchants.merchants_company_id_key	CREATE UNIQUE INDEX merchants_company_id_key ON mall.merchants USING btree (company_id)	true	false	true	true
+index	merchants.merchants_pkey	CREATE UNIQUE INDEX merchants_pkey ON mall.merchants USING btree (id)	true	true	true	true
+index	messages.messages_pkey	CREATE UNIQUE INDEX messages_pkey ON mall.messages USING btree (id)	true	true	true	true
+index	messages.messages_thread	CREATE INDEX messages_thread ON mall.messages USING btree (inquiry_id, created_at, id)	false	false	true	true
+index	migration_review.migration_review_origin_table_row_id_key	CREATE UNIQUE INDEX migration_review_origin_table_row_id_key ON mall.migration_review USING btree (origin_table, row_id)	true	false	true	true
+index	migration_review.migration_review_pkey	CREATE UNIQUE INDEX migration_review_pkey ON mall.migration_review USING btree (id)	true	true	true	true
+index	migration_review.review_backlog	CREATE INDEX review_backlog ON mall.migration_review USING btree (origin_table, row_id) WHERE (reviewed_at IS NULL)	false	false	true	true
+index	notifications.notifications_event_id_user_id_key	CREATE UNIQUE INDEX notifications_event_id_user_id_key ON mall.notifications USING btree (event_id, user_id)	true	false	true	true
+index	notifications.notifications_pkey	CREATE UNIQUE INDEX notifications_pkey ON mall.notifications USING btree (id)	true	true	true	true
+index	notifications.unread	CREATE INDEX unread ON mall.notifications USING btree (user_id, created_at DESC) WHERE (read_at IS NULL)	false	false	true	true
+index	offers.offers_pkey	CREATE UNIQUE INDEX offers_pkey ON mall.offers USING btree (id)	true	true	true	true
+index	offers.offers_revision_id_sku_id_key	CREATE UNIQUE INDEX offers_revision_id_sku_id_key ON mall.offers USING btree (revision_id, sku_id)	true	false	true	true
+index	offers.offers_revision_id_spec_key	CREATE UNIQUE INDEX offers_revision_id_spec_key ON mall.offers USING btree (revision_id, spec)	true	false	true	true
+index	order_events.order_events_order_id_version_key	CREATE UNIQUE INDEX order_events_order_id_version_key ON mall.order_events USING btree (order_id, version)	true	false	true	true
+index	order_events.order_events_pkey	CREATE UNIQUE INDEX order_events_pkey ON mall.order_events USING btree (id)	true	true	true	true
+index	order_lines.order_lines_order_id_sku_id_key	CREATE UNIQUE INDEX order_lines_order_id_sku_id_key ON mall.order_lines USING btree (order_id, sku_id)	true	false	true	true
+index	order_lines.order_lines_order_id_sku_id_qty_key	CREATE UNIQUE INDEX order_lines_order_id_sku_id_qty_key ON mall.order_lines USING btree (order_id, sku_id, qty)	true	false	true	true
+index	order_lines.order_lines_pkey	CREATE UNIQUE INDEX order_lines_pkey ON mall.order_lines USING btree (id)	true	true	true	true
+index	order_lines.order_lines_sku	CREATE INDEX order_lines_sku ON mall.order_lines USING btree (merchant_id, sku_id)	false	false	true	true
+index	orders.arrival_due	CREATE INDEX arrival_due ON mall.orders USING btree (delivery_due_at, id) WHERE (shipping_state = 'shipped'::text)	false	false	true	true
+index	orders.buyer_history	CREATE INDEX buyer_history ON mall.orders USING btree (buyer_id, created_at DESC, id DESC)	false	false	true	true
+index	orders.closing_due	CREATE INDEX closing_due ON mall.orders USING btree (expires_at, id) WHERE (state = 'pending'::text)	false	false	true	true
+index	orders.eligible_due	CREATE INDEX eligible_due ON mall.orders USING btree (completed_at, id) WHERE ((settlement_state = 'waiting'::text) AND (exclusion IS NULL) AND (state = 'completed'::text))	false	false	true	true
+index	orders.merchant_queue	CREATE INDEX merchant_queue ON mall.orders USING btree (merchant_id, state, created_at DESC, id DESC)	false	false	true	true
+index	orders.one_conversion	CREATE UNIQUE INDEX one_conversion ON mall.orders USING btree (quote_id) WHERE (quote_id IS NOT NULL)	true	false	true	true
+index	orders.orders_id_account_id_currency_total_key	CREATE UNIQUE INDEX orders_id_account_id_currency_total_key ON mall.orders USING btree (id, account_id, currency, total)	true	false	true	true
+index	orders.orders_id_merchant_id_key	CREATE UNIQUE INDEX orders_id_merchant_id_key ON mall.orders USING btree (id, merchant_id)	true	false	true	true
+index	orders.orders_order_no_key	CREATE UNIQUE INDEX orders_order_no_key ON mall.orders USING btree (order_no)	true	false	true	true
+index	orders.orders_pkey	CREATE UNIQUE INDEX orders_pkey ON mall.orders USING btree (id)	true	true	true	true
+index	orders.orders_preview_id_key	CREATE UNIQUE INDEX orders_preview_id_key ON mall.orders USING btree (preview_id)	true	false	true	true
+index	orders.shipping_due	CREATE INDEX shipping_due ON mall.orders USING btree (ship_due_at, id) WHERE ((state = 'active'::text) AND (shipping_state = 'waiting'::text))	false	false	true	true
+index	orders.verifying_due	CREATE INDEX verifying_due ON mall.orders USING btree (verifying_since, id) WHERE (payment_state = 'verifying'::text)	false	false	true	true
+index	outbox.outbox_event_key_key	CREATE UNIQUE INDEX outbox_event_key_key ON mall.outbox USING btree (event_key)	true	false	true	true
+index	outbox.outbox_pkey	CREATE UNIQUE INDEX outbox_pkey ON mall.outbox USING btree (id)	true	true	true	true
+index	payout_items.live_item	CREATE UNIQUE INDEX live_item ON mall.payout_items USING btree (order_id, adjustment_key) WHERE (voided_at IS NULL)	true	false	true	true
+index	payout_items.payout_detail	CREATE INDEX payout_detail ON mall.payout_items USING btree (payout_id)	false	false	true	true
+index	payout_items.payout_items_pkey	CREATE UNIQUE INDEX payout_items_pkey ON mall.payout_items USING btree (id)	true	true	true	true
+index	payouts.payouts_id_merchant_id_key	CREATE UNIQUE INDEX payouts_id_merchant_id_key ON mall.payouts USING btree (id, merchant_id)	true	false	true	true
+index	payouts.payouts_pkey	CREATE UNIQUE INDEX payouts_pkey ON mall.payouts USING btree (id)	true	true	true	true
+index	payouts.payouts_request_key_key	CREATE UNIQUE INDEX payouts_request_key_key ON mall.payouts USING btree (request_key)	true	false	true	true
+index	payouts.pending_review	CREATE INDEX pending_review ON mall.payouts USING btree (created_at, id) WHERE ((state = 'review'::text) AND (cancelled_at IS NULL))	false	false	true	true
+index	products.catalog_live	CREATE INDEX catalog_live ON mall.products USING btree (category_id, created_at DESC, id DESC) WHERE (state = 'live'::text)	false	false	true	true
+index	products.products_merchant_id_id_key	CREATE UNIQUE INDEX products_merchant_id_id_key ON mall.products USING btree (merchant_id, id)	true	false	true	true
+index	products.products_pkey	CREATE UNIQUE INDEX products_pkey ON mall.products USING btree (id)	true	true	true	true
+index	quote_lines.quote_lines_pkey	CREATE UNIQUE INDEX quote_lines_pkey ON mall.quote_lines USING btree (id)	true	true	true	true
+index	quote_lines.quote_lines_quote_id_sku_id_key	CREATE UNIQUE INDEX quote_lines_quote_id_sku_id_key ON mall.quote_lines USING btree (quote_id, sku_id)	true	false	true	true
+index	quote_versions.quote_versions_id_merchant_id_buyer_id_key	CREATE UNIQUE INDEX quote_versions_id_merchant_id_buyer_id_key ON mall.quote_versions USING btree (id, merchant_id, buyer_id)	true	false	true	true
+index	quote_versions.quote_versions_id_merchant_id_key	CREATE UNIQUE INDEX quote_versions_id_merchant_id_key ON mall.quote_versions USING btree (id, merchant_id)	true	false	true	true
+index	quote_versions.quote_versions_inquiry_id_id_key	CREATE UNIQUE INDEX quote_versions_inquiry_id_id_key ON mall.quote_versions USING btree (inquiry_id, id)	true	false	true	true
+index	quote_versions.quote_versions_inquiry_id_version_key	CREATE UNIQUE INDEX quote_versions_inquiry_id_version_key ON mall.quote_versions USING btree (inquiry_id, version)	true	false	true	true
+index	quote_versions.quote_versions_pkey	CREATE UNIQUE INDEX quote_versions_pkey ON mall.quote_versions USING btree (id)	true	true	true	true
+index	receipts.receipts_account_id_external_tx_key	CREATE UNIQUE INDEX receipts_account_id_external_tx_key ON mall.receipts USING btree (account_id, external_tx)	true	false	true	true
+index	receipts.receipts_id_account_id_currency_amount_key	CREATE UNIQUE INDEX receipts_id_account_id_currency_amount_key ON mall.receipts USING btree (id, account_id, currency, amount)	true	false	true	true
+index	receipts.receipts_pkey	CREATE UNIQUE INDEX receipts_pkey ON mall.receipts USING btree (id)	true	true	true	true
+index	refunds.one_case_refund_v12	CREATE UNIQUE INDEX one_case_refund_v12 ON mall.refunds USING btree (case_id) WHERE (state <> 'failed'::text)	true	false	true	true
+index	refunds.refund_order	CREATE INDEX refund_order ON mall.refunds USING btree (order_id, state)	false	false	true	true
+index	refunds.refunds_pkey	CREATE UNIQUE INDEX refunds_pkey ON mall.refunds USING btree (id)	true	true	true	true
+index	refunds.refunds_request_key_key	CREATE UNIQUE INDEX refunds_request_key_key ON mall.refunds USING btree (request_key)	true	false	true	true
+index	reservations.reservations_order_id_sku_id_key	CREATE UNIQUE INDEX reservations_order_id_sku_id_key ON mall.reservations USING btree (order_id, sku_id)	true	false	true	true
+index	reservations.reservations_pkey	CREATE UNIQUE INDEX reservations_pkey ON mall.reservations USING btree (id)	true	true	true	true
+index	return_checks.return_checks_inspection_ref_sku_id_key	CREATE UNIQUE INDEX return_checks_inspection_ref_sku_id_key ON mall.return_checks USING btree (inspection_ref, sku_id)	true	false	true	true
+index	return_checks.return_checks_pkey	CREATE UNIQUE INDEX return_checks_pkey ON mall.return_checks USING btree (id)	true	true	true	true
+index	return_checks.returns_by_order	CREATE INDEX returns_by_order ON mall.return_checks USING btree (order_id, sku_id)	false	false	true	true
+index	returns_unmatched.returns_unmatched_pkey	CREATE UNIQUE INDEX returns_unmatched_pkey ON mall.returns_unmatched USING btree (id)	true	true	true	true
+index	returns_unmatched.returns_unmatched_receipt_id_key	CREATE UNIQUE INDEX returns_unmatched_receipt_id_key ON mall.returns_unmatched USING btree (receipt_id)	true	false	true	true
+index	returns_unmatched.returns_unmatched_request_key_key	CREATE UNIQUE INDEX returns_unmatched_request_key_key ON mall.returns_unmatched USING btree (request_key)	true	false	true	true
+index	revisions.review_queue	CREATE INDEX review_queue ON mall.revisions USING btree (created_at, id) WHERE (state = 'pending'::text)	false	false	true	true
+index	revisions.revisions_pkey	CREATE UNIQUE INDEX revisions_pkey ON mall.revisions USING btree (id)	true	true	true	true
+index	revisions.revisions_product_id_id_key	CREATE UNIQUE INDEX revisions_product_id_id_key ON mall.revisions USING btree (product_id, id)	true	false	true	true
+index	revisions.revisions_product_id_version_key	CREATE UNIQUE INDEX revisions_product_id_version_key ON mall.revisions USING btree (product_id, version)	true	false	true	true
+index	roles.roles_code_key	CREATE UNIQUE INDEX roles_code_key ON mall.roles USING btree (code)	true	false	true	true
+index	roles.roles_pkey	CREATE UNIQUE INDEX roles_pkey ON mall.roles USING btree (id)	true	true	true	true
+index	routes.routes_pkey	CREATE UNIQUE INDEX routes_pkey ON mall.routes USING btree (id)	true	true	true	true
+index	routes.routes_ship_from_destination_version_key	CREATE UNIQUE INDEX routes_ship_from_destination_version_key ON mall.routes USING btree (ship_from, destination, version)	true	false	true	true
+index	sessions.sessions_pkey	CREATE UNIQUE INDEX sessions_pkey ON mall.sessions USING btree (id)	true	true	true	true
+index	sessions.sessions_token_hash_key	CREATE UNIQUE INDEX sessions_token_hash_key ON mall.sessions USING btree (token_hash)	true	false	true	true
+index	shipments.shipments_order_id_key	CREATE UNIQUE INDEX shipments_order_id_key ON mall.shipments USING btree (order_id)	true	false	true	true
+index	shipments.shipments_pkey	CREATE UNIQUE INDEX shipments_pkey ON mall.shipments USING btree (id)	true	true	true	true
+index	skus.skus_merchant_id_code_key	CREATE UNIQUE INDEX skus_merchant_id_code_key ON mall.skus USING btree (merchant_id, code)	true	false	true	true
+index	skus.skus_merchant_id_id_key	CREATE UNIQUE INDEX skus_merchant_id_id_key ON mall.skus USING btree (merchant_id, id)	true	false	true	true
+index	skus.skus_pkey	CREATE UNIQUE INDEX skus_pkey ON mall.skus USING btree (id)	true	true	true	true
+index	skus.skus_product_id_id_key	CREATE UNIQUE INDEX skus_product_id_id_key ON mall.skus USING btree (product_id, id)	true	false	true	true
+index	snapshots.snapshots_order_id_key	CREATE UNIQUE INDEX snapshots_order_id_key ON mall.snapshots USING btree (order_id)	true	false	true	true
+index	snapshots.snapshots_pkey	CREATE UNIQUE INDEX snapshots_pkey ON mall.snapshots USING btree (id)	true	true	true	true
+index	statement_imports.statement_imports_account_id_batch_no_key	CREATE UNIQUE INDEX statement_imports_account_id_batch_no_key ON mall.statement_imports USING btree (account_id, batch_no)	true	false	true	true
+index	statement_imports.statement_imports_id_account_id_batch_no_key	CREATE UNIQUE INDEX statement_imports_id_account_id_batch_no_key ON mall.statement_imports USING btree (id, account_id, batch_no)	true	false	true	true
+index	statement_imports.statement_imports_id_account_id_key	CREATE UNIQUE INDEX statement_imports_id_account_id_key ON mall.statement_imports USING btree (id, account_id)	true	false	true	true
+index	statement_imports.statement_imports_pkey	CREATE UNIQUE INDEX statement_imports_pkey ON mall.statement_imports USING btree (id)	true	true	true	true
+index	statements.statement_match	CREATE INDEX statement_match ON mall.statements USING btree (account_id, external_tx, kind)	false	false	true	true
+index	statements.statements_account_id_batch_no_line_no_key	CREATE UNIQUE INDEX statements_account_id_batch_no_line_no_key ON mall.statements USING btree (account_id, batch_no, line_no)	true	false	true	true
+index	statements.statements_pkey	CREATE UNIQUE INDEX statements_pkey ON mall.statements USING btree (id)	true	true	true	true
+index	stock.stock_merchant_id_sku_id_key	CREATE UNIQUE INDEX stock_merchant_id_sku_id_key ON mall.stock USING btree (merchant_id, sku_id)	true	false	true	true
+index	stock.stock_pkey	CREATE UNIQUE INDEX stock_pkey ON mall.stock USING btree (id)	true	true	true	true
+index	stock_moves.sku_activity	CREATE INDEX sku_activity ON mall.stock_moves USING btree (sku_id, created_at DESC)	false	false	true	true
+index	stock_moves.stock_moves_pkey	CREATE UNIQUE INDEX stock_moves_pkey ON mall.stock_moves USING btree (id)	true	true	true	true
+index	stock_moves.stock_moves_source_id_sku_id_action_key	CREATE UNIQUE INDEX stock_moves_source_id_sku_id_action_key ON mall.stock_moves USING btree (source_id, sku_id, action)	true	false	true	true
+index	stores.stores_merchant_id_key	CREATE UNIQUE INDEX stores_merchant_id_key ON mall.stores USING btree (merchant_id)	true	false	true	true
+index	stores.stores_pkey	CREATE UNIQUE INDEX stores_pkey ON mall.stores USING btree (id)	true	true	true	true
+index	stores.stores_slug_key	CREATE UNIQUE INDEX stores_slug_key ON mall.stores USING btree (slug)	true	false	true	true
+index	tiers.tiers_offer_id_min_qty_key	CREATE UNIQUE INDEX tiers_offer_id_min_qty_key ON mall.tiers USING btree (offer_id, min_qty)	true	false	true	true
+index	tiers.tiers_pkey	CREATE UNIQUE INDEX tiers_pkey ON mall.tiers USING btree (id)	true	true	true	true
+index	tokens.tokens_pkey	CREATE UNIQUE INDEX tokens_pkey ON mall.tokens USING btree (id)	true	true	true	true
+index	tokens.tokens_token_hash_key	CREATE UNIQUE INDEX tokens_token_hash_key ON mall.tokens USING btree (token_hash)	true	false	true	true
+index	user_roles.user_roles_pkey	CREATE UNIQUE INDEX user_roles_pkey ON mall.user_roles USING btree (id)	true	true	true	true
+index	user_roles.user_roles_user_id_role_id_key	CREATE UNIQUE INDEX user_roles_user_id_role_id_key ON mall.user_roles USING btree (user_id, role_id)	true	false	true	true
+index	users.users_email_key	CREATE UNIQUE INDEX users_email_key ON mall.users USING btree (email)	true	false	true	true
+index	users.users_pkey	CREATE UNIQUE INDEX users_pkey ON mall.users USING btree (id)	true	true	true	true
+index	verifications.verifications_pkey	CREATE UNIQUE INDEX verifications_pkey ON mall.verifications USING btree (id)	true	true	true	true
+trigger	allocations.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.allocations FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	approvals.decision_guard	O	CREATE TRIGGER decision_guard BEFORE INSERT OR UPDATE ON mall.approvals FOR EACH ROW EXECUTE FUNCTION mall.review_guard()
+trigger	audit.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.audit FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	case_decisions.decide	O	CREATE TRIGGER decide AFTER INSERT ON mall.case_decisions FOR EACH ROW EXECUTE FUNCTION mall.adjudicate()
+trigger	case_decisions.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.case_decisions FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	cases.appeal	O	CREATE TRIGGER appeal BEFORE UPDATE OF state ON mall.cases FOR EACH ROW EXECUTE FUNCTION mall.adjudicate()
+trigger	checkout_previews.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.checkout_previews FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	collection_changes.decision_guard	O	CREATE TRIGGER decision_guard BEFORE INSERT OR UPDATE ON mall.collection_changes FOR EACH ROW EXECUTE FUNCTION mall.review_guard()
+trigger	disputes.dispute_guard	O	CREATE TRIGGER dispute_guard BEFORE INSERT OR UPDATE ON mall.disputes FOR EACH ROW EXECUTE FUNCTION mall.dispute_guard()
+trigger	entries.balanced_entries	O	CREATE CONSTRAINT TRIGGER balanced_entries AFTER INSERT ON mall.entries DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION mall.recheck_balance()
+trigger	entries.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.entries FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	entries.same_transaction	O	CREATE TRIGGER same_transaction BEFORE INSERT ON mall.entries FOR EACH ROW EXECUTE FUNCTION mall.check_entry()
+trigger	fund_attempts.fund_guard	O	CREATE TRIGGER fund_guard BEFORE INSERT OR UPDATE ON mall.fund_attempts FOR EACH ROW EXECUTE FUNCTION mall.fund_guard()
+trigger	fund_attempts.immutable	O	CREATE TRIGGER immutable BEFORE DELETE ON mall.fund_attempts FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	holds.hold_change	O	CREATE TRIGGER hold_change BEFORE INSERT OR UPDATE ON mall.holds FOR EACH ROW EXECUTE FUNCTION mall.manage_hold()
+trigger	holds.immutable	O	CREATE TRIGGER immutable BEFORE DELETE ON mall.holds FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	inquiries.round_guard	O	CREATE TRIGGER round_guard BEFORE UPDATE ON mall.inquiries FOR EACH ROW EXECUTE FUNCTION mall.check_round()
+trigger	inquiry_lines.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.inquiry_lines FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	inquiry_lines.price_guard	O	CREATE TRIGGER price_guard BEFORE INSERT ON mall.inquiry_lines FOR EACH ROW EXECUTE FUNCTION mall.check_round()
+trigger	journals.balanced	O	CREATE CONSTRAINT TRIGGER balanced AFTER INSERT ON mall.journals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION mall.validate_journal()
+trigger	journals.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.journals FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	order_events.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.order_events FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	order_lines.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.order_lines FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	orders.hold_guard	O	CREATE TRIGGER hold_guard BEFORE INSERT OR UPDATE ON mall.orders FOR EACH ROW EXECUTE FUNCTION mall.enforce_hold()
+trigger	orders.reconcile_guard	O	CREATE TRIGGER reconcile_guard BEFORE UPDATE OF settlement_state, reconciliation_id ON mall.orders FOR EACH ROW EXECUTE FUNCTION mall.check_reconciled()
+trigger	orders.valid_preview	O	CREATE TRIGGER valid_preview BEFORE INSERT OR UPDATE OF preview_id ON mall.orders FOR EACH ROW EXECUTE FUNCTION mall.preview_guard()
+trigger	payout_items.item_guard	O	CREATE TRIGGER item_guard BEFORE INSERT OR UPDATE ON mall.payout_items FOR EACH ROW EXECUTE FUNCTION mall.payout_guard()
+trigger	payouts.payout_guard	O	CREATE TRIGGER payout_guard BEFORE INSERT OR UPDATE ON mall.payouts FOR EACH ROW EXECUTE FUNCTION mall.payout_guard()
+trigger	payouts.retry_guard	O	CREATE TRIGGER retry_guard BEFORE UPDATE ON mall.payouts FOR EACH ROW EXECUTE FUNCTION mall.retry_guard()
+trigger	payouts.void_batch	O	CREATE TRIGGER void_batch AFTER UPDATE ON mall.payouts FOR EACH ROW WHEN ((new.cancelled_at IS NOT NULL)) EXECUTE FUNCTION mall.void_items()
+trigger	products.publish_guard	O	CREATE TRIGGER publish_guard BEFORE UPDATE ON mall.products FOR EACH ROW EXECUTE FUNCTION mall.enforce_hold()
+trigger	quote_lines.freight_guard	O	CREATE TRIGGER freight_guard BEFORE INSERT ON mall.quote_lines FOR EACH ROW EXECUTE FUNCTION mall.check_round()
+trigger	quote_lines.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.quote_lines FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	quote_versions.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.quote_versions FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	quote_versions.round_match	O	CREATE TRIGGER round_match BEFORE INSERT ON mall.quote_versions FOR EACH ROW EXECUTE FUNCTION mall.check_round()
+trigger	refunds.retry_guard	O	CREATE TRIGGER retry_guard BEFORE UPDATE ON mall.refunds FOR EACH ROW EXECUTE FUNCTION mall.retry_guard()
+trigger	return_checks.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.return_checks FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	return_checks.receive	O	CREATE TRIGGER receive AFTER INSERT ON mall.return_checks FOR EACH ROW EXECUTE FUNCTION mall.receive_goods()
+trigger	returns_unmatched.retry_guard	O	CREATE TRIGGER retry_guard BEFORE UPDATE ON mall.returns_unmatched FOR EACH ROW EXECUTE FUNCTION mall.retry_guard()
+trigger	shipments.shipment_guard	O	CREATE TRIGGER shipment_guard BEFORE INSERT ON mall.shipments FOR EACH ROW EXECUTE FUNCTION mall.verify_shipment()
+trigger	snapshots.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.snapshots FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	stock_moves.immutable	O	CREATE TRIGGER immutable BEFORE DELETE OR UPDATE ON mall.stock_moves FOR EACH ROW EXECUTE FUNCTION mall.reject_change()
+trigger	stock_moves.proof	O	CREATE TRIGGER proof BEFORE INSERT ON mall.stock_moves FOR EACH ROW WHEN ((new.action = 'return'::text)) EXECUTE FUNCTION mall.return_proof()
+function	actor(scope text)	trae	CREATE OR REPLACE FUNCTION mall.actor(scope text) RETURNS uuid LANGUAGE sql STABLE AS $function$\r\n SELECT nullif(current_setting('app.'||scope,true),'')::uuid\r\n$function$
+function	adjudicate()	trae	CREATE OR REPLACE FUNCTION mall.adjudicate() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nDECLARE s text;\r\nBEGIN\r\n IF TG_TABLE_NAME='case_decisions' THEN\r\n  SELECT state INTO STRICT s FROM cases WHERE id=NEW.case_id FOR UPDATE;\r\n  IF NOT ((s IN ('open','review') AND NEW.stage='supplier') OR (s='dispute' AND NEW.stage='platform')) THEN RAISE EXCEPTION 'invalid decision stage'; END IF;\r\n  UPDATE cases SET state=CASE NEW.outcome WHEN 'reject' THEN 'rejected' ELSE 'refunding' END WHERE id=NEW.case_id;\r\n ELSE\r\n  IF OLD.state<>NEW.state AND NOT (\r\n (OLD.state='open' AND NEW.state IN ('review','dispute','refunding','rejected')) OR\r\n (OLD.state='review' AND NEW.state IN ('dispute','refunding','rejected')) OR\r\n (OLD.state='dispute' AND NEW.state IN ('refunding','rejected')) OR\r\n (OLD.state='rejected' AND NEW.state='dispute') OR\r\n (OLD.state='refunding' AND NEW.state IN ('done','failed')) OR (OLD.state='failed' AND NEW.state='refunding'))\r\n THEN RAISE EXCEPTION 'invalid case transition'; END IF;\r\n IF NEW.state='refunding' AND OLD.state NOT IN ('refunding','failed') AND NOT EXISTS\r\n (SELECT FROM case_decisions WHERE case_id=OLD.id AND outcome='approve' AND stage=CASE WHEN OLD.state='dispute' THEN 'platform' ELSE 'supplier' END)\r\n THEN RAISE EXCEPTION 'approval required'; END IF;\r\n IF OLD.state='rejected' AND NEW.state<>OLD.state AND (NEW.state<>'dispute'\r\n    OR EXISTS(SELECT FROM case_decisions WHERE case_id=OLD.id AND is_final)\r\n    OR NOT EXISTS(SELECT FROM case_decisions WHERE case_id=OLD.id AND stage='supplier' AND outcome='reject' AND appeal_until>clock_timestamp()))\r\n  THEN RAISE EXCEPTION 'appeal denied'; END IF;\r\n  IF NEW.state='rejected' AND OLD.state<>NEW.state AND NOT EXISTS(SELECT FROM case_decisions WHERE case_id=OLD.id AND outcome='reject' AND stage=CASE WHEN OLD.state='dispute' THEN 'platform' ELSE 'supplier' END) THEN RAISE EXCEPTION 'decision required'; END IF;\r\n END IF;\r\n RETURN NEW;\r\nEND $function$
+function	check_entry()	trae	CREATE OR REPLACE FUNCTION mall.check_entry() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN\r\n IF NOT EXISTS(SELECT FROM journals WHERE id=NEW.journal_id AND posting_tx=pg_current_xact_id())\r\n THEN RAISE EXCEPTION 'journal sealed' USING ERRCODE='23514'; END IF;\r\n RETURN NEW;\r\nEND $function$
+function	check_reconciled()	trae	CREATE OR REPLACE FUNCTION mall.check_reconciled() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN\r\n IF NEW.settlement_state IN ('ready','paying') AND NOT EXISTS(\r\n SELECT FROM statement_imports i WHERE i.id=NEW.reconciliation_id AND i.account_id=NEW.account_id AND i.reconciled_at IS NOT NULL\r\n AND NOT EXISTS(SELECT FROM differences x WHERE x.account_id=i.account_id AND x.batch_no=i.batch_no AND x.state='open'))\r\n THEN RAISE EXCEPTION 'unreconciled'; END IF; RETURN NEW;\r\nEND $function$
+function	check_round()	trae	CREATE OR REPLACE FUNCTION mall.check_round() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nDECLARE q inquiries%ROWTYPE; v quote_versions%ROWTYPE;\r\nBEGIN\r\n IF TG_TABLE_NAME='inquiries' THEN\r\n  IF NEW.purpose<>OLD.purpose THEN RAISE EXCEPTION 'immutable purpose'; END IF;\r\n  IF NEW.state='supplier' AND OLD.state IN ('buyer','expired') THEN\r\n   NEW.round_no:=OLD.round_no+1; NEW.response_since:=clock_timestamp(); NEW.current_quote:=NULL;\r\n  ELSIF (NEW.round_no,NEW.response_since) IS DISTINCT FROM (OLD.round_no,OLD.response_since) THEN RAISE EXCEPTION 'invalid round'; END IF;\r\n  IF NEW.state IN ('buyer','converted') THEN\r\n   SELECT * INTO STRICT v FROM quote_versions WHERE id=NEW.current_quote AND inquiry_id=NEW.id AND round_no=NEW.round_no;\r\n   IF NEW.purpose='freight' AND (NOT EXISTS(SELECT FROM inquiry_lines WHERE inquiry_id=NEW.id)\r\n   OR EXISTS(SELECT FROM inquiry_lines l WHERE l.inquiry_id=NEW.id AND NOT EXISTS\r\n     (SELECT FROM quote_lines x WHERE x.quote_id=v.id AND x.sku_id=l.sku_id AND x.qty=l.qty AND x.unit_price=l.locked_price AND NOT x.moq_override))\r\n   OR v.goods IS DISTINCT FROM (SELECT sum(round(qty*locked_price*100)) FROM inquiry_lines WHERE inquiry_id=NEW.id))\r\n   THEN RAISE EXCEPTION 'incomplete freight quote'; END IF;\r\n  END IF;\r\n  RETURN NEW;\r\n END IF;\r\n IF TG_TABLE_NAME='quote_lines' THEN SELECT * INTO STRICT v FROM quote_versions WHERE id=NEW.quote_id;\r\n ELSE v.inquiry_id:=NEW.inquiry_id; END IF;\r\n SELECT * INTO STRICT q FROM inquiries WHERE id=v.inquiry_id FOR UPDATE;\r\n IF TG_TABLE_NAME='quote_versions' THEN\r\n  IF NEW.round_no<>q.round_no THEN RAISE EXCEPTION 'stale quote round'; END IF;\r\n ELSIF TG_TABLE_NAME='inquiry_lines' THEN\r\n  IF q.purpose='freight' AND NEW.locked_price IS NULL THEN RAISE EXCEPTION 'missing locked price'; END IF;\r\n  IF EXISTS(SELECT FROM quote_versions WHERE inquiry_id=q.id) THEN RAISE EXCEPTION 'requirements sealed'; END IF;\r\n ELSE\r\n  IF v.round_no<>q.round_no OR q.current_quote=v.id OR q.state NOT IN ('supplier','buyer') THEN RAISE EXCEPTION 'quote sealed'; END IF;\r\n  IF q.purpose='freight' AND (NEW.moq_override OR NOT EXISTS(SELECT FROM inquiry_lines WHERE inquiry_id=q.id AND sku_id=NEW.sku_id AND qty=NEW.qty AND locked_price=NEW.unit_price)) THEN RAISE EXCEPTION 'freight price changed'; END IF;\r\n END IF;\r\n RETURN NEW;\r\nEND $function$
+function	dispute_guard()	trae	CREATE OR REPLACE FUNCTION mall.dispute_guard() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN\r\n IF TG_OP='UPDATE' AND (OLD.state='resolved' OR\r\n (OLD.order_id,OLD.kind,OLD.external_key,OLD.parent_id,OLD.amount) IS DISTINCT FROM\r\n (NEW.order_id,NEW.kind,NEW.external_key,NEW.parent_id,NEW.amount)) THEN RAISE EXCEPTION 'dispute sealed'; END IF;\r\n IF NEW.parent_id IS NOT NULL AND NOT EXISTS(SELECT FROM disputes WHERE id=NEW.parent_id AND order_id=NEW.order_id AND kind='chargeback')\r\n THEN RAISE EXCEPTION 'invalid chargeback parent'; END IF;\r\n RETURN NEW;\r\nEND $function$
+function	enforce_hold()	trae	CREATE OR REPLACE FUNCTION mall.enforce_hold() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN\r\n IF TG_TABLE_NAME='products' THEN\r\n  IF NEW.state='live' AND EXISTS(SELECT FROM holds WHERE product_id=NEW.id AND released_at IS NULL) THEN RAISE EXCEPTION 'publication blocked'; END IF;\r\n  RETURN NEW;\r\n END IF;\r\n IF NEW.payment_state='verifying' THEN\r\n  NEW.verifying_since:=CASE WHEN TG_OP='UPDATE' AND OLD.payment_state='verifying' THEN OLD.verifying_since ELSE clock_timestamp() END;\r\n ELSE NEW.verifying_since:=NULL; END IF;\r\n IF NEW.state='closed' AND NEW.payment_state='unpaid' THEN NEW.exclusion:='unpaid_closed'; END IF;\r\n IF TG_OP='UPDATE' THEN\r\n  IF NEW.shipping_state='shipped' AND OLD.shipping_state='waiting' AND (NEW.payment_state<>'paid' OR NEW.case_state='open' OR EXISTS(SELECT FROM holds WHERE order_id=NEW.id AND released_at IS NULL AND scope IN ('ship','all'))) THEN RAISE EXCEPTION 'shipment blocked'; END IF;\r\n  IF NEW.settlement_state IN ('ready','paying','waiting') AND NEW.settlement_state<>OLD.settlement_state AND EXISTS(SELECT FROM holds WHERE order_id=NEW.id AND released_at IS NULL AND scope IN ('settle','all')) THEN RAISE EXCEPTION 'settlement blocked'; END IF;\r\n END IF;\r\n RETURN NEW;\r\nEND $function$
+function	fund_guard()	trae	CREATE OR REPLACE FUNCTION mall.fund_guard() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nDECLARE s text;\r\nBEGIN\r\n IF TG_OP='UPDATE' THEN\r\n  IF OLD.state IN ('paid','failed') OR NEW.state NOT IN ('unknown','paid','failed') OR\r\n   (NEW.id,NEW.payout_id,NEW.return_id,NEW.refund_id,NEW.request_key,NEW.attempt_no,NEW.created_at) IS DISTINCT FROM\r\n   (OLD.id,OLD.payout_id,OLD.return_id,OLD.refund_id,OLD.request_key,OLD.attempt_no,OLD.created_at) THEN RAISE EXCEPTION 'attempt sealed'; END IF;\r\n ELSE\r\n  IF NEW.state<>'pending' THEN RAISE EXCEPTION 'start pending'; END IF;\r\n  IF NEW.payout_id IS NOT NULL THEN SELECT state INTO s FROM payouts WHERE id=NEW.payout_id AND cancelled_at IS NULL FOR UPDATE;\r\n  ELSIF NEW.return_id IS NOT NULL THEN SELECT state INTO s FROM returns_unmatched WHERE id=NEW.return_id FOR UPDATE;\r\n  ELSE SELECT state INTO s FROM refunds WHERE id=NEW.refund_id FOR UPDATE; END IF;\r\n  IF s IS NULL OR s NOT IN ('sending','pending') THEN RAISE EXCEPTION 'invalid parent'; END IF;\r\n END IF;\r\n RETURN NEW;\r\nEND $function$
+function	manage_hold()	trae	CREATE OR REPLACE FUNCTION mall.manage_hold() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN\r\n IF TG_OP='UPDATE' AND (OLD.released_at IS NOT NULL OR NEW.released_at IS NULL OR\r\n (to_jsonb(NEW)-ARRAY['released_at','released_by','release_reason'])<>(to_jsonb(OLD)-ARRAY['released_at','released_by','release_reason'])) THEN RAISE EXCEPTION 'release only'; END IF;\r\n IF NEW.product_id IS NOT NULL THEN\r\n  PERFORM FROM products WHERE id=NEW.product_id FOR UPDATE;\r\n  IF TG_OP='INSERT' THEN UPDATE products SET state='off' WHERE id=NEW.product_id; END IF;\r\n ELSE\r\n  PERFORM FROM orders WHERE id=NEW.order_id FOR UPDATE;\r\n  IF TG_OP='INSERT' AND NEW.scope IN ('settle','all') THEN\r\n   UPDATE orders SET settlement_state=CASE WHEN settlement_state='paying' THEN 'exception' ELSE 'frozen' END\r\n   WHERE id=NEW.order_id AND settlement_state IN ('waiting','ready','paying');\r\n  END IF;\r\n END IF;\r\n RETURN NEW;\r\nEND $function$
+function	payout_guard()	trae	CREATE OR REPLACE FUNCTION mall.payout_guard() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nDECLARE p payouts%ROWTYPE;\r\nBEGIN\r\n IF TG_TABLE_NAME='payout_items' THEN\r\n  SELECT * INTO STRICT p FROM payouts WHERE id=NEW.payout_id FOR UPDATE;\r\n  IF TG_OP='UPDATE' THEN\r\n   IF OLD.voided_at IS NOT NULL OR NEW.voided_at IS NULL OR NEW.voided_at IS DISTINCT FROM p.cancelled_at OR\r\n    to_jsonb(OLD)-'voided_at'<>to_jsonb(NEW)-'voided_at' THEN RAISE EXCEPTION 'invalid item edit'; END IF;\r\n  ELSIF p.cancelled_at IS NOT NULL OR p.state<>'review' OR NEW.voided_at IS NOT NULL OR NOT EXISTS\r\n   (SELECT FROM orders WHERE id=NEW.order_id AND currency=p.currency AND exclusion IS NULL AND settlement_state='ready' AND case_state<>'open')\r\n   THEN RAISE EXCEPTION 'ineligible item'; END IF;\r\n  RETURN NEW;\r\n END IF;\r\n IF TG_OP='INSERT' THEN\r\n  IF NEW.state<>'review' OR NEW.cancelled_at IS NOT NULL THEN RAISE EXCEPTION 'start in review'; END IF;\r\n  RETURN NEW;\r\n END IF;\r\n IF (OLD.id,OLD.merchant_id,OLD.currency,OLD.amount,OLD.request_key) IS DISTINCT FROM\r\n (NEW.id,NEW.merchant_id,NEW.currency,NEW.amount,NEW.request_key) THEN RAISE EXCEPTION 'payout identity'; END IF;\r\n IF OLD.state<>NEW.state AND NOT ((OLD.state='review' AND NEW.state='sending') OR\r\n (OLD.state='sending' AND NEW.state IN ('unknown','paid','failed')) OR\r\n (OLD.state='unknown' AND NEW.state IN ('paid','failed')) OR (OLD.state='failed' AND NEW.state='review'))\r\n THEN RAISE EXCEPTION 'invalid payout transition'; END IF;\r\n IF OLD.cancelled_at IS NOT NULL THEN RAISE EXCEPTION 'batch cancelled'; END IF;\r\n IF NEW.cancelled_at IS NOT NULL AND OLD.state<>'review' THEN RAISE EXCEPTION 'not reviewable'; END IF;\r\n IF NEW.state='sending' AND OLD.state<>'sending' THEN\r\n  PERFORM FROM orders o JOIN payout_items i ON o.id=i.order_id WHERE i.payout_id=NEW.id ORDER BY o.id FOR UPDATE OF o;\r\n  IF OLD.state<>'review' OR NEW.amount IS DISTINCT FROM (SELECT sum(amount) FROM payout_items WHERE payout_id=NEW.id AND voided_at IS NULL)\r\n    OR EXISTS(SELECT FROM payout_items i JOIN orders o ON o.id=i.order_id WHERE i.payout_id=NEW.id AND\r\n    (o.settlement_state<>'ready' OR o.exclusion IS NOT NULL OR o.case_state='open' OR o.currency<>NEW.currency OR EXISTS(SELECT FROM holds WHERE order_id=o.id AND released_at IS NULL AND scope IN ('all','settle'))))\r\n   THEN RAISE EXCEPTION 'batch invalid'; END IF;\r\n END IF;\r\n RETURN NEW;\r\nEND $function$
+function	preview_guard()	trae	CREATE OR REPLACE FUNCTION mall.preview_guard() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN\r\n IF TG_OP='UPDATE' THEN\r\n IF NEW.preview_id IS DISTINCT FROM OLD.preview_id THEN RAISE EXCEPTION 'immutable preview'; END IF;\r\n ELSIF NEW.quote_id IS NULL AND NOT EXISTS(SELECT FROM checkout_previews WHERE id=NEW.preview_id AND expires_at>clock_timestamp() AND payload->>'route_status'='priced') THEN RAISE EXCEPTION 'valid priced preview required'; END IF;\r\n RETURN NEW;\r\nEND $function$
+function	receive_goods()	trae	CREATE OR REPLACE FUNCTION mall.receive_goods() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nDECLARE o orders%ROWTYPE;\r\nBEGIN\r\n SELECT * INTO STRICT o FROM orders WHERE id=NEW.order_id FOR UPDATE;\r\n IF NOT EXISTS(SELECT FROM cases WHERE id=NEW.case_id AND order_id=o.id AND state IN ('refunding','done')) THEN RAISE EXCEPTION 'return not approved'; END IF;\r\n IF o.shipping_state='waiting' OR NOT EXISTS(SELECT FROM shipments WHERE order_id=o.id) OR\r\n  (SELECT sum(qty) FROM return_checks WHERE order_id=o.id AND sku_id=NEW.sku_id)>\r\n  (SELECT qty FROM order_lines WHERE order_id=o.id AND sku_id=NEW.sku_id)\r\n THEN RAISE EXCEPTION 'invalid return quantity or shipment'; END IF;\r\n UPDATE stock SET on_hand=on_hand+NEW.qty WHERE merchant_id=o.merchant_id AND sku_id=NEW.sku_id;\r\n IF NOT FOUND THEN RAISE EXCEPTION 'missing stock'; END IF;\r\n INSERT INTO stock_moves(sku_id,source_id,action,delta_hand,delta_reserved,reason)\r\n VALUES(NEW.sku_id,NEW.id,'return',NEW.qty,0,'accepted goods');\r\n RETURN NEW;\r\nEND $function$
+function	recheck_balance()	trae	CREATE OR REPLACE FUNCTION mall.recheck_balance() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN\r\n IF (SELECT sum(CASE side WHEN 'debit' THEN amount ELSE -amount END) FROM entries\r\n     WHERE journal_id=NEW.journal_id AND currency=NEW.currency)<>0\r\n THEN RAISE EXCEPTION 'unbalanced entries' USING ERRCODE='23514'; END IF;\r\n RETURN NULL;\r\nEND $function$
+function	reject_change()	trae	CREATE OR REPLACE FUNCTION mall.reject_change() RETURNS trigger LANGUAGE plpgsql AS $function$\r\nBEGIN RAISE EXCEPTION 'append only: %', TG_TABLE_NAME USING ERRCODE='23514'; END $function$
+function	retry_guard()	trae	CREATE OR REPLACE FUNCTION mall.retry_guard() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN\r\n IF TG_TABLE_NAME='returns_unmatched' AND OLD.state<>NEW.state AND NOT (\r\n (OLD.state='pending' AND NEW.state IN ('unknown','paid','failed')) OR\r\n (OLD.state='unknown' AND NEW.state IN ('paid','failed')) OR (OLD.state='failed' AND NEW.state='pending')) THEN RAISE EXCEPTION 'invalid return transition'; END IF;\r\n IF TG_TABLE_NAME='refunds' AND OLD.state<>NEW.state AND NOT (\r\n (OLD.state='pending' AND NEW.state IN ('unknown','paid','failed')) OR (OLD.state='unknown' AND NEW.state IN ('paid','failed'))) THEN RAISE EXCEPTION 'invalid refund transition'; END IF;\r\n IF OLD.request_key<>NEW.request_key THEN RAISE EXCEPTION 'immutable channel key'; END IF;\r\n IF OLD.state='paid' AND NEW.state<>'paid' THEN RAISE EXCEPTION 'paid is final'; END IF;\r\n IF NEW.state<>OLD.state AND NEW.state IN ('review','pending','failed') AND EXISTS\r\n (SELECT FROM fund_attempts WHERE (payout_id=OLD.id OR return_id=OLD.id OR refund_id=OLD.id) AND state<>'failed')\r\n THEN RAISE EXCEPTION 'unresolved or paid'; END IF;\r\n RETURN NEW;\r\nEND $function$
+function	return_proof()	trae	CREATE OR REPLACE FUNCTION mall.return_proof() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN\r\n IF NEW.delta_reserved<>0 OR NEW.delta_hand<=0 OR NOT (\r\n  EXISTS(SELECT FROM return_checks WHERE id=NEW.source_id AND sku_id=NEW.sku_id AND qty=NEW.delta_hand)\r\n  OR EXISTS(SELECT FROM refunds r JOIN orders o ON o.id=r.order_id JOIN order_lines l ON l.order_id=o.id\r\n   WHERE r.id=NEW.source_id AND r.state='paid' AND o.shipping_state='waiting' AND o.payment_state='refunded'\r\n   AND r.goods+r.freight+r.tax=o.total AND l.sku_id=NEW.sku_id AND l.qty=NEW.delta_hand))\r\n THEN RAISE EXCEPTION 'missing proof'; END IF; RETURN NEW;\r\nEND $function$
+function	review_guard()	trae	CREATE OR REPLACE FUNCTION mall.review_guard() RETURNS trigger LANGUAGE plpgsql AS $function$\r\nBEGIN\r\n IF TG_OP='INSERT' THEN IF NEW.checker_id IS NOT NULL THEN RAISE EXCEPTION 'start pending'; END IF;\r\n ELSIF OLD.checker_id IS NOT NULL OR NEW.checker_id IS NULL OR\r\n (to_jsonb(NEW)-ARRAY['checker_id','consumed_at','decision','reviewed_at','review_reason']) IS DISTINCT FROM\r\n (to_jsonb(OLD)-ARRAY['checker_id','consumed_at','decision','reviewed_at','review_reason'])\r\n THEN RAISE EXCEPTION 'sealed review'; END IF;\r\n RETURN NEW;\r\nEND $function$
+function	validate_journal()	trae	CREATE OR REPLACE FUNCTION mall.validate_journal() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN\r\n IF NEW.posting_tx <> pg_current_xact_id()\r\n    OR NOT EXISTS(SELECT FROM entries WHERE journal_id=NEW.id)\r\n    OR EXISTS(SELECT FROM entries WHERE journal_id=NEW.id GROUP BY currency\r\n              HAVING sum(CASE side WHEN 'debit' THEN amount ELSE -amount END)<>0)\r\n THEN RAISE EXCEPTION 'empty, invalid or unbalanced journal' USING ERRCODE='23514'; END IF;\r\n RETURN NULL;\r\nEND $function$
+function	verify_shipment()	trae	CREATE OR REPLACE FUNCTION mall.verify_shipment() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN\r\n PERFORM FROM orders WHERE id=NEW.order_id AND state='active' AND payment_state='paid' AND case_state<>'open' FOR UPDATE;\r\n IF NOT FOUND OR EXISTS(SELECT FROM holds WHERE order_id=NEW.order_id AND released_at IS NULL AND scope IN ('ship','all'))\r\n THEN RAISE EXCEPTION 'shipment denied'; END IF; RETURN NEW;\r\nEND $function$
+function	void_items()	trae	CREATE OR REPLACE FUNCTION mall.void_items() RETURNS trigger LANGUAGE plpgsql SET search_path TO 'pg_catalog', 'mall' AS $function$\r\nBEGIN UPDATE payout_items SET voided_at=NEW.cancelled_at WHERE payout_id=NEW.id; RETURN NEW; END $function$
+function_grant	actor(scope text)	mall_admin	EXECUTE	false
+function_grant	actor(scope text)	mall_buyer	EXECUTE	false
+function_grant	actor(scope text)	mall_callback	EXECUTE	false
+function_grant	actor(scope text)	mall_command	EXECUTE	false
+function_grant	actor(scope text)	mall_finance	EXECUTE	false
+function_grant	actor(scope text)	mall_jobs	EXECUTE	false
+function_grant	actor(scope text)	mall_supplier	EXECUTE	false
+function_grant	actor(scope text)	trae	EXECUTE	false
+function_grant	adjudicate()	trae	EXECUTE	false
+function_grant	check_entry()	trae	EXECUTE	false
+function_grant	check_reconciled()	trae	EXECUTE	false
+function_grant	check_round()	trae	EXECUTE	false
+function_grant	dispute_guard()	trae	EXECUTE	false
+function_grant	enforce_hold()	trae	EXECUTE	false
+function_grant	fund_guard()	trae	EXECUTE	false
+function_grant	manage_hold()	trae	EXECUTE	false
+function_grant	payout_guard()	trae	EXECUTE	false
+function_grant	preview_guard()	trae	EXECUTE	false
+function_grant	receive_goods()	trae	EXECUTE	false
+function_grant	recheck_balance()	trae	EXECUTE	false
+function_grant	reject_change()	trae	EXECUTE	false
+function_grant	retry_guard()	trae	EXECUTE	false
+function_grant	return_proof()	trae	EXECUTE	false
+function_grant	review_guard()	trae	EXECUTE	false
+function_grant	validate_journal()	trae	EXECUTE	false
+function_grant	verify_shipment()	trae	EXECUTE	false
+function_grant	void_items()	trae	EXECUTE	false
+schema_grant	mall	mall_admin	USAGE	false
+schema_grant	mall	mall_buyer	USAGE	false
+schema_grant	mall	mall_callback	USAGE	false
+schema_grant	mall	mall_command	USAGE	false
+schema_grant	mall	mall_finance	USAGE	false
+schema_grant	mall	mall_jobs	USAGE	false
+schema_grant	mall	mall_supplier	USAGE	false
+schema_grant	mall	trae	CREATE	false
+schema_grant	mall	trae	USAGE	false

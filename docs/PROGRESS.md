@@ -156,3 +156,9 @@
 - 技术债清理：根 `.npmrc` 固定 npmjs registry；`hosts.ts` 默认参数只显式读取三个 `VITE_*_HOST` 键（新增构建产物内联范围测试证明未声明 `VITE_*` 不进入产物）；Vite dev server 绑定 `127.0.0.1`；`build.rs` 对生成 URL 做 Rust 字符串字面量转义并新增含引号文件名单元测试。
 - 门禁：`ops/ci/web-check.sh` 全绿（web 106 测试；Rust 95 测试含 13 迁移 + 9 verify 集成；嵌入 11 个文件字节校验，并拒绝 0 字节资源）；`actionlint v1.7.7` 静态校验 0 问题。GitHub Actions 未在沙箱真跑，未声称流水线通过。
 - Security-02 复验整改（同一分支新增单提交）：`mall verify` 纳入策略全量定义（角色/命令/USING/WITH CHECK）、表级与列级 ACL、列类型/默认值/约束；`.github/workflows/ci.yml` 13 处 `uses:` 全部固定 40 位 commit SHA；`.npmrc` 移至 `web/.npmrc`（实测 `NPM_CONFIG_REGISTRY` 环境变量优先级更高，已加校验与 README 结论）；`check-embedded.sh` 拒绝 0 字节资源；修正 `http` 测试对 `web/dist` 的非必要依赖以支持干净检出跑 `cargo test`。
+- DBA-01 复核整改 v3（叠在 `a0dfbf49` 上的单提交）：
+  - 目录基线 `db/verify/expected_catalog.txt` 扩至 v3：70 表 owner、571 列定义、451 约束、135 策略、201 索引、43 触发器、20 函数、7 角色（含 NOLOGIN/INHERIT 属性）、70 表 RLS+FORCE、851 表级授权（含 owner 显式 ACL）、14 列级授权、27 函数授权、9 schema 授权、0 default ACL、0 条涉及 `mall_*` 的 `pg_auth_members`；owner 记录 0001 迁移后真实属主（`trae`），验证允许 live owner == 当前连接迁移执行者并规范化其 owner ACL，以保证不同执行用户环境一致。
+  - 比对连接在只读事务内 `SET LOCAL search_path = pg_catalog`，所有 catalog 查询全 schema 限定；库级 `search_path=mall, public` 下 exit 0、0 条假差异。
+  - SQL 规范化改为词法级（单引号/E 字符串、双引号标识符、dollar-quoted 函数体内部空白保留，仅折叠字面量外空白）；清单字段 `\\ \n \r \t` 转义；解析 fail-closed（未知键、字段数、转义、重复对象、计数/owner 覆盖、缺失 header 均 exit 1）。
+  - 新增只读再生成脚本 `db/verify/regenerate_expected_catalog.py`（仅 SELECT，输出到 stdout，人工复核提交，不接 CI）；`cli.rs` USAGE 与 README 同步新维度。
+  - 负向集成测试覆盖 owner 变更、owner ACL 收回、owner ACL WITH GRANT OPTION、`GRANT mall_admin TO mall_buyer`、DROP INDEX、函数改名、ALTER DEFAULT PRIVILEGES、NOINHERIT（均 exit 3），以及 search_path 污染（exit 0 无假差异）与不同迁移执行者 owner 别名（exit 0）。**v3 清单待 DBA-01 复核。**

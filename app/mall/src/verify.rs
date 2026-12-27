@@ -1,33 +1,32 @@
-//! `mall verify`：在**隔离空测试库**用测试超级用户执行 `B2B-Verify.sql`，随后做目录比对
-//! （冻结口径：70 表 / 571 字段 / 7 角色 / 70 表 RLS 与 FORCE；并按冻结包 B.3 进一步比对
-//! 列类型与默认值、约束、策略全量定义、表级与列级 ACL）。禁止在预发/生产执行。
+//! `mall verify`：在**隔离空测试库**用测试超级用户执行 `B2B-Verify.sql`，随后做目录比对。
 //!
-//! 退出码：
-//! - `0` 通过（Verify 脚本成功且已自行 ROLLBACK，目录与期望清单逐项一致）
-//! - `1` Verify 脚本执行失败（或连接/目录读取等运行期失败）
-//! - `2` 配置错误（缺环境变量、非 Unix socket 主机等）
-//! - `3` 目录不一致（脚本已通过，但表/字段定义/约束/策略/角色/RLS/ACL 与冻结期望清单不符）
+//! 冻结口径（70 表 / 571 字段 / 7 角色 / 70 表 RLS 与 FORCE）之外，按冻结包 B.3/B.5.3
+//! 与 DBA-01 v3 复核意见进一步比对：
+//! - 表/函数/schema 属主与含 owner 显式 ACL 的表级/列级/函数/schema 授权；
+//! - 列类型/默认值、约束、策略全量定义、索引、触发器、函数定义；
+//! - 角色属性（NOLOGIN/INHERIT 等）、涉及 mall_* 角色的 `pg_auth_members` 成员关系；
+//! - `pg_default_acl`。
 //!
-//! 事务边界：`B2B-Verify.sql` 自带 `BEGIN; ... ROLLBACK;`，本模块**不**再包裹事务，
-//! 直接以 simple query 发送整段脚本；脚本成功即代表其内部已回滚，不残留测试数据。
-//! 连接约束与 `mall migrate` 一致：本构建为 `sqlx tls-none`，只接受 Unix socket 目录。
+//! 比对连接固定 `SET LOCAL search_path = pg_catalog` 且所有 catalog 查询全 schema 限定，
+//! 同一库在任意数据库级 `search_path` 下结论一致；SQL 文本规范化按词法区分字面量内外，
+//! 字面量（单引号/E 字符串、双引号标识符、dollar-quoted 函数体）内空白一律不折叠。
+//!
+//! 退出码：`0` 通过；`1` Verify 脚本失败或运行期/清单夹具错误；`2` 配置错误；
+//! `3` 目录不一致。`B2B-Verify.sql` 自带 `BEGIN; ... ROLLBACK;`，本模块不再包裹事务。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::time::Duration;
 
-use sqlx::postgres::{PgConnectOptions, PgConnection};
+use sqlx::postgres::{PgConnectOptions, PgConnection, PgRow};
 use sqlx::{ConnectOptions, Connection, Row};
 
-/// 冻结的 PostgreSQL 主版本（D-06）。
 const REQUIRED_SERVER_MAJOR: i64 = 17;
 const DEFAULT_CONNECT_TIMEOUT_SECS: u64 = 300;
 const VERIFY_APP_NAME: &str = "mall-verify";
 const MAX_REPORTED_ISSUES: usize = 50;
 
-/// 冻结原件（只读，由 `ops/ci/check-baseline.sh` 校验）；编译期嵌入，避免运行时路径歧义。
 const VERIFY_SQL: &str = include_str!("../../../docs/baseline/BL-1/B2B-Verify.sql");
-/// 期望目录清单（由 0001 基线迁移在 PostgreSQL 17 上生成，见 `db/verify/expected_catalog.txt`）。
 const EXPECTED_CATALOG: &str = include_str!("../../../db/verify/expected_catalog.txt");
 
 #[derive(Debug)]
@@ -155,27 +154,60 @@ pub struct ColumnGrant {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExpectedCatalog {
-    pub tables: Vec<String>,
-    pub columns: BTreeMap<String, ColumnDef>,
-    pub constraints: BTreeMap<String, ConstraintDef>,
-    pub policies: BTreeMap<String, PolicyDef>,
-    pub table_grants: BTreeSet<TableGrant>,
-    pub column_grants: BTreeSet<ColumnGrant>,
-    pub roles: Vec<String>,
-    pub tables_count: usize,
-    pub columns_count: usize,
-    pub roles_count: usize,
-    pub rls_enabled: usize,
-    pub rls_forced: usize,
-    pub constraints_count: usize,
-    pub policies_count: usize,
-    pub table_grants_count: usize,
-    pub column_grants_count: usize,
+pub struct IndexDef {
+    pub definition: String,
+    pub unique: bool,
+    pub primary: bool,
+    pub valid: bool,
+    pub ready: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RoleState {
+pub struct TriggerDef {
+    pub enabled: String,
+    pub definition: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionDef {
+    pub owner: String,
+    pub definition: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct FunctionGrant {
+    pub function: String,
+    pub grantee: String,
+    pub privilege: String,
+    pub grantable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SchemaGrant {
+    pub schema: String,
+    pub grantee: String,
+    pub privilege: String,
+    pub grantable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DefaultAcl {
+    pub role: String,
+    pub namespace: String,
+    pub object_type: String,
+    pub entries: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RoleMembership {
+    pub role: String,
+    pub member: String,
+    pub grantor: String,
+    pub admin_option: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoleDef {
     pub name: String,
     pub can_login: bool,
     pub superuser: bool,
@@ -183,17 +215,66 @@ pub struct RoleState {
     pub create_role: bool,
     pub create_db: bool,
     pub replication: bool,
+    pub inherit: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpectedCatalog {
+    pub tables: Vec<String>,
+    pub table_owners: BTreeMap<String, String>,
+    pub schema_owner: String,
+    pub columns: BTreeMap<String, ColumnDef>,
+    pub constraints: BTreeMap<String, ConstraintDef>,
+    pub policies: BTreeMap<String, PolicyDef>,
+    pub indexes: BTreeMap<String, IndexDef>,
+    pub triggers: BTreeMap<String, TriggerDef>,
+    pub functions: BTreeMap<String, FunctionDef>,
+    pub table_grants: BTreeSet<TableGrant>,
+    pub column_grants: BTreeSet<ColumnGrant>,
+    pub function_grants: BTreeSet<FunctionGrant>,
+    pub schema_grants: BTreeSet<SchemaGrant>,
+    pub default_acls: BTreeSet<DefaultAcl>,
+    pub role_memberships: BTreeSet<RoleMembership>,
+    pub roles: BTreeMap<String, RoleDef>,
+    pub tables_count: usize,
+    pub table_owners_count: usize,
+    pub schemas_count: usize,
+    pub columns_count: usize,
+    pub roles_count: usize,
+    pub rls_enabled: usize,
+    pub rls_forced: usize,
+    pub constraints_count: usize,
+    pub policies_count: usize,
+    pub indexes_count: usize,
+    pub triggers_count: usize,
+    pub functions_count: usize,
+    pub table_grants_count: usize,
+    pub column_grants_count: usize,
+    pub function_grants_count: usize,
+    pub schema_grants_count: usize,
+    pub default_acls_count: usize,
+    pub role_memberships_count: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveCatalog {
+    pub current_user: String,
     pub tables: Vec<String>,
+    pub table_owners: BTreeMap<String, String>,
+    pub schema_owner: String,
     pub columns: BTreeMap<String, ColumnDef>,
     pub constraints: BTreeMap<String, ConstraintDef>,
     pub policies: BTreeMap<String, PolicyDef>,
+    pub indexes: BTreeMap<String, IndexDef>,
+    pub triggers: BTreeMap<String, TriggerDef>,
+    pub functions: BTreeMap<String, FunctionDef>,
     pub table_grants: BTreeSet<TableGrant>,
     pub column_grants: BTreeSet<ColumnGrant>,
-    pub roles: Vec<RoleState>,
+    pub function_grants: BTreeSet<FunctionGrant>,
+    pub schema_grants: BTreeSet<SchemaGrant>,
+    pub default_acls: BTreeSet<DefaultAcl>,
+    pub role_memberships: BTreeSet<RoleMembership>,
+    pub roles: BTreeMap<String, RoleDef>,
     pub rls_enabled: usize,
     pub rls_forced: usize,
     pub rls_issues: Vec<String>,
@@ -308,7 +389,8 @@ async fn verify_on_connection(
     expected: &ExpectedCatalog,
 ) -> Result<(), VerifyError> {
     let row = sqlx::query(
-        "SELECT current_setting('server_version_num')::bigint, current_setting('server_version')",
+        "SELECT pg_catalog.current_setting('server_version_num')::bigint, \
+                pg_catalog.current_setting('server_version')",
     )
     .fetch_one(&mut *connection)
     .await
@@ -333,13 +415,24 @@ async fn verify_on_connection(
 
     // 脚本自带 BEGIN…ROLLBACK：直接用 simple query 整段执行，不包裹事务、不嵌套事务。
     if let Err(source) = sqlx::raw_sql(VERIFY_SQL).execute(&mut *connection).await {
-        // 失败时脚本内事务可能处于 aborted 状态；连接随后关闭，这里尽力释放事务状态。
         let _ = sqlx::raw_sql("ROLLBACK").execute(&mut *connection).await;
         return Err(VerifyError::ScriptFailed { source });
     }
     println!("mall verify: B2B-Verify.sql passed and rolled back");
 
-    let live = read_live_catalog(connection).await?;
+    // 目录读取单独置于只读事务并 SET LOCAL search_path = pg_catalog，避免库级 search_path 影响反解析结果。
+    sqlx::raw_sql("BEGIN")
+        .execute(&mut *connection)
+        .await
+        .map_err(|source| database("begin catalog transaction", source))?;
+    let read_result = read_live_with_fixed_search_path(&mut *connection).await;
+    let rollback_result = sqlx::raw_sql("ROLLBACK").execute(&mut *connection).await;
+    let live = match (read_result, rollback_result) {
+        (Ok(live), Ok(_)) => live,
+        (Err(error), _) => return Err(error),
+        (Ok(_), Err(source)) => return Err(database("rollback catalog transaction", source)),
+    };
+
     let issues = compare_catalogs(expected, &live);
     if !issues.is_empty() {
         return Err(VerifyError::CatalogMismatch { issues });
@@ -347,7 +440,8 @@ async fn verify_on_connection(
 
     println!(
         "mall verify: OK ({} tables, {} columns, {} constraints, {} policies, {} roles, \
-         {} RLS enabled+forced, {} table grants, {} column grants)",
+         {} RLS enabled+forced, {} table grants, {} column grants, {} indexes, {} triggers, \
+         {} functions, {} function grants, {} schema grants, {} default ACLs, {} role memberships)",
         live.tables.len(),
         live.columns.len(),
         live.constraints.len(),
@@ -355,31 +449,95 @@ async fn verify_on_connection(
         live.roles.len(),
         live.rls_enabled,
         live.table_grants.len(),
-        live.column_grants.len()
+        live.column_grants.len(),
+        live.indexes.len(),
+        live.triggers.len(),
+        live.functions.len(),
+        live.function_grants.len(),
+        live.schema_grants.len(),
+        live.default_acls.len(),
+        live.role_memberships.len()
     );
     Ok(())
 }
 
-async fn read_live_catalog(connection: &mut PgConnection) -> Result<LiveCatalog, VerifyError> {
+async fn read_live_with_fixed_search_path(
+    connection: &mut PgConnection,
+) -> Result<LiveCatalog, VerifyError> {
+    sqlx::raw_sql("SET LOCAL search_path = pg_catalog")
+        .execute(&mut *connection)
+        .await
+        .map_err(|source| database("set local search_path", source))?;
+    let row = sqlx::query("SELECT current_user::text")
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(|source| database("read current user", source))?;
+    let current_user = row
+        .try_get::<String, _>(0)
+        .map_err(|source| database("read current user", source))?;
+    read_live_catalog(connection, current_user).await
+}
+
+fn row_string(row: &PgRow, index: usize, context: &str) -> Result<String, VerifyError> {
+    row.try_get::<String, _>(index)
+        .map_err(|source| database(context, source))
+}
+
+fn row_bool(row: &PgRow, index: usize, context: &str) -> Result<bool, VerifyError> {
+    row.try_get::<bool, _>(index)
+        .map_err(|source| database(context, source))
+}
+
+async fn read_live_catalog(
+    connection: &mut PgConnection,
+    current_user: String,
+) -> Result<LiveCatalog, VerifyError> {
     let tables = query_strings(
         connection,
-        "SELECT c.relname FROM pg_class c \
-         JOIN pg_namespace n ON n.oid = c.relnamespace \
+        "SELECT c.relname FROM pg_catalog.pg_class c \
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace \
          WHERE n.nspname = 'mall' AND c.relkind = 'r' ORDER BY c.relname",
         "read table catalog",
     )
     .await?;
 
+    let owner_rows = sqlx::query(
+        "SELECT c.relname, r.rolname FROM pg_catalog.pg_class c \
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace \
+         JOIN pg_catalog.pg_roles r ON r.oid = c.relowner \
+         WHERE n.nspname = 'mall' AND c.relkind = 'r' ORDER BY c.relname",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(|source| database("read table owners", source))?;
+    let mut table_owners = BTreeMap::new();
+    for row in owner_rows {
+        table_owners.insert(
+            row_string(&row, 0, "read table owners")?,
+            row_string(&row, 1, "read table owners")?,
+        );
+    }
+
+    let schema_row = sqlx::query(
+        "SELECT n.nspname, r.rolname FROM pg_catalog.pg_namespace n \
+         JOIN pg_catalog.pg_roles r ON r.oid = n.nspowner WHERE n.nspname = 'mall'",
+    )
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(|source| database("read schema owner", source))?
+    .ok_or_else(|| database("read schema owner", sqlx::Error::RowNotFound))?;
+    let schema_owner = row_string(&schema_row, 1, "read schema owner")?;
+
     let column_rows = sqlx::query(
         "SELECT c.relname || '.' || a.attname, \
                 pg_catalog.format_type(a.atttypid, a.atttypmod), \
                 a.attnotnull, \
-                coalesce(btrim(regexp_replace(coalesce(pg_get_expr(d.adbin, d.adrelid), ''), \
-                     E'[[:space:]]+', ' ', 'g')), '') \
-         FROM pg_class c \
-         JOIN pg_namespace n ON n.oid = c.relnamespace \
-         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped \
-         LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum \
+                coalesce(pg_catalog.pg_get_expr(d.adbin, d.adrelid), '') \
+         FROM pg_catalog.pg_class c \
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace \
+         JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid \
+           AND a.attnum > 0 AND NOT a.attisdropped \
+         LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum \
          WHERE n.nspname = 'mall' AND c.relkind = 'r' \
          ORDER BY c.relname, a.attname",
     )
@@ -388,30 +546,24 @@ async fn read_live_catalog(connection: &mut PgConnection) -> Result<LiveCatalog,
     .map_err(|source| database("read column catalog", source))?;
     let mut columns = BTreeMap::new();
     for row in column_rows {
-        let key = row
-            .try_get::<String, _>(0)
-            .map_err(|source| database("read column catalog", source))?;
-        let definition = ColumnDef {
-            type_name: row
-                .try_get::<String, _>(1)
-                .map_err(|source| database("read column catalog", source))?,
-            not_null: row
-                .try_get::<bool, _>(2)
-                .map_err(|source| database("read column catalog", source))?,
-            default_expr: row
-                .try_get::<String, _>(3)
-                .map_err(|source| database("read column catalog", source))?,
-        };
-        columns.insert(key, definition);
+        let key = row_string(&row, 0, "read column catalog")?;
+        let raw_default = row_string(&row, 3, "read column catalog")?;
+        columns.insert(
+            key,
+            ColumnDef {
+                type_name: row_string(&row, 1, "read column catalog")?,
+                not_null: row_bool(&row, 2, "read column catalog")?,
+                default_expr: normalize_sql(&raw_default),
+            },
+        );
     }
 
     let constraint_rows = sqlx::query(
         "SELECT c.relname || '.' || con.conname, con.contype::text, \
-                coalesce(btrim(regexp_replace(coalesce(pg_get_constraintdef(con.oid), ''), \
-                     E'[[:space:]]+', ' ', 'g')), '') \
-         FROM pg_constraint con \
-         JOIN pg_class c ON c.oid = con.conrelid \
-         JOIN pg_namespace n ON n.oid = c.relnamespace \
+                pg_catalog.pg_get_constraintdef(con.oid) \
+         FROM pg_catalog.pg_constraint con \
+         JOIN pg_catalog.pg_class c ON c.oid = con.conrelid \
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace \
          WHERE n.nspname = 'mall' AND c.relkind = 'r' \
          ORDER BY c.relname, con.conname",
     )
@@ -420,28 +572,23 @@ async fn read_live_catalog(connection: &mut PgConnection) -> Result<LiveCatalog,
     .map_err(|source| database("read constraint catalog", source))?;
     let mut constraints = BTreeMap::new();
     for row in constraint_rows {
-        let key = row
-            .try_get::<String, _>(0)
-            .map_err(|source| database("read constraint catalog", source))?;
-        let definition = ConstraintDef {
-            kind: row
-                .try_get::<String, _>(1)
-                .map_err(|source| database("read constraint catalog", source))?,
-            definition: row
-                .try_get::<String, _>(2)
-                .map_err(|source| database("read constraint catalog", source))?,
-        };
-        constraints.insert(key, definition);
+        let key = row_string(&row, 0, "read constraint catalog")?;
+        let raw_definition = row_string(&row, 2, "read constraint catalog")?;
+        constraints.insert(
+            key,
+            ConstraintDef {
+                kind: row_string(&row, 1, "read constraint catalog")?,
+                definition: normalize_sql(&raw_definition),
+            },
+        );
     }
 
     let policy_rows = sqlx::query(
         "SELECT tablename || '.' || policyname, permissive, cmd, \
-                (SELECT string_agg(r::text, ',' ORDER BY r::text) FROM unnest(roles) AS r), \
-                coalesce(btrim(regexp_replace(coalesce(qual, ''), \
-                     E'[[:space:]]+', ' ', 'g')), ''), \
-                coalesce(btrim(regexp_replace(coalesce(with_check, ''), \
-                     E'[[:space:]]+', ' ', 'g')), '') \
-         FROM pg_policies \
+                (SELECT pg_catalog.string_agg(u.role_name::text, ',' ORDER BY u.role_name::text) \
+                 FROM pg_catalog.unnest(roles) AS u(role_name)), \
+                coalesce(qual, ''), coalesce(with_check, '') \
+         FROM pg_catalog.pg_policies \
          WHERE schemaname = 'mall' \
          ORDER BY tablename, policyname",
     )
@@ -450,39 +597,31 @@ async fn read_live_catalog(connection: &mut PgConnection) -> Result<LiveCatalog,
     .map_err(|source| database("read policy catalog", source))?;
     let mut policies = BTreeMap::new();
     for row in policy_rows {
-        let key = row
-            .try_get::<String, _>(0)
-            .map_err(|source| database("read policy catalog", source))?;
-        let definition = PolicyDef {
-            permissive: row
-                .try_get::<String, _>(1)
-                .map_err(|source| database("read policy catalog", source))?,
-            command: row
-                .try_get::<String, _>(2)
-                .map_err(|source| database("read policy catalog", source))?,
-            roles: row
-                .try_get::<String, _>(3)
-                .map_err(|source| database("read policy catalog", source))?,
-            using_expr: row
-                .try_get::<String, _>(4)
-                .map_err(|source| database("read policy catalog", source))?,
-            with_check_expr: row
-                .try_get::<String, _>(5)
-                .map_err(|source| database("read policy catalog", source))?,
-        };
-        policies.insert(key, definition);
+        let key = row_string(&row, 0, "read policy catalog")?;
+        let raw_using = row_string(&row, 4, "read policy catalog")?;
+        let raw_check = row_string(&row, 5, "read policy catalog")?;
+        policies.insert(
+            key,
+            PolicyDef {
+                permissive: row_string(&row, 1, "read policy catalog")?,
+                command: row_string(&row, 2, "read policy catalog")?,
+                roles: row_string(&row, 3, "read policy catalog")?,
+                using_expr: normalize_sql(&raw_using),
+                with_check_expr: normalize_sql(&raw_check),
+            },
+        );
     }
 
     let table_grant_rows = sqlx::query(
         "SELECT c.relname, \
                 CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE coalesce(r.rolname, '<unknown>') END, \
                 a.privilege_type, a.is_grantable \
-         FROM pg_class c \
-         JOIN pg_namespace n ON n.oid = c.relnamespace \
-         CROSS JOIN LATERAL aclexplode(c.relacl) a \
-         LEFT JOIN pg_roles r ON r.oid = a.grantee \
-         WHERE n.nspname = 'mall' AND c.relkind = 'r' AND a.grantee <> c.relowner \
-         ORDER BY c.relname, 2, 3, 4",
+         FROM pg_catalog.pg_class c \
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace \
+         CROSS JOIN LATERAL pg_catalog.aclexplode(c.relacl) a \
+         LEFT JOIN pg_catalog.pg_roles r ON r.oid = a.grantee \
+         WHERE n.nspname = 'mall' AND c.relkind = 'r' \
+         ORDER BY 1, 2, 3, 4",
     )
     .fetch_all(&mut *connection)
     .await
@@ -490,18 +629,10 @@ async fn read_live_catalog(connection: &mut PgConnection) -> Result<LiveCatalog,
     let mut table_grants = BTreeSet::new();
     for row in table_grant_rows {
         table_grants.insert(TableGrant {
-            table: row
-                .try_get::<String, _>(0)
-                .map_err(|source| database("read table ACL", source))?,
-            grantee: row
-                .try_get::<String, _>(1)
-                .map_err(|source| database("read table ACL", source))?,
-            privilege: row
-                .try_get::<String, _>(2)
-                .map_err(|source| database("read table ACL", source))?,
-            grantable: row
-                .try_get::<bool, _>(3)
-                .map_err(|source| database("read table ACL", source))?,
+            table: row_string(&row, 0, "read table ACL")?,
+            grantee: row_string(&row, 1, "read table ACL")?,
+            privilege: row_string(&row, 2, "read table ACL")?,
+            grantable: row_bool(&row, 3, "read table ACL")?,
         });
     }
 
@@ -509,13 +640,13 @@ async fn read_live_catalog(connection: &mut PgConnection) -> Result<LiveCatalog,
         "SELECT c.relname, att.attname, \
                 CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE coalesce(r.rolname, '<unknown>') END, \
                 a.privilege_type, a.is_grantable \
-         FROM pg_attribute att \
-         JOIN pg_class c ON c.oid = att.attrelid \
-         JOIN pg_namespace n ON n.oid = c.relnamespace \
-         CROSS JOIN LATERAL aclexplode(att.attacl) a \
-         LEFT JOIN pg_roles r ON r.oid = a.grantee \
+         FROM pg_catalog.pg_attribute att \
+         JOIN pg_catalog.pg_class c ON c.oid = att.attrelid \
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace \
+         CROSS JOIN LATERAL pg_catalog.aclexplode(att.attacl) a \
+         LEFT JOIN pg_catalog.pg_roles r ON r.oid = a.grantee \
          WHERE n.nspname = 'mall' AND c.relkind = 'r' AND att.attnum > 0 \
-           AND NOT att.attisdropped AND a.grantee <> c.relowner \
+           AND NOT att.attisdropped \
          ORDER BY 1, 2, 3, 4, 5",
     )
     .fetch_all(&mut *connection)
@@ -524,28 +655,192 @@ async fn read_live_catalog(connection: &mut PgConnection) -> Result<LiveCatalog,
     let mut column_grants = BTreeSet::new();
     for row in column_grant_rows {
         column_grants.insert(ColumnGrant {
-            table: row
-                .try_get::<String, _>(0)
-                .map_err(|source| database("read column ACL", source))?,
-            column: row
-                .try_get::<String, _>(1)
-                .map_err(|source| database("read column ACL", source))?,
-            grantee: row
-                .try_get::<String, _>(2)
-                .map_err(|source| database("read column ACL", source))?,
-            privilege: row
-                .try_get::<String, _>(3)
-                .map_err(|source| database("read column ACL", source))?,
-            grantable: row
-                .try_get::<bool, _>(4)
-                .map_err(|source| database("read column ACL", source))?,
+            table: row_string(&row, 0, "read column ACL")?,
+            column: row_string(&row, 1, "read column ACL")?,
+            grantee: row_string(&row, 2, "read column ACL")?,
+            privilege: row_string(&row, 3, "read column ACL")?,
+            grantable: row_bool(&row, 4, "read column ACL")?,
+        });
+    }
+
+    let index_rows = sqlx::query(
+        "SELECT tc.relname || '.' || ic.relname, pg_catalog.pg_get_indexdef(i.indexrelid), \
+                i.indisunique, i.indisprimary, i.indisvalid, i.indisready \
+         FROM pg_catalog.pg_index i \
+         JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid \
+         JOIN pg_catalog.pg_class tc ON tc.oid = i.indrelid \
+         JOIN pg_catalog.pg_namespace n ON n.oid = tc.relnamespace \
+         WHERE n.nspname = 'mall' AND tc.relkind = 'r' \
+         ORDER BY tc.relname, ic.relname",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(|source| database("read index catalog", source))?;
+    let mut indexes = BTreeMap::new();
+    for row in index_rows {
+        let key = row_string(&row, 0, "read index catalog")?;
+        let raw_definition = row_string(&row, 1, "read index catalog")?;
+        indexes.insert(
+            key,
+            IndexDef {
+                definition: normalize_sql(&raw_definition),
+                unique: row_bool(&row, 2, "read index catalog")?,
+                primary: row_bool(&row, 3, "read index catalog")?,
+                valid: row_bool(&row, 4, "read index catalog")?,
+                ready: row_bool(&row, 5, "read index catalog")?,
+            },
+        );
+    }
+
+    let trigger_rows = sqlx::query(
+        "SELECT c.relname || '.' || t.tgname, t.tgenabled::text, \
+                pg_catalog.pg_get_triggerdef(t.oid) \
+         FROM pg_catalog.pg_trigger t \
+         JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid \
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace \
+         WHERE n.nspname = 'mall' AND NOT t.tgisinternal \
+         ORDER BY c.relname, t.tgname",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(|source| database("read trigger catalog", source))?;
+    let mut triggers = BTreeMap::new();
+    for row in trigger_rows {
+        let key = row_string(&row, 0, "read trigger catalog")?;
+        let raw_definition = row_string(&row, 2, "read trigger catalog")?;
+        triggers.insert(
+            key,
+            TriggerDef {
+                enabled: row_string(&row, 1, "read trigger catalog")?,
+                definition: normalize_sql(&raw_definition),
+            },
+        );
+    }
+
+    let function_rows = sqlx::query(
+        "SELECT p.proname || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')', \
+                r.rolname, pg_catalog.pg_get_functiondef(p.oid) \
+         FROM pg_catalog.pg_proc p \
+         JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace \
+         JOIN pg_catalog.pg_roles r ON r.oid = p.proowner \
+         WHERE n.nspname = 'mall' \
+         ORDER BY 1",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(|source| database("read function catalog", source))?;
+    let mut functions = BTreeMap::new();
+    for row in function_rows {
+        let key = row_string(&row, 0, "read function catalog")?;
+        let raw_definition = row_string(&row, 2, "read function catalog")?;
+        functions.insert(
+            key,
+            FunctionDef {
+                owner: row_string(&row, 1, "read function catalog")?,
+                definition: normalize_sql(&raw_definition),
+            },
+        );
+    }
+
+    let function_grant_rows = sqlx::query(
+        "SELECT p.proname || '(' || pg_catalog.pg_get_function_identity_arguments(p.oid) || ')', \
+                CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE coalesce(r.rolname, '<unknown>') END, \
+                a.privilege_type, a.is_grantable \
+         FROM pg_catalog.pg_proc p \
+         JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace \
+         CROSS JOIN LATERAL pg_catalog.aclexplode(p.proacl) a \
+         LEFT JOIN pg_catalog.pg_roles r ON r.oid = a.grantee \
+         WHERE n.nspname = 'mall' \
+         ORDER BY 1, 2, 3, 4",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(|source| database("read function ACL", source))?;
+    let mut function_grants = BTreeSet::new();
+    for row in function_grant_rows {
+        function_grants.insert(FunctionGrant {
+            function: row_string(&row, 0, "read function ACL")?,
+            grantee: row_string(&row, 1, "read function ACL")?,
+            privilege: row_string(&row, 2, "read function ACL")?,
+            grantable: row_bool(&row, 3, "read function ACL")?,
+        });
+    }
+
+    let schema_grant_rows = sqlx::query(
+        "SELECT n.nspname, \
+                CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE coalesce(r.rolname, '<unknown>') END, \
+                a.privilege_type, a.is_grantable \
+         FROM pg_catalog.pg_namespace n \
+         CROSS JOIN LATERAL pg_catalog.aclexplode(n.nspacl) a \
+         LEFT JOIN pg_catalog.pg_roles r ON r.oid = a.grantee \
+         WHERE n.nspname = 'mall' \
+         ORDER BY 1, 2, 3, 4",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(|source| database("read schema ACL", source))?;
+    let mut schema_grants = BTreeSet::new();
+    for row in schema_grant_rows {
+        schema_grants.insert(SchemaGrant {
+            schema: row_string(&row, 0, "read schema ACL")?,
+            grantee: row_string(&row, 1, "read schema ACL")?,
+            privilege: row_string(&row, 2, "read schema ACL")?,
+            grantable: row_bool(&row, 3, "read schema ACL")?,
+        });
+    }
+
+    let default_acl_rows = sqlx::query(
+        "SELECT r.rolname, coalesce(n.nspname, '-'), d.defaclobjtype::text, \
+                coalesce((SELECT pg_catalog.string_agg( \
+                    coalesce(gr.rolname, 'PUBLIC') || ':' || x.privilege_type || ':' || \
+                    CASE WHEN x.is_grantable THEN 'true' ELSE 'false' END, \
+                    ',' ORDER BY coalesce(gr.rolname, 'PUBLIC'), x.privilege_type, x.is_grantable) \
+                 FROM pg_catalog.aclexplode(d.defaclacl) AS x \
+                 LEFT JOIN pg_catalog.pg_roles gr ON gr.oid = x.grantee), '-') \
+         FROM pg_catalog.pg_default_acl d \
+         JOIN pg_catalog.pg_roles r ON r.oid = d.defaclrole \
+         LEFT JOIN pg_catalog.pg_namespace n ON n.oid = d.defaclnamespace \
+         ORDER BY 1, 2, 3",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(|source| database("read default ACL", source))?;
+    let mut default_acls = BTreeSet::new();
+    for row in default_acl_rows {
+        default_acls.insert(DefaultAcl {
+            role: row_string(&row, 0, "read default ACL")?,
+            namespace: row_string(&row, 1, "read default ACL")?,
+            object_type: row_string(&row, 2, "read default ACL")?,
+            entries: row_string(&row, 3, "read default ACL")?,
+        });
+    }
+
+    let membership_rows = sqlx::query(
+        "SELECT gr.rolname, mr.rolname, gor.rolname, am.admin_option \
+         FROM pg_catalog.pg_auth_members am \
+         JOIN pg_catalog.pg_roles gr ON gr.oid = am.roleid \
+         JOIN pg_catalog.pg_roles mr ON mr.oid = am.member \
+         JOIN pg_catalog.pg_roles gor ON gor.oid = am.grantor \
+         WHERE gr.rolname LIKE 'mall\\_%' OR mr.rolname LIKE 'mall\\_%' \
+         ORDER BY 1, 2, 3, 4",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(|source| database("read role memberships", source))?;
+    let mut role_memberships = BTreeSet::new();
+    for row in membership_rows {
+        role_memberships.insert(RoleMembership {
+            role: row_string(&row, 0, "read role memberships")?,
+            member: row_string(&row, 1, "read role memberships")?,
+            grantor: row_string(&row, 2, "read role memberships")?,
+            admin_option: row_bool(&row, 3, "read role memberships")?,
         });
     }
 
     let rows = sqlx::query(
         "SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity \
-         FROM pg_class c \
-         JOIN pg_namespace n ON n.oid = c.relnamespace \
+         FROM pg_catalog.pg_class c \
+         JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace \
          WHERE n.nspname = 'mall' AND c.relkind = 'r' \
          ORDER BY c.relname",
     )
@@ -556,15 +851,9 @@ async fn read_live_catalog(connection: &mut PgConnection) -> Result<LiveCatalog,
     let mut rls_forced = 0usize;
     let mut rls_issues = Vec::new();
     for row in rows {
-        let name = row
-            .try_get::<String, _>(0)
-            .map_err(|source| database("read RLS flags", source))?;
-        let enabled = row
-            .try_get::<bool, _>(1)
-            .map_err(|source| database("read RLS flags", source))?;
-        let forced = row
-            .try_get::<bool, _>(2)
-            .map_err(|source| database("read RLS flags", source))?;
+        let name = row_string(&row, 0, "read RLS flags")?;
+        let enabled = row_bool(&row, 1, "read RLS flags")?;
+        let forced = row_bool(&row, 2, "read RLS flags")?;
         if enabled {
             rls_enabled += 1;
         } else {
@@ -578,46 +867,48 @@ async fn read_live_catalog(connection: &mut PgConnection) -> Result<LiveCatalog,
     }
 
     let role_rows = sqlx::query(
-        "SELECT rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication \
-         FROM pg_roles WHERE rolname LIKE 'mall\\_%' ORDER BY rolname",
+        "SELECT rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreaterole, \
+                rolcreatedb, rolreplication, rolinherit \
+         FROM pg_catalog.pg_roles WHERE rolname LIKE 'mall\\_%' ORDER BY rolname",
     )
     .fetch_all(&mut *connection)
     .await
     .map_err(|source| database("read mall roles", source))?;
-    let mut roles = Vec::with_capacity(role_rows.len());
+    let mut roles = BTreeMap::new();
     for row in role_rows {
-        roles.push(RoleState {
-            name: row
-                .try_get::<String, _>(0)
-                .map_err(|source| database("read mall roles", source))?,
-            can_login: row
-                .try_get::<bool, _>(1)
-                .map_err(|source| database("read mall roles", source))?,
-            superuser: row
-                .try_get::<bool, _>(2)
-                .map_err(|source| database("read mall roles", source))?,
-            bypass_rls: row
-                .try_get::<bool, _>(3)
-                .map_err(|source| database("read mall roles", source))?,
-            create_role: row
-                .try_get::<bool, _>(4)
-                .map_err(|source| database("read mall roles", source))?,
-            create_db: row
-                .try_get::<bool, _>(5)
-                .map_err(|source| database("read mall roles", source))?,
-            replication: row
-                .try_get::<bool, _>(6)
-                .map_err(|source| database("read mall roles", source))?,
-        });
+        let name = row_string(&row, 0, "read mall roles")?;
+        roles.insert(
+            name.clone(),
+            RoleDef {
+                name,
+                can_login: row_bool(&row, 1, "read mall roles")?,
+                superuser: row_bool(&row, 2, "read mall roles")?,
+                bypass_rls: row_bool(&row, 3, "read mall roles")?,
+                create_role: row_bool(&row, 4, "read mall roles")?,
+                create_db: row_bool(&row, 5, "read mall roles")?,
+                replication: row_bool(&row, 6, "read mall roles")?,
+                inherit: row_bool(&row, 7, "read mall roles")?,
+            },
+        );
     }
 
     Ok(LiveCatalog {
+        current_user,
         tables,
+        table_owners,
+        schema_owner,
         columns,
         constraints,
         policies,
+        indexes,
+        triggers,
+        functions,
         table_grants,
         column_grants,
+        function_grants,
+        schema_grants,
+        default_acls,
+        role_memberships,
         roles,
         rls_enabled,
         rls_forced,
@@ -636,31 +927,105 @@ async fn query_strings(
         .map_err(|source| database(context, source))?;
     let mut values = Vec::with_capacity(rows.len());
     for row in rows {
-        values.push(
-            row.try_get::<String, _>(0)
-                .map_err(|source| database(context, source))?,
-        );
+        values.push(row_string(&row, 0, context)?);
     }
     Ok(values)
 }
 
+fn decode_field(value: &str, line_no: usize, field: &str) -> Result<String, String> {
+    let mut decoded = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            decoded.push(ch);
+            continue;
+        }
+        match chars.next() {
+            Some('\\') => decoded.push('\\'),
+            Some('n') => decoded.push('\n'),
+            Some('r') => decoded.push('\r'),
+            Some('t') => decoded.push('\t'),
+            Some(other) => {
+                return Err(format!(
+                    "line {line_no}: {field} has invalid escape \\{other}"
+                ))
+            }
+            None => {
+                return Err(format!(
+                    "line {line_no}: {field} ends with a dangling backslash"
+                ))
+            }
+        }
+    }
+    Ok(decoded)
+}
+
+fn decode_expr(value: &str, line_no: usize, field: &str) -> Result<String, String> {
+    if value == "-" {
+        Ok(String::new())
+    } else {
+        decode_field(value, line_no, field)
+    }
+}
+
+fn expect_fields(parts: &[&str], expected: usize, line_no: usize, key: &str) -> Result<(), String> {
+    if parts.len() == expected {
+        Ok(())
+    } else {
+        Err(format!(
+            "line {line_no}: {key} expects {expected} fields, got {}",
+            parts.len()
+        ))
+    }
+}
+
+fn parse_bool(value: &str, line_no: usize, field: &str) -> Result<bool, String> {
+    match value {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        other => Err(format!(
+            "line {line_no}: {field} must be true/false, got {other:?}"
+        )),
+    }
+}
+
+fn parse_count(value: &str, line_no: usize) -> Result<usize, String> {
+    value
+        .parse::<usize>()
+        .map_err(|_| format!("line {line_no}: expected a non-negative integer, got {value:?}"))
+}
+
+fn set_header(
+    headers: &mut BTreeMap<&'static str, usize>,
+    key: &'static str,
+    value: &str,
+    line_no: usize,
+) -> Result<(), String> {
+    let parsed = parse_count(value, line_no)?;
+    if headers.insert(key, parsed).is_some() {
+        return Err(format!("line {line_no}: duplicate header {key:?}"));
+    }
+    Ok(())
+}
+
 pub fn parse_expected_catalog(text: &str) -> Result<ExpectedCatalog, String> {
-    let mut tables = Vec::new();
+    let mut headers = BTreeMap::new();
+    let mut tables: Vec<String> = Vec::new();
+    let mut table_owners = BTreeMap::new();
+    let mut schema_owner: Option<String> = None;
     let mut columns = BTreeMap::new();
     let mut constraints = BTreeMap::new();
     let mut policies = BTreeMap::new();
+    let mut indexes = BTreeMap::new();
+    let mut triggers = BTreeMap::new();
+    let mut functions = BTreeMap::new();
     let mut table_grants = BTreeSet::new();
     let mut column_grants = BTreeSet::new();
-    let mut roles = Vec::new();
-    let mut tables_count = None;
-    let mut columns_count = None;
-    let mut roles_count = None;
-    let mut rls_enabled = None;
-    let mut rls_forced = None;
-    let mut constraints_count = None;
-    let mut policies_count = None;
-    let mut table_grants_count = None;
-    let mut column_grants_count = None;
+    let mut function_grants = BTreeSet::new();
+    let mut schema_grants = BTreeSet::new();
+    let mut default_acls = BTreeSet::new();
+    let mut role_memberships = BTreeSet::new();
+    let mut roles = BTreeMap::new();
 
     for (index, raw) in text.lines().enumerate() {
         let line = raw.trim_end_matches('\r');
@@ -672,123 +1037,329 @@ pub fn parse_expected_catalog(text: &str) -> Result<ExpectedCatalog, String> {
         match parts[0] {
             "tables" => {
                 expect_fields(&parts, 2, line_no, "tables")?;
-                tables_count = Some(parse_count(parts[1], line_no)?);
+                set_header(&mut headers, "tables", parts[1], line_no)?;
+            }
+            "table_owners" => {
+                expect_fields(&parts, 2, line_no, "table_owners")?;
+                set_header(&mut headers, "table_owners", parts[1], line_no)?;
+            }
+            "schemas" => {
+                expect_fields(&parts, 2, line_no, "schemas")?;
+                set_header(&mut headers, "schemas", parts[1], line_no)?;
             }
             "columns" => {
                 expect_fields(&parts, 2, line_no, "columns")?;
-                columns_count = Some(parse_count(parts[1], line_no)?);
+                set_header(&mut headers, "columns", parts[1], line_no)?;
             }
             "roles" => {
                 expect_fields(&parts, 2, line_no, "roles")?;
-                roles_count = Some(parse_count(parts[1], line_no)?);
+                set_header(&mut headers, "roles", parts[1], line_no)?;
             }
             "rls_enabled" => {
                 expect_fields(&parts, 2, line_no, "rls_enabled")?;
-                rls_enabled = Some(parse_count(parts[1], line_no)?);
+                set_header(&mut headers, "rls_enabled", parts[1], line_no)?;
             }
             "rls_forced" => {
                 expect_fields(&parts, 2, line_no, "rls_forced")?;
-                rls_forced = Some(parse_count(parts[1], line_no)?);
+                set_header(&mut headers, "rls_forced", parts[1], line_no)?;
             }
             "constraints" => {
                 expect_fields(&parts, 2, line_no, "constraints")?;
-                constraints_count = Some(parse_count(parts[1], line_no)?);
+                set_header(&mut headers, "constraints", parts[1], line_no)?;
             }
             "policies" => {
                 expect_fields(&parts, 2, line_no, "policies")?;
-                policies_count = Some(parse_count(parts[1], line_no)?);
+                set_header(&mut headers, "policies", parts[1], line_no)?;
             }
             "table_grants" => {
                 expect_fields(&parts, 2, line_no, "table_grants")?;
-                table_grants_count = Some(parse_count(parts[1], line_no)?);
+                set_header(&mut headers, "table_grants", parts[1], line_no)?;
             }
             "column_grants" => {
                 expect_fields(&parts, 2, line_no, "column_grants")?;
-                column_grants_count = Some(parse_count(parts[1], line_no)?);
+                set_header(&mut headers, "column_grants", parts[1], line_no)?;
+            }
+            "indexes" => {
+                expect_fields(&parts, 2, line_no, "indexes")?;
+                set_header(&mut headers, "indexes", parts[1], line_no)?;
+            }
+            "triggers" => {
+                expect_fields(&parts, 2, line_no, "triggers")?;
+                set_header(&mut headers, "triggers", parts[1], line_no)?;
+            }
+            "functions" => {
+                expect_fields(&parts, 2, line_no, "functions")?;
+                set_header(&mut headers, "functions", parts[1], line_no)?;
+            }
+            "function_grants" => {
+                expect_fields(&parts, 2, line_no, "function_grants")?;
+                set_header(&mut headers, "function_grants", parts[1], line_no)?;
+            }
+            "schema_grants" => {
+                expect_fields(&parts, 2, line_no, "schema_grants")?;
+                set_header(&mut headers, "schema_grants", parts[1], line_no)?;
+            }
+            "default_acls" => {
+                expect_fields(&parts, 2, line_no, "default_acls")?;
+                set_header(&mut headers, "default_acls", parts[1], line_no)?;
+            }
+            "role_memberships" => {
+                expect_fields(&parts, 2, line_no, "role_memberships")?;
+                set_header(&mut headers, "role_memberships", parts[1], line_no)?;
             }
             "role" => {
-                expect_fields(&parts, 2, line_no, "role")?;
-                roles.push(parts[1].to_owned());
+                expect_fields(&parts, 9, line_no, "role")?;
+                let name = decode_field(parts[1], line_no, "role name")?;
+                let role = RoleDef {
+                    name: name.clone(),
+                    can_login: parse_bool(parts[2], line_no, "role can_login")?,
+                    superuser: parse_bool(parts[3], line_no, "role superuser")?,
+                    bypass_rls: parse_bool(parts[4], line_no, "role bypass_rls")?,
+                    create_role: parse_bool(parts[5], line_no, "role create_role")?,
+                    create_db: parse_bool(parts[6], line_no, "role create_db")?,
+                    replication: parse_bool(parts[7], line_no, "role replication")?,
+                    inherit: parse_bool(parts[8], line_no, "role inherit")?,
+                };
+                if roles.insert(name.clone(), role).is_some() {
+                    return Err(format!("line {line_no}: duplicate role {name:?}"));
+                }
             }
             "table" => {
                 expect_fields(&parts, 2, line_no, "table")?;
-                tables.push(parts[1].to_owned());
+                let name = decode_field(parts[1], line_no, "table name")?;
+                if tables.contains(&name) {
+                    return Err(format!("line {line_no}: duplicate table {name:?}"));
+                }
+                tables.push(name);
+            }
+            "table_owner" => {
+                expect_fields(&parts, 3, line_no, "table_owner")?;
+                let table = decode_field(parts[1], line_no, "table_owner table")?;
+                let owner = decode_field(parts[2], line_no, "table_owner owner")?;
+                if table_owners.insert(table.clone(), owner).is_some() {
+                    return Err(format!(
+                        "line {line_no}: duplicate table_owner for {table:?}"
+                    ));
+                }
+            }
+            "schema" => {
+                expect_fields(&parts, 3, line_no, "schema")?;
+                let name = decode_field(parts[1], line_no, "schema name")?;
+                let owner = decode_field(parts[2], line_no, "schema owner")?;
+                if name != "mall" {
+                    return Err(format!(
+                        "line {line_no}: unsupported schema {name:?} (only mall)"
+                    ));
+                }
+                if schema_owner.is_some() {
+                    return Err(format!("line {line_no}: duplicate schema row"));
+                }
+                schema_owner = Some(owner);
             }
             "column" => {
                 expect_fields(&parts, 5, line_no, "column")?;
-                columns.insert(
-                    parts[1].to_owned(),
-                    ColumnDef {
-                        type_name: parts[2].to_owned(),
-                        not_null: parse_bool(parts[3], line_no, "column not_null")?,
-                        default_expr: parse_expr(parts[4]),
-                    },
-                );
+                let key = decode_field(parts[1], line_no, "column key")?;
+                let column = ColumnDef {
+                    type_name: decode_field(parts[2], line_no, "column type")?,
+                    not_null: parse_bool(parts[3], line_no, "column not_null")?,
+                    default_expr: decode_expr(parts[4], line_no, "column default")?,
+                };
+                if columns.insert(key.clone(), column).is_some() {
+                    return Err(format!("line {line_no}: duplicate column {key:?}"));
+                }
             }
             "constraint" => {
                 expect_fields(&parts, 4, line_no, "constraint")?;
-                constraints.insert(
-                    parts[1].to_owned(),
-                    ConstraintDef {
-                        kind: parts[2].to_owned(),
-                        definition: parse_expr(parts[3]),
-                    },
-                );
+                let key = decode_field(parts[1], line_no, "constraint key")?;
+                let constraint = ConstraintDef {
+                    kind: decode_field(parts[2], line_no, "constraint kind")?,
+                    definition: decode_field(parts[3], line_no, "constraint definition")?,
+                };
+                if constraints.insert(key.clone(), constraint).is_some() {
+                    return Err(format!("line {line_no}: duplicate constraint {key:?}"));
+                }
             }
             "policy" => {
                 expect_fields(&parts, 7, line_no, "policy")?;
-                policies.insert(
-                    parts[1].to_owned(),
-                    PolicyDef {
-                        permissive: parts[2].to_owned(),
-                        command: parts[3].to_owned(),
-                        roles: parts[4].to_owned(),
-                        using_expr: parse_expr(parts[5]),
-                        with_check_expr: parse_expr(parts[6]),
-                    },
-                );
+                let key = decode_field(parts[1], line_no, "policy key")?;
+                let policy = PolicyDef {
+                    permissive: decode_field(parts[2], line_no, "policy permissive")?,
+                    command: decode_field(parts[3], line_no, "policy command")?,
+                    roles: decode_field(parts[4], line_no, "policy roles")?,
+                    using_expr: decode_expr(parts[5], line_no, "policy using")?,
+                    with_check_expr: decode_expr(parts[6], line_no, "policy with_check")?,
+                };
+                if policies.insert(key.clone(), policy).is_some() {
+                    return Err(format!("line {line_no}: duplicate policy {key:?}"));
+                }
             }
             "table_grant" => {
                 expect_fields(&parts, 5, line_no, "table_grant")?;
-                table_grants.insert(TableGrant {
-                    table: parts[1].to_owned(),
-                    grantee: parts[2].to_owned(),
-                    privilege: parts[3].to_owned(),
+                let grant = TableGrant {
+                    table: decode_field(parts[1], line_no, "table_grant table")?,
+                    grantee: decode_field(parts[2], line_no, "table_grant grantee")?,
+                    privilege: decode_field(parts[3], line_no, "table_grant privilege")?,
                     grantable: parse_bool(parts[4], line_no, "table_grant grantable")?,
-                });
+                };
+                if !table_grants.insert(grant) {
+                    return Err(format!("line {line_no}: duplicate table_grant"));
+                }
             }
             "column_grant" => {
                 expect_fields(&parts, 6, line_no, "column_grant")?;
-                column_grants.insert(ColumnGrant {
-                    table: parts[1].to_owned(),
-                    column: parts[2].to_owned(),
-                    grantee: parts[3].to_owned(),
-                    privilege: parts[4].to_owned(),
+                let grant = ColumnGrant {
+                    table: decode_field(parts[1], line_no, "column_grant table")?,
+                    column: decode_field(parts[2], line_no, "column_grant column")?,
+                    grantee: decode_field(parts[3], line_no, "column_grant grantee")?,
+                    privilege: decode_field(parts[4], line_no, "column_grant privilege")?,
                     grantable: parse_bool(parts[5], line_no, "column_grant grantable")?,
-                });
+                };
+                if !column_grants.insert(grant) {
+                    return Err(format!("line {line_no}: duplicate column_grant"));
+                }
+            }
+            "index" => {
+                expect_fields(&parts, 7, line_no, "index")?;
+                let key = decode_field(parts[1], line_no, "index key")?;
+                let index = IndexDef {
+                    definition: decode_field(parts[2], line_no, "index definition")?,
+                    unique: parse_bool(parts[3], line_no, "index unique")?,
+                    primary: parse_bool(parts[4], line_no, "index primary")?,
+                    valid: parse_bool(parts[5], line_no, "index valid")?,
+                    ready: parse_bool(parts[6], line_no, "index ready")?,
+                };
+                if indexes.insert(key.clone(), index).is_some() {
+                    return Err(format!("line {line_no}: duplicate index {key:?}"));
+                }
+            }
+            "trigger" => {
+                expect_fields(&parts, 4, line_no, "trigger")?;
+                let key = decode_field(parts[1], line_no, "trigger key")?;
+                let trigger = TriggerDef {
+                    enabled: decode_field(parts[2], line_no, "trigger enabled")?,
+                    definition: decode_field(parts[3], line_no, "trigger definition")?,
+                };
+                if triggers.insert(key.clone(), trigger).is_some() {
+                    return Err(format!("line {line_no}: duplicate trigger {key:?}"));
+                }
+            }
+            "function" => {
+                expect_fields(&parts, 4, line_no, "function")?;
+                let key = decode_field(parts[1], line_no, "function key")?;
+                let function = FunctionDef {
+                    owner: decode_field(parts[2], line_no, "function owner")?,
+                    definition: decode_field(parts[3], line_no, "function definition")?,
+                };
+                if functions.insert(key.clone(), function).is_some() {
+                    return Err(format!("line {line_no}: duplicate function {key:?}"));
+                }
+            }
+            "function_grant" => {
+                expect_fields(&parts, 5, line_no, "function_grant")?;
+                let grant = FunctionGrant {
+                    function: decode_field(parts[1], line_no, "function_grant function")?,
+                    grantee: decode_field(parts[2], line_no, "function_grant grantee")?,
+                    privilege: decode_field(parts[3], line_no, "function_grant privilege")?,
+                    grantable: parse_bool(parts[4], line_no, "function_grant grantable")?,
+                };
+                if !function_grants.insert(grant) {
+                    return Err(format!("line {line_no}: duplicate function_grant"));
+                }
+            }
+            "schema_grant" => {
+                expect_fields(&parts, 5, line_no, "schema_grant")?;
+                let grant = SchemaGrant {
+                    schema: decode_field(parts[1], line_no, "schema_grant schema")?,
+                    grantee: decode_field(parts[2], line_no, "schema_grant grantee")?,
+                    privilege: decode_field(parts[3], line_no, "schema_grant privilege")?,
+                    grantable: parse_bool(parts[4], line_no, "schema_grant grantable")?,
+                };
+                if !schema_grants.insert(grant) {
+                    return Err(format!("line {line_no}: duplicate schema_grant"));
+                }
+            }
+            "default_acl" => {
+                expect_fields(&parts, 5, line_no, "default_acl")?;
+                let acl = DefaultAcl {
+                    role: decode_field(parts[1], line_no, "default_acl role")?,
+                    namespace: decode_field(parts[2], line_no, "default_acl namespace")?,
+                    object_type: decode_field(parts[3], line_no, "default_acl object_type")?,
+                    entries: decode_field(parts[4], line_no, "default_acl entries")?,
+                };
+                if !default_acls.insert(acl) {
+                    return Err(format!("line {line_no}: duplicate default_acl"));
+                }
+            }
+            "role_membership" => {
+                expect_fields(&parts, 5, line_no, "role_membership")?;
+                let membership = RoleMembership {
+                    role: decode_field(parts[1], line_no, "role_membership role")?,
+                    member: decode_field(parts[2], line_no, "role_membership member")?,
+                    grantor: decode_field(parts[3], line_no, "role_membership grantor")?,
+                    admin_option: parse_bool(parts[4], line_no, "role_membership admin_option")?,
+                };
+                if !role_memberships.insert(membership) {
+                    return Err(format!("line {line_no}: duplicate role_membership"));
+                }
             }
             other => return Err(format!("line {line_no}: unknown key {other:?}")),
         }
     }
 
-    let tables_count = tables_count.ok_or_else(|| "missing 'tables' header".to_owned())?;
-    let columns_count = columns_count.ok_or_else(|| "missing 'columns' header".to_owned())?;
-    let roles_count = roles_count.ok_or_else(|| "missing 'roles' header".to_owned())?;
-    let rls_enabled = rls_enabled.ok_or_else(|| "missing 'rls_enabled' header".to_owned())?;
-    let rls_forced = rls_forced.ok_or_else(|| "missing 'rls_forced' header".to_owned())?;
-    let constraints_count =
-        constraints_count.ok_or_else(|| "missing 'constraints' header".to_owned())?;
-    let policies_count = policies_count.ok_or_else(|| "missing 'policies' header".to_owned())?;
-    let table_grants_count =
-        table_grants_count.ok_or_else(|| "missing 'table_grants' header".to_owned())?;
-    let column_grants_count =
-        column_grants_count.ok_or_else(|| "missing 'column_grants' header".to_owned())?;
+    let mut header = |key: &'static str| -> Result<usize, String> {
+        headers
+            .remove(key)
+            .ok_or_else(|| format!("missing '{key}' header"))
+    };
+    let tables_count = header("tables")?;
+    let table_owners_count = header("table_owners")?;
+    let schemas_count = header("schemas")?;
+    let columns_count = header("columns")?;
+    let roles_count = header("roles")?;
+    let rls_enabled = header("rls_enabled")?;
+    let rls_forced = header("rls_forced")?;
+    let constraints_count = header("constraints")?;
+    let policies_count = header("policies")?;
+    let table_grants_count = header("table_grants")?;
+    let column_grants_count = header("column_grants")?;
+    let indexes_count = header("indexes")?;
+    let triggers_count = header("triggers")?;
+    let functions_count = header("functions")?;
+    let function_grants_count = header("function_grants")?;
+    let schema_grants_count = header("schema_grants")?;
+    let default_acls_count = header("default_acls")?;
+    let role_memberships_count = header("role_memberships")?;
+    if let Some((key, _)) = headers.iter().next() {
+        return Err(format!("unexpected header {key:?}"));
+    }
 
+    let schema_owner = schema_owner.ok_or_else(|| "missing 'schema' row".to_owned())?;
+    if schemas_count != 1 {
+        return Err(format!(
+            "schemas header {schemas_count} must equal 1 (mall)"
+        ));
+    }
     if tables_count != tables.len() {
         return Err(format!(
             "tables header {tables_count} does not match {} table entries",
             tables.len()
         ));
+    }
+    if table_owners_count != table_owners.len() {
+        return Err(format!(
+            "table_owners header {table_owners_count} does not match {} owner entries",
+            table_owners.len()
+        ));
+    }
+    for table in &tables {
+        if !table_owners.contains_key(table) {
+            return Err(format!("missing table_owner entry for table {table:?}"));
+        }
+    }
+    for table in table_owners.keys() {
+        if !tables.contains(table) {
+            return Err(format!("table_owner references unknown table {table:?}"));
+        }
     }
     if columns_count != columns.len() {
         return Err(format!(
@@ -820,6 +1391,24 @@ pub fn parse_expected_catalog(text: &str) -> Result<ExpectedCatalog, String> {
             policies.len()
         ));
     }
+    if indexes_count != indexes.len() {
+        return Err(format!(
+            "indexes header {indexes_count} does not match {} index entries",
+            indexes.len()
+        ));
+    }
+    if triggers_count != triggers.len() {
+        return Err(format!(
+            "triggers header {triggers_count} does not match {} trigger entries",
+            triggers.len()
+        ));
+    }
+    if functions_count != functions.len() {
+        return Err(format!(
+            "functions header {functions_count} does not match {} function entries",
+            functions.len()
+        ));
+    }
     if table_grants_count != table_grants.len() {
         return Err(format!(
             "table_grants header {table_grants_count} does not match {} table grant entries",
@@ -832,68 +1421,77 @@ pub fn parse_expected_catalog(text: &str) -> Result<ExpectedCatalog, String> {
             column_grants.len()
         ));
     }
+    if function_grants_count != function_grants.len() {
+        return Err(format!(
+            "function_grants header {function_grants_count} does not match {} function grant entries",
+            function_grants.len()
+        ));
+    }
+    if schema_grants_count != schema_grants.len() {
+        return Err(format!(
+            "schema_grants header {schema_grants_count} does not match {} schema grant entries",
+            schema_grants.len()
+        ));
+    }
+    if default_acls_count != default_acls.len() {
+        return Err(format!(
+            "default_acls header {default_acls_count} does not match {} default ACL entries",
+            default_acls.len()
+        ));
+    }
+    if role_memberships_count != role_memberships.len() {
+        return Err(format!(
+            "role_memberships header {role_memberships_count} does not match {} role membership entries",
+            role_memberships.len()
+        ));
+    }
 
     Ok(ExpectedCatalog {
         tables,
+        table_owners,
+        schema_owner,
         columns,
         constraints,
         policies,
+        indexes,
+        triggers,
+        functions,
         table_grants,
         column_grants,
+        function_grants,
+        schema_grants,
+        default_acls,
+        role_memberships,
         roles,
         tables_count,
+        table_owners_count,
+        schemas_count,
         columns_count,
         roles_count,
         rls_enabled,
         rls_forced,
         constraints_count,
         policies_count,
+        indexes_count,
+        triggers_count,
+        functions_count,
         table_grants_count,
         column_grants_count,
+        function_grants_count,
+        schema_grants_count,
+        default_acls_count,
+        role_memberships_count,
     })
 }
 
-fn expect_fields(parts: &[&str], expected: usize, line_no: usize, key: &str) -> Result<(), String> {
-    if parts.len() == expected {
-        Ok(())
-    } else {
-        Err(format!(
-            "line {line_no}: {key} expects {expected} fields, got {}",
-            parts.len()
-        ))
-    }
+fn owners_match(expected: &str, live: &str, current_user: &str) -> bool {
+    live == expected || live == current_user
 }
 
-fn parse_bool(value: &str, line_no: usize, field: &str) -> Result<bool, String> {
-    match value {
-        "true" => Ok(true),
-        "false" => Ok(false),
-        other => Err(format!(
-            "line {line_no}: {field} must be true/false, got {other:?}"
-        )),
-    }
-}
-
-fn parse_count(value: &str, line_no: usize) -> Result<usize, String> {
-    value
-        .parse::<usize>()
-        .map_err(|_| format!("line {line_no}: expected a non-negative integer, got {value:?}"))
-}
-
-/// 清单里用 `-` 表示空表达式；读入后统一为空串，与实时查询的 `''` 对齐。
-fn parse_expr(value: &str) -> String {
-    if value == "-" {
-        String::new()
-    } else {
-        value.to_owned()
-    }
-}
-
-fn display_expr(value: &str) -> &str {
-    if value.is_empty() {
-        "-"
-    } else {
-        value
+fn canonical_grantee(grantee: &str, current_user: &str, expected_owner: Option<&str>) -> String {
+    match expected_owner {
+        Some(owner) if grantee == current_user => owner.to_owned(),
+        _ => grantee.to_owned(),
     }
 }
 
@@ -908,6 +1506,33 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
         ));
     }
     diff_names("table", &expected.tables, &live.tables, &mut issues);
+    for (table, expected_owner) in &expected.table_owners {
+        match live.table_owners.get(table) {
+            None => issues.push(format!("missing table owner: mall.{table}")),
+            Some(live_owner) => {
+                if !owners_match(expected_owner, live_owner, &live.current_user) {
+                    issues.push(format!(
+                        "table owner changed: mall.{table}: expected {expected_owner}, found {live_owner}"
+                    ));
+                }
+            }
+        }
+    }
+    for table in live.table_owners.keys() {
+        if !expected.table_owners.contains_key(table) {
+            issues.push(format!("unexpected table owner: mall.{table}"));
+        }
+    }
+    if !owners_match(
+        &expected.schema_owner,
+        &live.schema_owner,
+        &live.current_user,
+    ) {
+        issues.push(format!(
+            "schema owner changed: mall: expected {}, found {}",
+            expected.schema_owner, live.schema_owner
+        ));
+    }
 
     if live.columns.len() != expected.columns_count {
         issues.push(format!(
@@ -936,6 +1561,38 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
     }
     compare_policies(&expected.policies, &live.policies, &mut issues);
 
+    if live.indexes.len() != expected.indexes_count {
+        issues.push(format!(
+            "index count: expected {}, found {}",
+            expected.indexes_count,
+            live.indexes.len()
+        ));
+    }
+    compare_indexes(&expected.indexes, &live.indexes, &mut issues);
+
+    if live.triggers.len() != expected.triggers_count {
+        issues.push(format!(
+            "trigger count: expected {}, found {}",
+            expected.triggers_count,
+            live.triggers.len()
+        ));
+    }
+    compare_triggers(&expected.triggers, &live.triggers, &mut issues);
+
+    if live.functions.len() != expected.functions_count {
+        issues.push(format!(
+            "function count: expected {}, found {}",
+            expected.functions_count,
+            live.functions.len()
+        ));
+    }
+    compare_functions(
+        &expected.functions,
+        &live.functions,
+        &live.current_user,
+        &mut issues,
+    );
+
     if live.table_grants.len() != expected.table_grants_count {
         issues.push(format!(
             "table grant count: expected {}, found {}",
@@ -943,15 +1600,27 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
             live.table_grants.len()
         ));
     }
+    let live_table_grants: BTreeSet<TableGrant> = live
+        .table_grants
+        .iter()
+        .map(|grant| TableGrant {
+            grantee: canonical_grantee(
+                &grant.grantee,
+                &live.current_user,
+                expected.table_owners.get(&grant.table).map(String::as_str),
+            ),
+            ..grant.clone()
+        })
+        .collect();
     for grant in &expected.table_grants {
-        if !live.table_grants.contains(grant) {
+        if !live_table_grants.contains(grant) {
             issues.push(format!(
                 "missing table grant: {}",
                 describe_table_grant(grant)
             ));
         }
     }
-    for grant in &live.table_grants {
+    for grant in &live_table_grants {
         if !expected.table_grants.contains(grant) {
             issues.push(format!(
                 "unexpected table grant: {}",
@@ -967,19 +1636,154 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
             live.column_grants.len()
         ));
     }
+    let live_column_grants: BTreeSet<ColumnGrant> = live
+        .column_grants
+        .iter()
+        .map(|grant| ColumnGrant {
+            grantee: canonical_grantee(
+                &grant.grantee,
+                &live.current_user,
+                expected.table_owners.get(&grant.table).map(String::as_str),
+            ),
+            ..grant.clone()
+        })
+        .collect();
     for grant in &expected.column_grants {
-        if !live.column_grants.contains(grant) {
+        if !live_column_grants.contains(grant) {
             issues.push(format!(
                 "missing column grant: {}",
                 describe_column_grant(grant)
             ));
         }
     }
-    for grant in &live.column_grants {
+    for grant in &live_column_grants {
         if !expected.column_grants.contains(grant) {
             issues.push(format!(
                 "unexpected column grant: {}",
                 describe_column_grant(grant)
+            ));
+        }
+    }
+
+    if live.function_grants.len() != expected.function_grants_count {
+        issues.push(format!(
+            "function grant count: expected {}, found {}",
+            expected.function_grants_count,
+            live.function_grants.len()
+        ));
+    }
+    let live_function_grants: BTreeSet<FunctionGrant> = live
+        .function_grants
+        .iter()
+        .map(|grant| FunctionGrant {
+            grantee: canonical_grantee(
+                &grant.grantee,
+                &live.current_user,
+                expected
+                    .functions
+                    .get(&grant.function)
+                    .map(|function| function.owner.as_str()),
+            ),
+            ..grant.clone()
+        })
+        .collect();
+    for grant in &expected.function_grants {
+        if !live_function_grants.contains(grant) {
+            issues.push(format!(
+                "missing function grant: {}",
+                describe_function_grant(grant)
+            ));
+        }
+    }
+    for grant in &live_function_grants {
+        if !expected.function_grants.contains(grant) {
+            issues.push(format!(
+                "unexpected function grant: {}",
+                describe_function_grant(grant)
+            ));
+        }
+    }
+
+    if live.schema_grants.len() != expected.schema_grants_count {
+        issues.push(format!(
+            "schema grant count: expected {}, found {}",
+            expected.schema_grants_count,
+            live.schema_grants.len()
+        ));
+    }
+    let live_schema_grants: BTreeSet<SchemaGrant> = live
+        .schema_grants
+        .iter()
+        .map(|grant| SchemaGrant {
+            grantee: canonical_grantee(
+                &grant.grantee,
+                &live.current_user,
+                Some(expected.schema_owner.as_str()),
+            ),
+            ..grant.clone()
+        })
+        .collect();
+    for grant in &expected.schema_grants {
+        if !live_schema_grants.contains(grant) {
+            issues.push(format!(
+                "missing schema grant: {}",
+                describe_schema_grant(grant)
+            ));
+        }
+    }
+    for grant in &live_schema_grants {
+        if !expected.schema_grants.contains(grant) {
+            issues.push(format!(
+                "unexpected schema grant: {}",
+                describe_schema_grant(grant)
+            ));
+        }
+    }
+
+    if live.default_acls.len() != expected.default_acls_count {
+        issues.push(format!(
+            "default ACL count: expected {}, found {}",
+            expected.default_acls_count,
+            live.default_acls.len()
+        ));
+    }
+    for acl in &expected.default_acls {
+        if !live.default_acls.contains(acl) {
+            issues.push(format!(
+                "missing default ACL: {}",
+                describe_default_acl(acl)
+            ));
+        }
+    }
+    for acl in &live.default_acls {
+        if !expected.default_acls.contains(acl) {
+            issues.push(format!(
+                "unexpected default ACL: {}",
+                describe_default_acl(acl)
+            ));
+        }
+    }
+
+    if live.role_memberships.len() != expected.role_memberships_count {
+        issues.push(format!(
+            "role membership count: expected {}, found {}",
+            expected.role_memberships_count,
+            live.role_memberships.len()
+        ));
+    }
+    for membership in &expected.role_memberships {
+        if !live.role_memberships.contains(membership) {
+            issues.push(format!(
+                "missing role membership: {}",
+                describe_role_membership(membership)
+            ));
+        }
+    }
+    for membership in &live.role_memberships {
+        if !expected.role_memberships.contains(membership) {
+            issues.push(format!(
+                "unexpected role membership: {}",
+                describe_role_membership(membership)
             ));
         }
     }
@@ -998,52 +1802,54 @@ pub fn compare_catalogs(expected: &ExpectedCatalog, live: &LiveCatalog) -> Vec<S
     }
     issues.extend(live.rls_issues.iter().cloned());
 
-    let declared_roles = expected.roles_count;
-    let live_expected_roles = live
-        .roles
-        .iter()
-        .filter(|role| expected.roles.contains(&role.name))
-        .count();
-    if live_expected_roles != declared_roles {
+    if live.roles.len() != expected.roles_count {
         issues.push(format!(
-            "role count: expected {declared_roles}, found {live_expected_roles}"
+            "role count: expected {}, found {}",
+            expected.roles_count,
+            live.roles.len()
         ));
     }
-    for role_name in &expected.roles {
-        match live.roles.iter().find(|role| &role.name == role_name) {
-            None => issues.push(format!("missing role: {role_name}")),
-            Some(state) => {
-                let mut forbidden = Vec::new();
-                if state.can_login {
-                    forbidden.push("LOGIN");
+    for (name, expected_role) in &expected.roles {
+        match live.roles.get(name) {
+            None => issues.push(format!("missing role: {name}")),
+            Some(live_role) => {
+                let mut diffs = Vec::new();
+                let flags = [
+                    ("login", expected_role.can_login, live_role.can_login),
+                    ("superuser", expected_role.superuser, live_role.superuser),
+                    ("bypassrls", expected_role.bypass_rls, live_role.bypass_rls),
+                    (
+                        "createrole",
+                        expected_role.create_role,
+                        live_role.create_role,
+                    ),
+                    ("createdb", expected_role.create_db, live_role.create_db),
+                    (
+                        "replication",
+                        expected_role.replication,
+                        live_role.replication,
+                    ),
+                    ("inherit", expected_role.inherit, live_role.inherit),
+                ];
+                for (flag, expected_value, live_value) in flags {
+                    if expected_value != live_value {
+                        diffs.push(format!(
+                            "{flag}: expected {expected_value}, found {live_value}"
+                        ));
+                    }
                 }
-                if state.superuser {
-                    forbidden.push("SUPERUSER");
-                }
-                if state.bypass_rls {
-                    forbidden.push("BYPASSRLS");
-                }
-                if state.create_role {
-                    forbidden.push("CREATEROLE");
-                }
-                if state.create_db {
-                    forbidden.push("CREATEDB");
-                }
-                if state.replication {
-                    forbidden.push("REPLICATION");
-                }
-                if !forbidden.is_empty() {
+                if !diffs.is_empty() {
                     issues.push(format!(
-                        "role {role_name} has forbidden attributes: {}",
-                        forbidden.join(", ")
+                        "role {name} attributes changed: {}",
+                        diffs.join("; ")
                     ));
                 }
             }
         }
     }
-    for role in &live.roles {
-        if !expected.roles.contains(&role.name) {
-            issues.push(format!("unexpected role: {}", role.name));
+    for name in live.roles.keys() {
+        if !expected.roles.contains_key(name) {
+            issues.push(format!("unexpected role: {name}"));
         }
     }
 
@@ -1182,6 +1988,115 @@ fn compare_policies(
     }
 }
 
+fn compare_indexes(
+    expected: &BTreeMap<String, IndexDef>,
+    live: &BTreeMap<String, IndexDef>,
+    issues: &mut Vec<String>,
+) {
+    for (key, expected_def) in expected {
+        match live.get(key) {
+            None => issues.push(format!("missing index: mall.{key}")),
+            Some(live_def) => {
+                if expected_def.definition != live_def.definition {
+                    issues.push(format!(
+                        "index definition changed: mall.{key}: expected {}, found {}",
+                        expected_def.definition, live_def.definition
+                    ));
+                }
+                let flags = [
+                    ("unique", expected_def.unique, live_def.unique),
+                    ("primary", expected_def.primary, live_def.primary),
+                    ("valid", expected_def.valid, live_def.valid),
+                    ("ready", expected_def.ready, live_def.ready),
+                ];
+                for (flag, expected_value, live_value) in flags {
+                    if expected_value != live_value {
+                        issues.push(format!(
+                            "index {key} flag {flag} changed: expected {expected_value}, found {live_value}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    for key in live.keys() {
+        if !expected.contains_key(key) {
+            issues.push(format!("unexpected index: mall.{key}"));
+        }
+    }
+}
+
+fn compare_triggers(
+    expected: &BTreeMap<String, TriggerDef>,
+    live: &BTreeMap<String, TriggerDef>,
+    issues: &mut Vec<String>,
+) {
+    for (key, expected_def) in expected {
+        match live.get(key) {
+            None => issues.push(format!("missing trigger: mall.{key}")),
+            Some(live_def) => {
+                if expected_def.enabled != live_def.enabled {
+                    issues.push(format!(
+                        "trigger enabled changed: mall.{key}: expected {}, found {}",
+                        expected_def.enabled, live_def.enabled
+                    ));
+                }
+                if expected_def.definition != live_def.definition {
+                    issues.push(format!(
+                        "trigger definition changed: mall.{key}: expected {}, found {}",
+                        expected_def.definition, live_def.definition
+                    ));
+                }
+            }
+        }
+    }
+    for key in live.keys() {
+        if !expected.contains_key(key) {
+            issues.push(format!("unexpected trigger: mall.{key}"));
+        }
+    }
+}
+
+fn compare_functions(
+    expected: &BTreeMap<String, FunctionDef>,
+    live: &BTreeMap<String, FunctionDef>,
+    current_user: &str,
+    issues: &mut Vec<String>,
+) {
+    for (key, expected_def) in expected {
+        match live.get(key) {
+            None => issues.push(format!("missing function: mall.{key}")),
+            Some(live_def) => {
+                if !owners_match(&expected_def.owner, &live_def.owner, current_user) {
+                    issues.push(format!(
+                        "function owner changed: mall.{key}: expected {}, found {}",
+                        expected_def.owner, live_def.owner
+                    ));
+                }
+                if expected_def.definition != live_def.definition {
+                    issues.push(format!(
+                        "function definition changed: mall.{key}: expected {}, found {}",
+                        expected_def.definition, live_def.definition
+                    ));
+                }
+            }
+        }
+    }
+    for key in live.keys() {
+        if !expected.contains_key(key) {
+            issues.push(format!("unexpected function: mall.{key}"));
+        }
+    }
+}
+
+fn display_expr(value: &str) -> &str {
+    if value.is_empty() {
+        "-"
+    } else {
+        value
+    }
+}
+
 fn describe_table_grant(grant: &TableGrant) -> String {
     let mut text = format!(
         "mall.{} {} to {}",
@@ -1204,6 +2119,42 @@ fn describe_column_grant(grant: &ColumnGrant) -> String {
     text
 }
 
+fn describe_function_grant(grant: &FunctionGrant) -> String {
+    let mut text = format!(
+        "mall.{} {} to {}",
+        grant.function, grant.privilege, grant.grantee
+    );
+    if grant.grantable {
+        text.push_str(" WITH GRANT OPTION");
+    }
+    text
+}
+
+fn describe_schema_grant(grant: &SchemaGrant) -> String {
+    let mut text = format!(
+        "schema {} {} to {}",
+        grant.schema, grant.privilege, grant.grantee
+    );
+    if grant.grantable {
+        text.push_str(" WITH GRANT OPTION");
+    }
+    text
+}
+
+fn describe_default_acl(acl: &DefaultAcl) -> String {
+    format!(
+        "role={} namespace={} objtype={} entries={}",
+        acl.role, acl.namespace, acl.object_type, acl.entries
+    )
+}
+
+fn describe_role_membership(membership: &RoleMembership) -> String {
+    format!(
+        "{} -> {} (grantor {}, admin_option={})",
+        membership.role, membership.member, membership.grantor, membership.admin_option
+    )
+}
+
 fn diff_names(kind: &str, expected: &[String], live: &[String], issues: &mut Vec<String>) {
     for name in expected {
         if !live.contains(name) {
@@ -1217,31 +2168,190 @@ fn diff_names(kind: &str, expected: &[String], live: &[String], issues: &mut Vec
     }
 }
 
+/// SQL 词法规范化：仅折叠字面量外的空白为单个空格；字符串（单引号/E 字符串）、
+/// 双引号标识符、dollar-quoted 字面量内部空白与内容原样保留。
+pub fn normalize_sql(input: &str) -> String {
+    let chars: Vec<char> = input.chars().collect();
+    let len = chars.len();
+    let mut out = String::with_capacity(input.len());
+    let mut index = 0usize;
+    let mut pending_space = false;
+
+    while index < len {
+        let ch = chars[index];
+        if ch.is_whitespace() {
+            while index < len && chars[index].is_whitespace() {
+                index += 1;
+            }
+            if !out.is_empty() {
+                pending_space = true;
+            }
+            continue;
+        }
+        if pending_space {
+            out.push(' ');
+            pending_space = false;
+        }
+
+        if ch == '-' && index + 1 < len && chars[index + 1] == '-' {
+            out.push_str("--");
+            index += 2;
+            while index < len && chars[index] != '\n' {
+                out.push(chars[index]);
+                index += 1;
+            }
+            continue;
+        }
+        if ch == '/' && index + 1 < len && chars[index + 1] == '*' {
+            out.push_str("/*");
+            index += 2;
+            while index < len {
+                if chars[index] == '*' && index + 1 < len && chars[index + 1] == '/' {
+                    out.push_str("*/");
+                    index += 2;
+                    break;
+                }
+                out.push(chars[index]);
+                index += 1;
+            }
+            continue;
+        }
+
+        if ch == '$' {
+            if let Some((tag, after_open)) = dollar_tag_at(&chars, index) {
+                if let Some(closing) = find_dollar_closing(&chars, after_open, &tag) {
+                    let end = closing + tag.chars().count();
+                    out.extend(chars[index..end].iter());
+                    index = end;
+                    continue;
+                }
+            }
+        }
+
+        if ch == '\'' {
+            let escape_string = matches!(out.chars().next_back(), Some('E' | 'e'))
+                && out
+                    .chars()
+                    .rev()
+                    .nth(1)
+                    .is_none_or(|previous| !(previous.is_alphanumeric() || previous == '_'));
+            out.push('\'');
+            index += 1;
+            while index < len {
+                let current = chars[index];
+                out.push(current);
+                if escape_string && current == '\\' {
+                    index += 1;
+                    if index < len {
+                        out.push(chars[index]);
+                        index += 1;
+                    }
+                    continue;
+                }
+                if current == '\'' {
+                    if index + 1 < len && chars[index + 1] == '\'' {
+                        out.push('\'');
+                        index += 2;
+                        continue;
+                    }
+                    index += 1;
+                    break;
+                }
+                index += 1;
+            }
+            continue;
+        }
+
+        if ch == '"' {
+            out.push('"');
+            index += 1;
+            while index < len {
+                let current = chars[index];
+                out.push(current);
+                if current == '"' {
+                    if index + 1 < len && chars[index + 1] == '"' {
+                        out.push('"');
+                        index += 2;
+                        continue;
+                    }
+                    index += 1;
+                    break;
+                }
+                index += 1;
+            }
+            continue;
+        }
+
+        out.push(ch);
+        index += 1;
+    }
+    out
+}
+
+fn dollar_tag_at(chars: &[char], start: usize) -> Option<(String, usize)> {
+    let len = chars.len();
+    let mut cursor = start + 1;
+    if cursor >= len {
+        return None;
+    }
+    if chars[cursor] == '$' {
+        return Some(("$$".to_owned(), cursor + 1));
+    }
+    let first = chars[cursor];
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return None;
+    }
+    cursor += 1;
+    while cursor < len && (chars[cursor].is_ascii_alphanumeric() || chars[cursor] == '_') {
+        cursor += 1;
+    }
+    if cursor < len && chars[cursor] == '$' {
+        let tag: String = chars[start..=cursor].iter().collect();
+        Some((tag, cursor + 1))
+    } else {
+        None
+    }
+}
+
+fn find_dollar_closing(chars: &[char], start: usize, tag: &str) -> Option<usize> {
+    let tag_chars: Vec<char> = tag.chars().collect();
+    let tag_len = tag_chars.len();
+    if tag_len == 0 || chars.len() < tag_len {
+        return None;
+    }
+    let mut index = start;
+    while index + tag_len <= chars.len() {
+        if chars[index..index + tag_len] == tag_chars[..] {
+            return Some(index);
+        }
+        index += 1;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn live_from_expected(expected: &ExpectedCatalog) -> LiveCatalog {
         LiveCatalog {
+            current_user: expected.schema_owner.clone(),
             tables: expected.tables.clone(),
+            table_owners: expected.table_owners.clone(),
+            schema_owner: expected.schema_owner.clone(),
             columns: expected.columns.clone(),
             constraints: expected.constraints.clone(),
             policies: expected.policies.clone(),
+            indexes: expected.indexes.clone(),
+            triggers: expected.triggers.clone(),
+            functions: expected.functions.clone(),
             table_grants: expected.table_grants.clone(),
             column_grants: expected.column_grants.clone(),
-            roles: expected
-                .roles
-                .iter()
-                .map(|name| RoleState {
-                    name: name.clone(),
-                    can_login: false,
-                    superuser: false,
-                    bypass_rls: false,
-                    create_role: false,
-                    create_db: false,
-                    replication: false,
-                })
-                .collect(),
+            function_grants: expected.function_grants.clone(),
+            schema_grants: expected.schema_grants.clone(),
+            default_acls: expected.default_acls.clone(),
+            role_memberships: expected.role_memberships.clone(),
+            roles: expected.roles.clone(),
             rls_enabled: expected.rls_enabled,
             rls_forced: expected.rls_forced,
             rls_issues: Vec::new(),
@@ -1249,7 +2359,8 @@ mod tests {
     }
 
     const MINIMAL_MANIFEST: &str = "tables\t1\n\
-        table\ta\n\
+        table_owners\t1\n\
+        schemas\t1\n\
         columns\t0\n\
         roles\t0\n\
         rls_enabled\t1\n\
@@ -1257,24 +2368,45 @@ mod tests {
         constraints\t0\n\
         policies\t0\n\
         table_grants\t0\n\
-        column_grants\t0\n";
+        column_grants\t0\n\
+        indexes\t0\n\
+        triggers\t0\n\
+        functions\t0\n\
+        function_grants\t0\n\
+        schema_grants\t0\n\
+        default_acls\t0\n\
+        role_memberships\t0\n\
+        table\ta\n\
+        table_owner\ta\ttrae\n\
+        schema\tmall\ttrae\n";
 
     #[test]
     fn embedded_expected_catalog_matches_frozen_counts() {
         let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
         assert_eq!(expected.tables_count, 70);
+        assert_eq!(expected.table_owners_count, 70);
+        assert_eq!(expected.schemas_count, 1);
         assert_eq!(expected.columns_count, 571);
         assert_eq!(expected.roles_count, 7);
         assert_eq!(expected.rls_enabled, 70);
         assert_eq!(expected.rls_forced, 70);
         assert_eq!(expected.constraints_count, 451);
         assert_eq!(expected.policies_count, 135);
-        assert_eq!(expected.table_grants_count, 291);
+        assert_eq!(expected.table_grants_count, 851);
         assert_eq!(expected.column_grants_count, 14);
-        assert_eq!(expected.tables.len(), 70);
-        assert_eq!(expected.columns.len(), 571);
-        assert_eq!(expected.roles.len(), 7);
+        assert_eq!(expected.indexes_count, 201);
+        assert_eq!(expected.triggers_count, 43);
+        assert_eq!(expected.functions_count, 20);
+        assert_eq!(expected.function_grants_count, 27);
+        assert_eq!(expected.schema_grants_count, 9);
+        assert_eq!(expected.default_acls_count, 0);
+        assert_eq!(expected.role_memberships_count, 0);
 
+        assert_eq!(expected.schema_owner, "trae");
+        assert_eq!(
+            expected.table_owners.get("audit").map(String::as_str),
+            Some("trae")
+        );
         let column = expected.columns.get("audit.action").expect("audit.action");
         assert_eq!(column.type_name, "text");
         assert!(column.not_null);
@@ -1284,11 +2416,16 @@ mod tests {
             .expect("cart_lines.own_lines");
         assert_eq!(policy.command, "ALL");
         assert_eq!(policy.roles, "mall_buyer");
-        assert!(policy.using_expr.contains("mall.carts"));
-        assert!(policy.with_check_expr.contains("mall.carts"));
         assert!(expected.table_grants.contains(&TableGrant {
             table: "audit".to_owned(),
             grantee: "mall_command".to_owned(),
+            privilege: "SELECT".to_owned(),
+            grantable: false,
+        }));
+        // owner 显式 ACL 必须纳入基线
+        assert!(expected.table_grants.contains(&TableGrant {
+            table: "audit".to_owned(),
+            grantee: "trae".to_owned(),
             privilege: "SELECT".to_owned(),
             grantable: false,
         }));
@@ -1299,9 +2436,26 @@ mod tests {
             privilege: "UPDATE".to_owned(),
             grantable: false,
         }));
-        assert!(expected
-            .constraints
-            .contains_key("attempts.attempts_attempt_no_check"));
+        assert!(expected.indexes.contains_key("audit.audit_time"));
+        assert!(expected.triggers.contains_key("audit.immutable"));
+        let actor = expected.functions.get("actor(scope text)").expect("actor");
+        assert_eq!(actor.owner, "trae");
+        assert!(actor.definition.contains("$function$"));
+        assert!(expected.function_grants.contains(&FunctionGrant {
+            function: "actor(scope text)".to_owned(),
+            grantee: "mall_buyer".to_owned(),
+            privilege: "EXECUTE".to_owned(),
+            grantable: false,
+        }));
+        assert!(expected.schema_grants.contains(&SchemaGrant {
+            schema: "mall".to_owned(),
+            grantee: "mall_buyer".to_owned(),
+            privilege: "USAGE".to_owned(),
+            grantable: false,
+        }));
+        let buyer = expected.roles.get("mall_buyer").expect("mall_buyer");
+        assert!(!buyer.can_login);
+        assert!(buyer.inherit);
     }
 
     #[test]
@@ -1310,6 +2464,46 @@ mod tests {
         assert!(VERIFY_SQL.contains("ROLLBACK;"));
         assert!(VERIFY_SQL.contains("SET LOCAL ROLE mall_command;"));
         assert!(VERIFY_SQL.contains("Run only in an isolated, empty test database"));
+    }
+
+    #[test]
+    fn normalize_sql_preserves_literal_whitespace_and_collapses_sql_whitespace() {
+        assert_eq!(
+            normalize_sql("  SELECT   a,\n\t b   FROM   mall.t  "),
+            "SELECT a, b FROM mall.t"
+        );
+        // 纯 SQL 字面量内连续空白不得折叠（DBA 证明的规范化缺陷）
+        let literal = "CHECK ((name)::text = 'a    b'::text)";
+        assert_eq!(normalize_sql(literal), literal);
+        assert!(normalize_sql("CHECK (((x)::text = 'a   b'::text))").contains("'a   b'"));
+        // 双引号标识符内空白保留
+        assert_eq!(
+            normalize_sql("SELECT  \"col   name\"  FROM  t"),
+            "SELECT \"col   name\" FROM t"
+        );
+        // E 字符串内空白与转义引号保留
+        let escaped = normalize_sql("SELECT   E'it\\'s   ok'   AS  x");
+        assert!(escaped.contains("E'it\\'s   ok'"), "escaped: {escaped}");
+        // dollar-quoted 函数体内部换行与空白完整保留
+        let function = "CREATE   FUNCTION  f()  RETURNS void  AS $body$\nBEGIN\n  PERFORM   1;\nEND $body$  LANGUAGE plpgsql";
+        let normalized = normalize_sql(function);
+        assert!(normalized.contains("$body$\nBEGIN\n  PERFORM   1;\nEND $body$"));
+        assert!(normalized.starts_with("CREATE FUNCTION f() RETURNS void AS "));
+    }
+
+    #[test]
+    fn manifest_escape_roundtrip_preserves_literals() {
+        let raw = "line1\n\ttab\r\\slash 'x   y'";
+        let encoded = encode_field(raw);
+        assert!(!encoded.contains('\n'));
+        assert!(!encoded.contains('\t'));
+        assert_eq!(decode_field(&encoded, 1, "test").expect("decode"), raw);
+        assert!(decode_field("bad\\q", 1, "test")
+            .expect_err("invalid escape")
+            .contains("invalid escape"));
+        assert!(decode_field("dangling\\", 1, "test")
+            .expect_err("dangling")
+            .contains("dangling backslash"));
     }
 
     #[test]
@@ -1328,7 +2522,10 @@ mod tests {
         assert!(parse_expected_catalog("")
             .expect_err("missing header")
             .contains("missing 'tables'"));
-        let bad_bool = format!("{MINIMAL_MANIFEST}column\ta.b\ttext\tmaybe\t-\ncolumns\t1\n");
+        let bad_bool = MINIMAL_MANIFEST.replace(
+            "schema\tmall\ttrae\n",
+            "schema\tmall\ttrae\nrole\tr\tmaybe\tfalse\tfalse\tfalse\tfalse\tfalse\ttrue\n",
+        );
         assert!(parse_expected_catalog(&bad_bool)
             .expect_err("bad bool")
             .contains("must be true/false"));
@@ -1336,6 +2533,21 @@ mod tests {
         assert!(parse_expected_catalog(&bad_fields)
             .expect_err("bad field count")
             .contains("expects 7 fields"));
+        let bad_escape =
+            MINIMAL_MANIFEST.replace("table\ta\n", "table\ta\nfunction\tf()\ttrae\tbad\\q\n");
+        assert!(parse_expected_catalog(&bad_escape)
+            .expect_err("bad escape")
+            .contains("invalid escape"));
+        let duplicate = MINIMAL_MANIFEST.replace("table\ta\n", "table\ta\ntable\ta\n");
+        assert!(parse_expected_catalog(&duplicate)
+            .expect_err("duplicate table")
+            .contains("duplicate table"));
+        let missing_owner = MINIMAL_MANIFEST
+            .replace("table_owners\t1", "table_owners\t0")
+            .replace("table_owner\ta\ttrae\n", "");
+        assert!(parse_expected_catalog(&missing_owner)
+            .expect_err("missing owner")
+            .contains("missing table_owner"));
     }
 
     #[test]
@@ -1343,6 +2555,105 @@ mod tests {
         let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
         let live = live_from_expected(&expected);
         assert!(compare_catalogs(&expected, &live).is_empty());
+    }
+
+    #[test]
+    fn migration_executor_alias_accepts_current_user_as_baseline_owner() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let mut live = live_from_expected(&expected);
+        let baseline_owner = expected.schema_owner.clone();
+        live.current_user = "ci_runner".to_owned();
+        live.schema_owner = "ci_runner".to_owned();
+        for owner in live.table_owners.values_mut() {
+            if *owner == baseline_owner {
+                *owner = "ci_runner".to_owned();
+            }
+        }
+        live.table_grants = live
+            .table_grants
+            .iter()
+            .map(|grant| TableGrant {
+                grantee: if grant.grantee == baseline_owner {
+                    "ci_runner".to_owned()
+                } else {
+                    grant.grantee.clone()
+                },
+                ..grant.clone()
+            })
+            .collect();
+        live.column_grants = live
+            .column_grants
+            .iter()
+            .map(|grant| ColumnGrant {
+                grantee: if grant.grantee == baseline_owner {
+                    "ci_runner".to_owned()
+                } else {
+                    grant.grantee.clone()
+                },
+                ..grant.clone()
+            })
+            .collect();
+        live.function_grants = live
+            .function_grants
+            .iter()
+            .map(|grant| FunctionGrant {
+                grantee: if grant.grantee == baseline_owner {
+                    "ci_runner".to_owned()
+                } else {
+                    grant.grantee.clone()
+                },
+                ..grant.clone()
+            })
+            .collect();
+        live.schema_grants = live
+            .schema_grants
+            .iter()
+            .map(|grant| SchemaGrant {
+                grantee: if grant.grantee == baseline_owner {
+                    "ci_runner".to_owned()
+                } else {
+                    grant.grantee.clone()
+                },
+                ..grant.clone()
+            })
+            .collect();
+        for function in live.functions.values_mut() {
+            if function.owner == baseline_owner {
+                function.owner = "ci_runner".to_owned();
+            }
+        }
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.is_empty(), "issues: {issues:?}");
+    }
+
+    #[test]
+    fn owner_and_owner_acl_changes_are_reported() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let mut live = live_from_expected(&expected);
+        live.table_owners
+            .insert("audit".to_owned(), "mall_jobs".to_owned());
+        let owner_grant = TableGrant {
+            table: "audit".to_owned(),
+            grantee: "trae".to_owned(),
+            privilege: "SELECT".to_owned(),
+            grantable: false,
+        };
+        assert!(live.table_grants.remove(&owner_grant));
+        live.table_grants.insert(TableGrant {
+            grantee: "trae".to_owned(),
+            grantable: true,
+            ..owner_grant.clone()
+        });
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.iter().any(|issue| {
+            issue == "table owner changed: mall.audit: expected trae, found mall_jobs"
+        }));
+        assert!(issues
+            .iter()
+            .any(|issue| { issue == "missing table grant: mall.audit SELECT to trae" }));
+        assert!(issues.iter().any(|issue| {
+            issue == "unexpected table grant: mall.audit SELECT to trae WITH GRANT OPTION"
+        }));
     }
 
     #[test]
@@ -1393,7 +2704,7 @@ mod tests {
     }
 
     #[test]
-    fn revoked_table_and_column_grants_are_reported() {
+    fn revoked_table_column_and_owner_grants_are_reported() {
         let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
         let mut live = live_from_expected(&expected);
         let table_grant = TableGrant {
@@ -1403,6 +2714,13 @@ mod tests {
             grantable: false,
         };
         assert!(live.table_grants.remove(&table_grant));
+        let owner_grant = TableGrant {
+            table: "audit".to_owned(),
+            grantee: "trae".to_owned(),
+            privilege: "UPDATE".to_owned(),
+            grantable: false,
+        };
+        assert!(live.table_grants.remove(&owner_grant));
         let column_grant = ColumnGrant {
             table: "applications".to_owned(),
             column: "reason".to_owned(),
@@ -1415,6 +2733,9 @@ mod tests {
         assert!(issues
             .iter()
             .any(|issue| issue.contains("missing table grant: mall.audit SELECT to mall_command")));
+        assert!(issues
+            .iter()
+            .any(|issue| issue.contains("missing table grant: mall.audit UPDATE to trae")));
         assert!(issues.iter().any(|issue| {
             issue.contains("missing column grant: mall.applications.reason UPDATE to mall_admin")
         }));
@@ -1442,6 +2763,84 @@ mod tests {
     }
 
     #[test]
+    fn index_trigger_and_function_differences_are_reported() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let mut live = live_from_expected(&expected);
+        live.indexes.remove("audit.audit_time").expect("index");
+        live.triggers
+            .get_mut("audit.immutable")
+            .expect("trigger")
+            .definition = "CREATE TRIGGER changed".to_owned();
+        let function = live
+            .functions
+            .remove("validate_journal()")
+            .expect("function");
+        live.functions
+            .insert("validate_journal_renamed()".to_owned(), function);
+        live.function_grants
+            .retain(|grant| grant.function != "actor(scope text)");
+        live.schema_grants.remove(&SchemaGrant {
+            schema: "mall".to_owned(),
+            grantee: "mall_buyer".to_owned(),
+            privilege: "USAGE".to_owned(),
+            grantable: false,
+        });
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues
+            .iter()
+            .any(|issue| issue == "missing index: mall.audit.audit_time"));
+        assert!(issues
+            .iter()
+            .any(|issue| issue.contains("trigger definition changed: mall.audit.immutable")));
+        assert!(issues
+            .iter()
+            .any(|issue| issue == "missing function: mall.validate_journal()"));
+        assert!(issues
+            .iter()
+            .any(|issue| issue == "unexpected function: mall.validate_journal_renamed()"));
+        assert!(issues
+            .iter()
+            .any(|issue| issue.contains("missing function grant: mall.actor(scope text)")));
+        assert!(issues
+            .iter()
+            .any(|issue| issue.contains("missing schema grant: schema mall USAGE to mall_buyer")));
+    }
+
+    #[test]
+    fn role_membership_default_acl_and_role_attributes_are_reported() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        let mut live = live_from_expected(&expected);
+        live.role_memberships.insert(RoleMembership {
+            role: "mall_admin".to_owned(),
+            member: "mall_buyer".to_owned(),
+            grantor: "trae".to_owned(),
+            admin_option: false,
+        });
+        live.default_acls.insert(DefaultAcl {
+            role: "trae".to_owned(),
+            namespace: "mall".to_owned(),
+            object_type: "r".to_owned(),
+            entries: "mall_buyer:SELECT:false".to_owned(),
+        });
+        live.roles
+            .get_mut("mall_buyer")
+            .expect("mall_buyer")
+            .inherit = false;
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.iter().any(|issue| {
+            issue
+                == "unexpected role membership: mall_admin -> mall_buyer (grantor trae, admin_option=false)"
+        }));
+        assert!(issues.iter().any(|issue| {
+            issue
+                == "unexpected default ACL: role=trae namespace=mall objtype=r entries=mall_buyer:SELECT:false"
+        }));
+        assert!(issues.iter().any(|issue| {
+            issue == "role mall_buyer attributes changed: inherit: expected true, found false"
+        }));
+    }
+
+    #[test]
     fn rls_role_and_table_differences_are_reported() {
         let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
         let mut live = live_from_expected(&expected);
@@ -1450,8 +2849,11 @@ mod tests {
         live.rls_forced -= 1;
         live.rls_issues
             .push("table mall.audit: RLS is not forced".to_owned());
-        live.roles.retain(|role| role.name != "mall_jobs");
-        live.roles[0].can_login = true;
+        live.roles.remove("mall_jobs");
+        live.roles
+            .get_mut("mall_buyer")
+            .expect("mall_buyer")
+            .can_login = true;
         let issues = compare_catalogs(&expected, &live);
         assert!(issues.iter().any(|issue| issue.contains("table count")));
         assert!(issues
@@ -1465,9 +2867,9 @@ mod tests {
         assert!(issues
             .iter()
             .any(|issue| issue.contains("missing role: mall_jobs")));
-        assert!(issues
-            .iter()
-            .any(|issue| issue.contains("forbidden attributes: LOGIN")));
+        assert!(issues.iter().any(|issue| {
+            issue.contains("role mall_buyer attributes changed: login: expected false, found true")
+        }));
     }
 
     #[test]
@@ -1499,6 +2901,13 @@ mod tests {
             .exit_code(),
             1
         );
+        assert_eq!(
+            VerifyError::CatalogFixture {
+                reason: "broken manifest".to_owned()
+            }
+            .exit_code(),
+            1
+        );
     }
 
     #[test]
@@ -1509,5 +2918,19 @@ mod tests {
         let text = VerifyError::CatalogMismatch { issues }.to_string();
         assert!(text.contains("catalog mismatch (52 issue(s))"));
         assert!(text.contains("... 2 more issue(s)"));
+    }
+
+    fn encode_field(value: &str) -> String {
+        let mut encoded = String::with_capacity(value.len());
+        for ch in value.chars() {
+            match ch {
+                '\\' => encoded.push_str("\\\\"),
+                '\n' => encoded.push_str("\\n"),
+                '\r' => encoded.push_str("\\r"),
+                '\t' => encoded.push_str("\\t"),
+                _ => encoded.push(ch),
+            }
+        }
+        encoded
     }
 }

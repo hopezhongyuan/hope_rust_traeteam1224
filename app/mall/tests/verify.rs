@@ -137,12 +137,16 @@ impl Cluster {
     }
 
     fn mall(&self, args: &[&str]) -> Output {
+        self.mall_as(&self.user, args)
+    }
+
+    fn mall_as(&self, user: &str, args: &[&str]) -> Output {
         let migrations = repo_root().join("db/migrations");
         Command::new(env!("CARGO_BIN_EXE_mall"))
             .args(args)
             .env("PGHOST", &self.dir)
             .env("PGPORT", PORT.to_string())
-            .env("PGUSER", &self.user)
+            .env("PGUSER", user)
             .env("PGDATABASE", DB)
             .env("MALL_MIGRATIONS_DIR", migrations)
             .env_remove("PGPASSWORD")
@@ -203,7 +207,9 @@ fn verify_passes_on_migrated_database_and_script_rolls_back() {
     assert!(
         stdout.contains(
             "OK (70 tables, 571 columns, 451 constraints, 135 policies, 7 roles, \
-             70 RLS enabled+forced, 291 table grants, 14 column grants)"
+             70 RLS enabled+forced, 851 table grants, 14 column grants, 201 indexes, \
+             43 triggers, 20 functions, 27 function grants, 9 schema grants, \
+             0 default ACLs, 0 role memberships)"
         ),
         "stdout: {stdout}"
     );
@@ -349,6 +355,196 @@ fn verify_reports_mismatch_when_check_constraint_is_dropped() {
     assert!(
         stderr.contains("missing constraint: mall.attempts.attempts_attempt_no_check"),
         "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_table_owner_is_changed() {
+    let cluster = Cluster::start("owner-change");
+    cluster.migrate_baseline();
+    cluster.psql(DB, "ALTER TABLE mall.audit OWNER TO mall_jobs");
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("table owner changed: mall.audit: expected trae, found mall_jobs"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_owner_acl_is_revoked() {
+    let cluster = Cluster::start("owner-acl-revoke");
+    cluster.migrate_baseline();
+    cluster.psql(
+        DB,
+        "DO $$ BEGIN EXECUTE format('REVOKE SELECT ON mall.audit FROM %I', current_user); END $$",
+    );
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("missing table grant: mall.audit SELECT to trae"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_owner_acl_gains_grant_option() {
+    let cluster = Cluster::start("owner-acl-grant-option");
+    cluster.migrate_baseline();
+    cluster.psql(
+        DB,
+        "DO $$ BEGIN EXECUTE format('GRANT SELECT ON mall.audit TO %I WITH GRANT OPTION', current_user); END $$",
+    );
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("unexpected table grant: mall.audit SELECT to trae WITH GRANT OPTION"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_role_membership_is_added() {
+    let cluster = Cluster::start("role-membership");
+    cluster.migrate_baseline();
+    cluster.psql(DB, "GRANT mall_admin TO mall_buyer");
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("unexpected role membership: mall_admin -> mall_buyer"),
+        "stderr: {stderr}"
+    );
+    assert!(stderr.contains("admin_option=false"), "stderr: {stderr}");
+}
+
+#[test]
+fn verify_reports_mismatch_when_index_is_dropped() {
+    let cluster = Cluster::start("index-drop");
+    cluster.migrate_baseline();
+    cluster.psql(DB, "DROP INDEX mall.audit_time");
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("missing index: mall.audit.audit_time"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_function_is_renamed() {
+    let cluster = Cluster::start("function-rename");
+    cluster.migrate_baseline();
+    cluster.psql(
+        DB,
+        "ALTER FUNCTION mall.validate_journal() RENAME TO validate_journal_renamed",
+    );
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("missing function: mall.validate_journal()"),
+        "stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("unexpected function: mall.validate_journal_renamed()"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_default_privileges_are_altered() {
+    let cluster = Cluster::start("default-acl");
+    cluster.migrate_baseline();
+    cluster.psql(
+        DB,
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA mall GRANT SELECT ON TABLES TO mall_buyer",
+    );
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("unexpected default ACL: role="),
+        "stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("namespace=mall objtype=r entries=mall_buyer:SELECT:false"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_role_becomes_noinherit() {
+    let cluster = Cluster::start("noinherit");
+    cluster.migrate_baseline();
+    cluster.psql(DB, "ALTER ROLE mall_buyer NOINHERIT");
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("role mall_buyer attributes changed: inherit: expected true, found false"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_passes_without_false_diffs_when_database_search_path_is_polluted() {
+    let cluster = Cluster::start("search-path");
+    cluster.migrate_baseline();
+    cluster.psql(
+        DB,
+        "ALTER DATABASE mall_verify_test SET search_path = mall, public",
+    );
+    assert_eq!(
+        cluster.scalar("SELECT current_setting('search_path')"),
+        "mall, public"
+    );
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr_of(&out));
+    let stdout = stdout_of(&out);
+    assert!(
+        stdout.contains("OK (70 tables, 571 columns, 451 constraints, 135 policies"),
+        "stdout: {stdout}"
+    );
+}
+
+#[test]
+fn verify_passes_when_tables_are_owned_by_current_migration_executor_alias() {
+    let cluster = Cluster::start("owner-alias");
+    cluster.psql("postgres", "CREATE ROLE ci_runner SUPERUSER LOGIN");
+    let migrate = cluster.mall_as("ci_runner", &["migrate"]);
+    assert_eq!(
+        migrate.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&migrate)
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT tableowner FROM pg_tables WHERE schemaname='mall' AND tablename='audit'"
+        ),
+        "ci_runner"
+    );
+
+    let out = cluster.mall_as("ci_runner", &["verify"]);
+    assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr_of(&out));
+    assert!(
+        stdout_of(&out).contains("OK (70 tables, 571 columns"),
+        "stdout: {}",
+        stdout_of(&out)
     );
 }
 

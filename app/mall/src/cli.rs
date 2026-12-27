@@ -7,7 +7,9 @@ pub const USAGE: &str = "usage: mall <serve|migrate|verify|--help>
   migrate  run database migrations once (target from PGHOST, PGPORT, PGUSER, PGDATABASE)
              --status   list applied and pending migrations without changing anything
              --dry-run  show what would be applied without changing anything
-  verify   run B2B-Verify.sql then compare catalog (70 tables / 571 columns / 7 roles / RLS FORCE)
+  verify   run B2B-Verify.sql then compare catalog (70 tables / 571 columns / 451 constraints /
+           135 policies / 7 roles / RLS FORCE / owners / table+column+function+schema ACL /
+           indexes / triggers / functions / default ACL / role memberships; search_path=pg_catalog)
            target from PGHOST, PGPORT, PGUSER, PGDATABASE; exit 0 pass / 1 script failed / 3 catalog mismatch
   --help   show this help";
 
