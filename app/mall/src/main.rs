@@ -3,8 +3,6 @@ mod cli;
 mod config;
 mod http;
 mod migrate;
-mod pg;
-mod sha256;
 mod shutdown;
 mod tasks;
 mod telemetry;

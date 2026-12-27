@@ -111,7 +111,7 @@ where
                 1
             }
         },
-        Command::Migrate(mode) => match crate::migrate::run(mode) {
+        Command::Migrate(mode) => match crate::migrate::run(mode).await {
             Ok(()) => 0,
             Err(error) => {
                 eprintln!("mall migrate: {error}");

@@ -16,6 +16,19 @@ mall-business = { path = "crates/business" }
 mall-domain = { path = "crates/domain" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# 迁移校验和用；0.11.x 要求 rustc 1.88，超出 rust-toolchain.toml 固定的 1.85.1。
+sha2 = "=0.10.9"
+# 架构基线 SQLx。0.9.x 要求 rustc 1.94，超出固定工具链 1.85.1，故固定 0.8.6。
+# 关闭默认特性：不启用编译期查询宏（macros）与 sqlx 自带 migrate/json/any，
+# 迁移器只用运行时 query/query_scalar/raw_sql，无需数据库或 .sqlx 离线缓存。
+# TLS 选型：tls-none。I0-02 目标库为私有 Unix socket、TCP 关闭，无 TLS 需求；
+# 引入 rustls/ring 或 native-tls 会增加原生编译依赖与供应链面，且当前无 TCP 部署可验证，
+# TLS 后端待真实部署环境确定后按需开启（改 feature 即可，无需改代码）。
+sqlx = { version = "=0.8.6", default-features = false, features = [
+    "postgres",
+    "runtime-tokio",
+    "tls-none",
+] }
 tokio = { version = "1", features = [
     "io-util",
     "macros",

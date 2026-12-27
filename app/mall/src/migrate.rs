@@ -5,6 +5,9 @@
 //! 校验和不一致、编号跳号、迁移文件自带事务语句一律立即失败；执行失败即停并回滚该版本，
 //! 不做自动回滚；并发执行用会话级 advisory lock 串行化，取不到锁立即非零退出。
 //! `mall serve` 不调用本模块。
+//!
+//! 数据库访问全部走 SQLx（架构基线）：单连接、运行时 `query`/`query_scalar`/`raw_sql`，
+//! 不使用编译期查询宏，因此不需要数据库连接或 `.sqlx` 离线缓存。
 
 use std::fmt;
 use std::fs;
@@ -12,8 +15,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::pg::{Connection, ConnectionConfig, PgError, QueryResult};
-use crate::sha256;
+use sha2::{Digest, Sha256};
+use sqlx::postgres::{PgConnectOptions, PgConnection};
+use sqlx::{ConnectOptions, Connection, Row};
 
 /// 会话级 advisory lock 固定 key（bigint）。
 pub const ADVISORY_LOCK_KEY: i64 = 0x4D41_4C4C_5F4D_4947;
@@ -22,7 +26,7 @@ pub const ADVISORY_LOCK_KEY: i64 = 0x4D41_4C4C_5F4D_4947;
 const REQUIRED_SERVER_MAJOR: i64 = 17;
 
 const DEFAULT_MIGRATIONS_DIR: &str = "db/migrations";
-const DEFAULT_TIMEOUT_SECS: u64 = 300;
+const DEFAULT_CONNECT_TIMEOUT_SECS: u64 = 300;
 
 /// 版本表放在 `mall` 之外，保住 70 表 / 571 字段口径（I0-冻结包 B.2）。
 const VERSION_TABLE_SQL: &str = "CREATE SCHEMA mall_meta;
@@ -35,12 +39,14 @@ CREATE TABLE mall_meta.schema_migrations (
 );
 REVOKE ALL ON SCHEMA mall_meta FROM PUBLIC;";
 
-const INSERT_VERSION_SQL: &str = "INSERT INTO mall_meta.schema_migrations (version, checksum, applied_at, applied_by, duration_ms) VALUES ($1, $2, clock_timestamp(), current_user, $3::bigint)";
+const INSERT_VERSION_SQL: &str = "INSERT INTO mall_meta.schema_migrations (version, checksum, applied_at, applied_by, duration_ms) VALUES ($1, $2, clock_timestamp(), current_user, $3)";
 const SELECT_APPLIED_SQL: &str = "SELECT version, checksum, applied_at::text, applied_by, duration_ms::text FROM mall_meta.schema_migrations";
 const VERSION_TABLE_EXISTS_SQL: &str =
     "SELECT to_regclass('mall_meta.schema_migrations') IS NOT NULL";
 const MALL_SCHEMA_EXISTS_SQL: &str =
     "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'mall')";
+
+const HEX: &[u8; 16] = b"0123456789abcdef";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MigrateMode {
@@ -99,9 +105,12 @@ pub enum MigrateError {
     LockUnavailable {
         key: i64,
     },
+    ConnectTimeout {
+        secs: u64,
+    },
     Database {
         context: String,
-        source: PgError,
+        source: sqlx::Error,
     },
 }
 
@@ -119,10 +128,14 @@ impl fmt::Display for MigrateError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Config(message) => write!(formatter, "configuration error: {message}"),
-            Self::Io { path, source } => write!(formatter, "cannot read {}: {source}", path.display()),
-            Self::NotUtf8 { path } => {
-                write!(formatter, "migration file {} is not valid UTF-8", path.display())
+            Self::Io { path, source } => {
+                write!(formatter, "cannot read {}: {source}", path.display())
             }
+            Self::NotUtf8 { path } => write!(
+                formatter,
+                "migration file {} is not valid UTF-8",
+                path.display()
+            ),
             Self::InvalidFileName { name } => write!(
                 formatter,
                 "invalid migration file name {name}: expected NNNN_<slug>.sql with a 4-digit number and a lowercase slug"
@@ -178,6 +191,9 @@ impl fmt::Display for MigrateError {
                 formatter,
                 "could not acquire the session advisory lock {key}; another migration is running"
             ),
+            Self::ConnectTimeout { secs } => {
+                write!(formatter, "connect timed out after {secs}s")
+            }
             Self::Database { context, source } => write!(formatter, "{context}: {source}"),
         }
     }
@@ -210,17 +226,21 @@ pub struct TransactionStatement {
 }
 
 struct Settings {
-    config: ConnectionConfig,
+    host: String,
+    port: u16,
+    user: String,
+    database: String,
+    password: Option<String>,
+    connect_timeout: Duration,
     migrations_dir: PathBuf,
 }
 
-pub fn run(mode: MigrateMode) -> Result<(), MigrateError> {
+pub async fn run(mode: MigrateMode) -> Result<(), MigrateError> {
     let settings = settings_from_env()?;
     let disk = load_migrations(&settings.migrations_dir)?;
 
-    let mut connection =
-        Connection::connect(&settings.config).map_err(|source| database("connect", source))?;
-    let (server_number, server_name) = server_version(&mut connection)?;
+    let mut connection = connect(&settings).await?;
+    let (server_number, server_name) = server_version(&mut connection).await?;
     let major = server_number / 10_000;
     if major != REQUIRED_SERVER_MAJOR {
         return Err(MigrateError::ServerVersion {
@@ -231,18 +251,14 @@ pub fn run(mode: MigrateMode) -> Result<(), MigrateError> {
 
     println!(
         "mall migrate: target host={} port={} database={} user={} server={} advisory_lock_key={ADVISORY_LOCK_KEY}",
-        settings.config.host,
-        settings.config.port,
-        settings.config.database,
-        settings.config.user,
-        server_name
+        settings.host, settings.port, settings.database, settings.user, server_name
     );
 
     let outcome = match mode {
-        MigrateMode::Apply => apply(&mut connection, &disk),
-        MigrateMode::Status | MigrateMode::DryRun => report(&mut connection, &disk, mode),
+        MigrateMode::Apply => apply(&mut connection, &disk).await,
+        MigrateMode::Status | MigrateMode::DryRun => report(&mut connection, &disk, mode).await,
     };
-    let _ = connection.terminate();
+    let _ = connection.close().await;
     outcome
 }
 
@@ -262,7 +278,7 @@ fn settings_from_env() -> Result<Settings, MigrateError> {
         })?,
         None => 5432,
     };
-    let timeout = match lookup("MALL_MIGRATE_TIMEOUT_SECS") {
+    let connect_timeout = match lookup("MALL_MIGRATE_CONNECT_TIMEOUT_SECS") {
         Some(raw) => raw
             .parse::<u64>()
             .ok()
@@ -270,24 +286,23 @@ fn settings_from_env() -> Result<Settings, MigrateError> {
             .map(Duration::from_secs)
             .ok_or_else(|| {
                 MigrateError::Config(
-                    "invalid key MALL_MIGRATE_TIMEOUT_SECS: must be a positive integer".to_owned(),
+                    "invalid key MALL_MIGRATE_CONNECT_TIMEOUT_SECS: must be a positive integer"
+                        .to_owned(),
                 )
             })?,
-        None => Duration::from_secs(DEFAULT_TIMEOUT_SECS),
+        None => Duration::from_secs(DEFAULT_CONNECT_TIMEOUT_SECS),
     };
     let migrations_dir = lookup("MALL_MIGRATIONS_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(DEFAULT_MIGRATIONS_DIR));
 
     Ok(Settings {
-        config: ConnectionConfig {
-            host,
-            port,
-            user,
-            database,
-            password: lookup("PGPASSWORD"),
-            timeout,
-        },
+        host,
+        port,
+        user,
+        database,
+        password: lookup("PGPASSWORD"),
+        connect_timeout,
         migrations_dir,
     })
 }
@@ -299,54 +314,78 @@ where
     lookup(key).ok_or_else(|| MigrateError::Config(format!("missing required key {key}")))
 }
 
-fn database(context: &str, source: PgError) -> MigrateError {
+fn database(context: &str, source: sqlx::Error) -> MigrateError {
     MigrateError::Database {
         context: context.to_owned(),
         source,
     }
 }
 
-fn server_version(connection: &mut Connection) -> Result<(i64, String), MigrateError> {
-    let result = connection
-        .simple_query(
-            "SELECT current_setting('server_version_num')::bigint, current_setting('server_version')",
-        )
-        .map_err(|source| database("read server version", source))?;
-    let row = result.rows.first().ok_or_else(|| {
-        database(
-            "read server version",
-            PgError::Protocol("no rows".to_owned()),
-        )
-    })?;
+async fn connect(settings: &Settings) -> Result<PgConnection, MigrateError> {
+    let mut options = PgConnectOptions::new()
+        .username(&settings.user)
+        .database(&settings.database)
+        .port(settings.port)
+        .application_name("mall-migrate")
+        // 语句文本不进日志，迁移器自身只打印版本、校验和与耗时。
+        .disable_statement_logging();
+    options = if settings.host.starts_with('/') {
+        options.socket(&settings.host)
+    } else {
+        options.host(&settings.host)
+    };
+    if let Some(password) = &settings.password {
+        options = options.password(password);
+    }
+
+    match tokio::time::timeout(
+        settings.connect_timeout,
+        PgConnection::connect_with(&options),
+    )
+    .await
+    {
+        Ok(Ok(connection)) => Ok(connection),
+        Ok(Err(source)) => Err(database("connect", source)),
+        Err(_) => Err(MigrateError::ConnectTimeout {
+            secs: settings.connect_timeout.as_secs(),
+        }),
+    }
+}
+
+async fn server_version(connection: &mut PgConnection) -> Result<(i64, String), MigrateError> {
+    let row = sqlx::query(
+        "SELECT current_setting('server_version_num')::bigint, current_setting('server_version')",
+    )
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(|source| database("read server version", source))?;
     let number = row
-        .first()
-        .and_then(|value| value.as_deref())
-        .and_then(|value| value.parse::<i64>().ok())
-        .ok_or_else(|| {
-            database(
-                "read server version",
-                PgError::Protocol("unparsable server_version_num".to_owned()),
-            )
-        })?;
-    let name = row.get(1).cloned().flatten().unwrap_or_default();
+        .try_get::<i64, _>(0)
+        .map_err(|source| database("read server version", source))?;
+    let name = row
+        .try_get::<String, _>(1)
+        .map_err(|source| database("read server version", source))?;
     Ok((number, name))
 }
 
-fn apply(connection: &mut Connection, disk: &[MigrationFile]) -> Result<(), MigrateError> {
-    if !try_lock(connection)? {
+async fn apply(connection: &mut PgConnection, disk: &[MigrationFile]) -> Result<(), MigrateError> {
+    if !try_lock(connection).await? {
         return Err(MigrateError::LockUnavailable {
             key: ADVISORY_LOCK_KEY,
         });
     }
-    let outcome = apply_locked(connection, disk);
-    let _ = unlock(connection);
+    let outcome = apply_locked(connection, disk).await;
+    let _ = unlock(connection).await;
     outcome
 }
 
-fn apply_locked(connection: &mut Connection, disk: &[MigrationFile]) -> Result<(), MigrateError> {
-    ensure_version_table(connection)?;
-    let applied = read_applied(connection)?;
-    check_schema_state(connection, applied.len())?;
+async fn apply_locked(
+    connection: &mut PgConnection,
+    disk: &[MigrationFile],
+) -> Result<(), MigrateError> {
+    ensure_version_table(connection).await?;
+    let applied = read_applied(connection).await?;
+    check_schema_state(connection, applied.len()).await?;
     let pending = plan(disk, &applied)?;
 
     if pending.is_empty() {
@@ -359,26 +398,39 @@ fn apply_locked(connection: &mut Connection, disk: &[MigrationFile]) -> Result<(
     }
 
     for migration in &pending {
-        apply_one(connection, migration)?;
+        apply_one(connection, migration).await?;
     }
     println!("mall migrate: applied {} migration(s)", pending.len());
     Ok(())
 }
 
-fn apply_one(connection: &mut Connection, migration: &MigrationFile) -> Result<(), MigrateError> {
+async fn apply_one(
+    connection: &mut PgConnection,
+    migration: &MigrationFile,
+) -> Result<(), MigrateError> {
     let context = format!("migration {}", migration.version);
     let started = Instant::now();
-    exec(connection, "BEGIN", &context)?;
+    let mut transaction = connection
+        .begin()
+        .await
+        .map_err(|source| database(&context, source))?;
 
-    let script = exec(connection, &migration.sql, &context);
+    // 脚本与版本行同事务：脚本用 simple query（多语句），版本行用绑定参数。
+    let script = sqlx::raw_sql(&migration.sql)
+        .execute(&mut *transaction)
+        .await;
     let duration_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
-    let outcome = script
-        .and_then(|_| insert_version(connection, migration, duration_ms))
-        .and_then(|_| exec(connection, "COMMIT", &context))
-        .map(|_| ());
+    let outcome = match script {
+        Ok(_) => insert_version(&mut transaction, migration, duration_ms).await,
+        Err(source) => Err(database(&context, source)),
+    };
 
     match outcome {
         Ok(()) => {
+            transaction
+                .commit()
+                .await
+                .map_err(|source| database(&context, source))?;
             println!(
                 "mall migrate: applied {} (checksum {}, {} ms)",
                 migration.version, migration.checksum, duration_ms
@@ -386,103 +438,118 @@ fn apply_one(connection: &mut Connection, migration: &MigrationFile) -> Result<(
             Ok(())
         }
         Err(error) => {
-            let _ = connection.simple_query("ROLLBACK");
+            let _ = transaction.rollback().await;
             Err(error)
         }
     }
 }
 
-fn insert_version(
-    connection: &mut Connection,
+async fn insert_version(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     migration: &MigrationFile,
     duration_ms: i64,
 ) -> Result<(), MigrateError> {
-    let duration = duration_ms.to_string();
-    let params = [
-        migration.version.as_str(),
-        migration.checksum.as_str(),
-        duration.as_str(),
-    ];
-    connection
-        .query_params(INSERT_VERSION_SQL, &params)
+    sqlx::query(INSERT_VERSION_SQL)
+        .bind(&migration.version)
+        .bind(&migration.checksum)
+        .bind(duration_ms)
+        .execute(&mut **transaction)
+        .await
         .map(|_| ())
         .map_err(|source| database(&format!("record {}", migration.version), source))
 }
 
-fn ensure_version_table(connection: &mut Connection) -> Result<(), MigrateError> {
-    if scalar(connection, VERSION_TABLE_EXISTS_SQL, "detect version table")? == "t" {
+async fn ensure_version_table(connection: &mut PgConnection) -> Result<(), MigrateError> {
+    if scalar_bool(connection, VERSION_TABLE_EXISTS_SQL, "detect version table").await? {
         return Ok(());
     }
-    exec(connection, "BEGIN", "version table")?;
-    match exec(connection, VERSION_TABLE_SQL, "version table") {
-        Ok(_) => exec(connection, "COMMIT", "version table").map(|_| ()),
-        Err(error) => {
-            let _ = connection.simple_query("ROLLBACK");
-            Err(error)
+    let mut transaction = connection
+        .begin()
+        .await
+        .map_err(|source| database("version table", source))?;
+    match sqlx::raw_sql(VERSION_TABLE_SQL)
+        .execute(&mut *transaction)
+        .await
+    {
+        Ok(_) => transaction
+            .commit()
+            .await
+            .map(|_| ())
+            .map_err(|source| database("version table", source)),
+        Err(source) => {
+            let _ = transaction.rollback().await;
+            Err(database("version table", source))
         }
     }
 }
 
-fn read_applied(connection: &mut Connection) -> Result<Vec<AppliedVersion>, MigrateError> {
-    if scalar(connection, VERSION_TABLE_EXISTS_SQL, "detect version table")? != "t" {
+async fn read_applied(connection: &mut PgConnection) -> Result<Vec<AppliedVersion>, MigrateError> {
+    if !scalar_bool(connection, VERSION_TABLE_EXISTS_SQL, "detect version table").await? {
         return Ok(Vec::new());
     }
-    let result = connection
-        .simple_query(SELECT_APPLIED_SQL)
+    let rows = sqlx::query(SELECT_APPLIED_SQL)
+        .fetch_all(&mut *connection)
+        .await
         .map_err(|source| database("read applied migrations", source))?;
-    let mut applied = Vec::with_capacity(result.rows.len());
-    for row in result.rows {
-        let column = |index: usize, name: &str| {
-            row.get(index).cloned().flatten().ok_or_else(|| {
-                database(
-                    "read applied migrations",
-                    PgError::Protocol(format!("missing column {name}")),
-                )
-            })
-        };
+    let mut applied = Vec::with_capacity(rows.len());
+    for row in rows {
         applied.push(AppliedVersion {
-            version: column(0, "version")?,
-            checksum: column(1, "checksum")?,
-            applied_at: column(2, "applied_at")?,
-            applied_by: column(3, "applied_by")?,
-            duration_ms: column(4, "duration_ms")?,
+            version: row
+                .try_get::<String, _>(0)
+                .map_err(|source| database("read applied migrations", source))?,
+            checksum: row
+                .try_get::<String, _>(1)
+                .map_err(|source| database("read applied migrations", source))?,
+            applied_at: row
+                .try_get::<String, _>(2)
+                .map_err(|source| database("read applied migrations", source))?,
+            applied_by: row
+                .try_get::<String, _>(3)
+                .map_err(|source| database("read applied migrations", source))?,
+            duration_ms: row
+                .try_get::<String, _>(4)
+                .map_err(|source| database("read applied migrations", source))?,
         });
     }
     Ok(applied)
 }
 
-fn check_schema_state(connection: &mut Connection, applied: usize) -> Result<(), MigrateError> {
-    let mall_exists = scalar(connection, MALL_SCHEMA_EXISTS_SQL, "detect mall schema")? == "t";
+async fn check_schema_state(
+    connection: &mut PgConnection,
+    applied: usize,
+) -> Result<(), MigrateError> {
+    let mall_exists = scalar_bool(connection, MALL_SCHEMA_EXISTS_SQL, "detect mall schema").await?;
     if mall_exists && applied == 0 {
         return Err(MigrateError::UnregisteredSchema);
     }
     Ok(())
 }
 
-fn try_lock(connection: &mut Connection) -> Result<bool, MigrateError> {
-    let value = scalar(
+async fn try_lock(connection: &mut PgConnection) -> Result<bool, MigrateError> {
+    scalar_bool(
         connection,
         &format!("SELECT pg_try_advisory_lock({ADVISORY_LOCK_KEY})"),
         "acquire advisory lock",
-    )?;
-    Ok(value == "t")
+    )
+    .await
 }
 
-fn unlock(connection: &mut Connection) -> Result<(), MigrateError> {
-    scalar(
+async fn unlock(connection: &mut PgConnection) -> Result<(), MigrateError> {
+    scalar_bool(
         connection,
         &format!("SELECT pg_advisory_unlock({ADVISORY_LOCK_KEY})"),
         "release advisory lock",
     )
+    .await
     .map(|_| ())
 }
 
-fn report(
-    connection: &mut Connection,
+async fn report(
+    connection: &mut PgConnection,
     disk: &[MigrationFile],
     mode: MigrateMode,
 ) -> Result<(), MigrateError> {
-    let applied = read_applied(connection)?;
+    let applied = read_applied(connection).await?;
     let pending = plan(disk, &applied)?;
     for file in disk {
         match applied.iter().find(|row| row.version == file.version) {
@@ -499,24 +566,25 @@ fn report(
     Ok(())
 }
 
-fn exec(
-    connection: &mut Connection,
+async fn scalar_bool(
+    connection: &mut PgConnection,
     sql: &str,
     context: &str,
-) -> Result<QueryResult, MigrateError> {
-    connection
-        .simple_query(sql)
+) -> Result<bool, MigrateError> {
+    sqlx::query_scalar::<_, bool>(sql)
+        .fetch_one(&mut *connection)
+        .await
         .map_err(|source| database(context, source))
 }
 
-fn scalar(connection: &mut Connection, sql: &str, context: &str) -> Result<String, MigrateError> {
-    let result = exec(connection, sql, context)?;
-    result.first_value().map(str::to_owned).ok_or_else(|| {
-        database(
-            context,
-            PgError::Protocol("query returned no value".to_owned()),
-        )
-    })
+fn hex_digest(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for byte in digest.iter() {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
 }
 
 /// 读取迁移目录并校验：文件名、编号从 0001 起连续、文件为 UTF-8、不得自带事务语句。
@@ -545,7 +613,7 @@ pub fn load_migrations(dir: &Path) -> Result<Vec<MigrationFile>, MigrateError> {
             path: path.clone(),
             source,
         })?;
-        let checksum = sha256::hex_digest(&bytes);
+        let checksum = hex_digest(&bytes);
         let sql =
             String::from_utf8(bytes).map_err(|_| MigrateError::NotUtf8 { path: path.clone() })?;
 
@@ -863,6 +931,23 @@ mod tests {
     }
 
     #[test]
+    fn checksum_matches_nist_sha256_vectors() {
+        assert_eq!(
+            hex_digest(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            hex_digest(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            hex_digest(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        assert_eq!(hex_digest(b"x").len(), 64);
+    }
+
+    #[test]
     fn parses_only_well_formed_versions() {
         assert_eq!(
             parse_version("0001_baseline_v1_3"),
@@ -891,10 +976,7 @@ mod tests {
         let versions: Vec<&str> = files.iter().map(|f| f.version.as_str()).collect();
         assert_eq!(versions, vec!["0001_first", "0002_second"]);
         assert_eq!(files[0].number, 1);
-        assert_eq!(
-            files[0].checksum,
-            sha256::hex_digest(b"CREATE TABLE a(id int);\n")
-        );
+        assert_eq!(files[0].checksum, hex_digest(b"CREATE TABLE a(id int);\n"));
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1040,7 +1122,7 @@ mod tests {
             find_transaction_statements("START TRANSACTION; SELECT 1;")[0].keyword,
             "START TRANSACTION"
         );
-        assert!(find_transaction_statements("SELECT 1; ROLLBACK;").len() == 1);
+        assert_eq!(find_transaction_statements("SELECT 1; ROLLBACK;").len(), 1);
     }
 
     #[test]
@@ -1071,5 +1153,6 @@ mod tests {
             .exit_code(),
             1
         );
+        assert_eq!(MigrateError::ConnectTimeout { secs: 1 }.exit_code(), 1);
     }
 }
