@@ -1,0 +1,11 @@
+TCP cleartext password wire confirmation (isolated PG 17.12, pg_hba prepended: host all tcpuser 127.0.0.1/32 password)
+Command: PGHOST=127.0.0.1 PGPORT=<python_tcp_proxy_port> PGUSER=tcpuser PGPASSWORD=<SYNTH_TCP_PW> PGDATABASE=postgres MALL_MIGRATIONS_DIR=<dir_with_0001_tcp_sleep.sql> mall migrate --status
+Proxy: forwarded bytes unchanged between mall client and 127.0.0.1:55498, recorded client-to-server stream.
+Observed exit code: 0 (stderr empty)
+Output check: PLAINTEXT_PASSWORD_IN_C2S_WIRE=True (synthetic password bytes <SYNTH_TCP_PW> appeared verbatim in captured client-to-server TCP stream).
+
+Earlier wire capture with SQL/result marker (mall migrate applied, rc=0):
+WIRE_HAS_QUERY_SQL_TEXT_C2S= True
+WIRE_HAS_RESULT_DATA_S2C= True
+Prior pg_stat_ssl live check during 5s migration over PGHOST=127.0.0.1:
+pg_stat_ssl=127.0.0.1/32|ssl=false|app=mall-migrate
