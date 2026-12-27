@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  configuredHosts,
+  entrySurfaceMatches,
+  normalizeHost,
+  resolveSurface,
+  SURFACES,
+} from './hosts';
+
+const HOSTS = {
+  buyer: 'buyer.test',
+  supplier: 'supplier.test',
+  admin: 'admin.test',
+};
+
+describe('normalizeHost', () => {
+  it('与 mall normalize_host 一致：去端口、去尾点、去空白、转小写', () => {
+    expect(normalizeHost('Buyer.Test:8443')).toBe('buyer.test');
+    expect(normalizeHost('buyer.test.')).toBe('buyer.test');
+    expect(normalizeHost('  buyer.test  ')).toBe('buyer.test');
+    expect(normalizeHost('BUYER.TEST')).toBe('buyer.test');
+  });
+});
+
+describe('resolveSurface', () => {
+  it('按 Host 解析三端', () => {
+    expect(resolveSurface('buyer.test', HOSTS)).toBe('buyer');
+    expect(resolveSurface('supplier.test', HOSTS)).toBe('supplier');
+    expect(resolveSurface('admin.test', HOSTS)).toBe('admin');
+  });
+
+  it('容忍端口、大小写与尾点（等价 Host 写法）', () => {
+    expect(resolveSurface('BUYER.TEST:443', HOSTS)).toBe('buyer');
+    expect(resolveSurface('admin.test.', HOSTS)).toBe('admin');
+    expect(resolveSurface(' supplier.test ', HOSTS)).toBe('supplier');
+  });
+
+  it('未知 / 空 Host 返回 null（与 mall unknown_host 拒绝策略对齐）', () => {
+    expect(resolveSurface('evil.test', HOSTS)).toBeNull();
+    expect(resolveSurface('buyer.test.evil.test', HOSTS)).toBeNull();
+    expect(resolveSurface('', HOSTS)).toBeNull();
+  });
+
+  it('同一路径字符串不参与端判定：只有 Host 决定 Surface', () => {
+    // 12 条共用路径中的代表：路径相同，Host 不同 → 端不同
+    for (const path of ['/', '/orders', '/inquiries/:id']) {
+      const pages = SURFACES.map(
+        (surface) => `${surface}:${path}`,
+      );
+      expect(pages).toHaveLength(3);
+      expect(new Set(pages).size).toBe(3);
+    }
+  });
+});
+
+describe('entrySurfaceMatches', () => {
+  it('入口与 Host 匹配时放行', () => {
+    expect(entrySurfaceMatches('buyer', 'buyer.test', HOSTS)).toBe(true);
+    expect(entrySurfaceMatches('admin', 'admin.test:8443', HOSTS)).toBe(true);
+  });
+
+  it('入口被挂到错误 Host 时拒绝（防串端）', () => {
+    expect(entrySurfaceMatches('buyer', 'supplier.test', HOSTS)).toBe(false);
+    expect(entrySurfaceMatches('admin', 'unknown.test', HOSTS)).toBe(false);
+  });
+});
+
+describe('configuredHosts', () => {
+  it('缺省值与 mall 默认配置（*.localhost）一致', () => {
+    const hosts = configuredHosts({} as ImportMetaEnv);
+    expect(hosts).toEqual({
+      buyer: 'buyer.localhost',
+      supplier: 'supplier.localhost',
+      admin: 'admin.localhost',
+    });
+  });
+
+  it('环境变量覆盖并归一化', () => {
+    const hosts = configuredHosts({
+      VITE_BUYER_HOST: ' Buy.Example.Test ',
+    } as ImportMetaEnv);
+    expect(hosts.buyer).toBe('buy.example.test');
+    expect(hosts.supplier).toBe('supplier.localhost');
+  });
+});

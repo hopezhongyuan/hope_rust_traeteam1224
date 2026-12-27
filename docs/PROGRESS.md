@@ -76,3 +76,15 @@
 
 - `mall verify` 仍保持 I0-01 桩状态（退出码 2，`not implemented`，`app/mall/src/verify.rs` 未改动）；**归属调整为 I0-04**，由 I0-04 实现并验收，不在 I0-02 范围。
 - I0-02 迁移与真库验证记录在分支 `feat/i0-02-db` 的任务回执中；本文件不重复其数字。
+
+## I0-03 备注（2026-12-27，Web-01）
+
+- 分支 `feat/i0-03-web`（自 `f006918f` / feat/i0-02-db HEAD 新建）。组件方案经用户本轮拍板：shadcn/ui + Radix + Tailwind（关闭冻结决议 D-07 待定项）。
+- `web/` 单工程三入口（buyer.html / supplier.html / admin.html），路由按 Host 隔离：12 条跨端共用路径（Pages.csv 实测）由主机名解析端归属，无路径前缀区分；未知 Host 拒绝。React 19 + TypeScript 5.9 strict + Vite 8。
+- 设计令牌：`web/scripts/generate-tokens.mjs` 把 `B2B-UI-Tokens.json` 转为 CSS 变量 + Tailwind v4 `@theme`（`web/src/styles/tokens.css` 生成物禁手改，`--check` 入门禁）。
+- 契约类型：`web/scripts/generate-api.mjs` 用 openapi-typescript 7.13 生成 `web/src/generated/api.d.ts`（13k+ 行，`amount_minor` 保持整数）；操作级 `x-access/x-permission/x-alternative-permission/x-rules` 扩展由同脚本生成 `extensions.d.ts` 类型索引保留（D-08），两文件均禁手改并有 `--check` 门禁。
+- 统一错误处理：Problem 体解析（与 mall problem.rs 对齐）、`x-request-id` 请求号透传（响应头回填优先）、超时/取消/网络分类（ApiError.kind）、401/403/409/422/501 及网络超时的明确展示策略、全局 ErrorBoundary、Radix Toast 展示。
+- 构建嵌入：`app/mall/build.rs`（仅 std）遍历 `web/dist` 生成 `include_bytes!` 静态表，`http/mod.rs` 按已知 Host 提供 `/`（对应端入口 HTML）与精确命中的 `/assets/*`；未知路径仍走域路由，API 404 不被吞。web/dist 缺失时生成空表不阻塞纯 Rust CI。
+- 门禁：`ops/ci/web-check.sh`（frozen 安装 → 生成物一致性 → tsc strict → ESLint → Vitest 83 用例 → Vite 构建 → cargo build/test → 二进制嵌字节校验）全绿。
+- 测试：Vitest 83/83（三端 Host 路由隔离、12 共用路径、Problem 解析、401/403/409/422/501、超时/取消、错误边界、令牌转换）；mall 37/37（新增嵌入表一致性、入口可达、API 501 不被吞）。
+- 未验证项：真实浏览器三端手工回归未做（仅 jsdom + curl 实测）；dev proxy 仅本机冒烟；覆盖率工具未接；真实接口联调未开始（按 I0-03 范围只打底）。

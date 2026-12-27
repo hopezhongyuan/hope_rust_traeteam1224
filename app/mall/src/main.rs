@@ -7,6 +7,7 @@ mod shutdown;
 mod tasks;
 mod telemetry;
 mod verify;
+mod web_assets;
 
 #[tokio::main]
 async fn main() {

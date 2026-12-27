@@ -1,0 +1,36 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+/* 端主色：组件统一引用 bg-primary/hover:bg-primary-hover，
+   由入口 <html data-surface="..."> 决定实际取值（tokens 转换产物提供映射）。 */
+@layer base {
+  [data-surface='buyer'] {
+    --token-color-primary: var(--token-color-buyer);
+    --token-color-primary-hover: var(--token-color-buyer-hover);
+  }
+  [data-surface='supplier'] {
+    --token-color-primary: var(--token-color-supplier);
+    --token-color-primary-hover: var(--token-color-supplier-hover);
+  }
+  [data-surface='admin'] {
+    --token-color-primary: var(--token-color-admin);
+    --token-color-primary-hover: var(--token-color-admin-hover);
+  }
+
+  html {
+    color: var(--token-color-ink);
+    background-color: var(--token-color-canvas);
+    font-size: var(--token-text-body);
+    line-height: var(--token-leading-body);
+  }
+
+  /* 令牌 motionMs.reduced = 0：系统开启减少动效时全部过渡时长归零。 */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+  }
+}
