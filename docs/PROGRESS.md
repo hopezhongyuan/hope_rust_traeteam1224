@@ -123,3 +123,11 @@
 - Problem.details 类型校验：仅接受契约形状（Preview: preview_id；StockConflict:
   sku_id+available_qty），非对象/形状不符丢弃并补用例。
 - 注释数字修正：71 条路径行、54 条唯一路径、14 条共用路径；测试断言同步锁定。
+
+## I0-03 双层编码修复轮（2026-12-27，Web-01，仅 is_api_request 一处）
+
+- is_api_request 的路径判定改为有界重复百分号解码：最多四轮或结果稳定即停，
+  双层/多层编码（/api%252F…、/%2561pi/…、/api%25252F…）同样命中 /api 前缀；
+  仅用于分类，交给域路由的原始 URI 不改写（日志核对原始 path 原样）。
+- 回归用例：三条多层编码路径 × Accept text/html、*/*、无 Accept（共 9 组）
+  必须全部 404 + application/json；Rust 测试与 curl 实测双向覆盖。

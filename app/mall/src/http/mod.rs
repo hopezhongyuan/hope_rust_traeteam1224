@@ -178,18 +178,16 @@ fn static_response(entry: &str, path: &str, request_id: Option<&RequestId>) -> R
 }
 
 /// 判定是否 API 请求：
-/// - 精确 `/api`，以及百分号解码后以 `/api/` 为前缀的路径（`/api%2F…` 解码后命中，不因 `%2F` 掉进 SPA 回退），以及健康检查路径；
+/// - 精确 `/api`，以及百分号解码后以 `/api/` 为前缀的路径。解码为有界重复：
+///   最多四轮或结果稳定即停，双层及多层编码（如 `/api%252F…`、`/%2561pi/…`、
+///   `/api%25252F…`）同样命中，不因残余 `%2F` 掉进 SPA 回退。
+///   仅用于分类判定，交给域路由的原始 URI 不做任何改写；含健康检查路径。
 /// - Accept 显式要求 JSON（大小写不敏感；`application/json` 或任何 `+json`，如 `application/problem+json`）。
 ///
 /// JSON 请求不做 SPA 回退，保证 API 404 不被吞。
 fn is_api_request(request: &Request) -> bool {
     let path = request.uri().path();
-    if path == "/live" || path == "/ready" {
-        return true;
-    }
-    let decoded = percent_decode(path);
-    let decoded = String::from_utf8_lossy(&decoded);
-    if decoded == "/api" || decoded.starts_with("/api/") {
+    if path == "/live" || path == "/ready" || is_api_path(path) {
         return true;
     }
     match request
@@ -203,6 +201,22 @@ fn is_api_request(request: &Request) -> bool {
         }
         None => false,
     }
+}
+
+/// 有界重复百分号解码后的 API 路径判定（只读分类，不改写请求）。
+fn is_api_path(path: &str) -> bool {
+    let mut current = path.to_owned();
+    for _ in 0..=4 {
+        if current == "/api" || current.starts_with("/api/") {
+            return true;
+        }
+        let decoded = String::from_utf8_lossy(&percent_decode(&current)).into_owned();
+        if decoded == current {
+            break;
+        }
+        current = decoded;
+    }
+    false
 }
 
 /// 最小百分号解码（仅 std）：`%XX` 还原为字节，非法序列原样保留。
@@ -548,6 +562,44 @@ mod tests {
             .await
             .expect("response");
         assert_eq!(response.status(), StatusCode::NOT_FOUND); // API 404，非 HTML
+    }
+
+    #[tokio::test]
+    async fn multi_layer_encoded_api_paths_are_api_regardless_of_accept() {
+        let router = build_router(test_config(), Readiness::new(true));
+        // 双层 / 大小写混合编码 / 三层编码 × Accept text/html、*/*、无 Accept：
+        // 一律按 API 裁决（域路由 404 Problem JSON），绝不落入 SPA 回退回 200 HTML。
+        for path in [
+            "/api%252Fv1/buyer/skeleton",
+            "/%2561pi/v1/buyer/skeleton",
+            "/api%25252Fv1%2Fbuyer%2Fskeleton",
+        ] {
+            let accepts: [Option<&str>; 3] = [Some("text/html"), Some("*/*"), None];
+            for accept in accepts {
+                let mut builder = Request::builder().uri(path).header("host", "buyer.test");
+                if let Some(accept) = accept {
+                    builder = builder.header("accept", accept);
+                }
+                let response = router
+                    .clone()
+                    .oneshot(builder.body(Body::empty()).expect("request"))
+                    .await
+                    .expect("response");
+                assert_eq!(
+                    response.status(),
+                    StatusCode::NOT_FOUND,
+                    "多层编码 API 路径 {path}（accept={accept:?}）必须 404"
+                );
+                assert_eq!(
+                    response
+                        .headers()
+                        .get(axum::http::header::CONTENT_TYPE)
+                        .and_then(|value| value.to_str().ok()),
+                    Some("application/json"),
+                    "多层编码 API 路径 {path} 不得回 HTML"
+                );
+            }
+        }
     }
 
     #[tokio::test]
