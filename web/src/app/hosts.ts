@@ -43,12 +43,14 @@ export function normalizeHost(raw: string): string {
   const trimmed = raw.trim();
   const colon = trimmed.indexOf(':');
   if (colon === -1) {
-    return trimmed.trimEnd().replace(/\.+$/, '').toLowerCase();
+    // 不做 trimEnd：与 Rust split_once 口径一致，主机段内含空格（如
+    // "buyer.localhost "）原样保留，比较时不命中 → 拒绝。
+    return trimmed.replace(/\.+$/, '').toLowerCase();
   }
   const host = trimmed.slice(0, colon);
   const port = trimmed.slice(colon + 1);
   if (port.includes(':') || !isValidPort(port)) return '';
-  return host.trimEnd().replace(/\.+$/, '').toLowerCase();
+  return host.replace(/\.+$/, '').toLowerCase();
 }
 
 function isValidPort(port: string): boolean {

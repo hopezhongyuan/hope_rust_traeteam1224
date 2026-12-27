@@ -81,13 +81,12 @@ async fn dispatch_by_host(State(state): State<AppState>, request: Request) -> Re
         );
     };
 
-    // 静态与页面资源作用域：/ 与入口直链与可共享静态路径只接受 GET/HEAD，
-    // 其余方法一律 405 并带 Allow: GET, HEAD。
+    // 静态与页面资源作用域：分类用有界重复百分号解码（与 is_api_path 同口径），
+    // 防止 /assets%2F…、/robots.txt%2F 等编码路径绕过静态判定落入 SPA 回退；
+    // 查表仍用原始 URI 键（嵌入表为静态键值，运行时不访问文件系统，无路径穿越面）。
+    // 静态作用域只接受 GET/HEAD，其余 405 并带 Allow: GET, HEAD。
     let path = request.uri().path();
-    let static_scope = path == "/"
-        || web_assets::is_entry_path(path)
-        || web_assets::is_shareable_static_path(path);
-    if static_scope {
+    if is_static_scope(path) {
         if request.method() == Method::GET || request.method() == Method::HEAD {
             return static_response(entry, path, request_id.as_ref());
         }
@@ -217,6 +216,35 @@ fn is_api_path(path: &str) -> bool {
         current = decoded;
     }
     false
+}
+
+/// 静态作用域判定：与 is_api_path 同样的有界重复百分号解码（最多四轮/稳定即停）。
+/// 命中后由 static_response 用原始 URI 键查表，未命中即硬 404，绝不回 HTML。
+fn is_static_scope(path: &str) -> bool {
+    let mut current = path.to_owned();
+    for _ in 0..=4 {
+        if decoded_is_static_scope(&current) {
+            return true;
+        }
+        let decoded = String::from_utf8_lossy(&percent_decode(&current)).into_owned();
+        if decoded == current {
+            break;
+        }
+        current = decoded;
+    }
+    false
+}
+
+fn decoded_is_static_scope(path: &str) -> bool {
+    if path == "/" || web_assets::is_entry_path(path) || web_assets::is_shareable_static_path(path)
+    {
+        return true;
+    }
+    // 白名单带尾随斜杠的变体（/robots.txt%2F → /robots.txt/）
+    // 也归入静态作用域，使其查表未命中得到硬 404 而非 SPA HTML。
+    web_assets::PUBLIC_FILE_WHITELIST
+        .iter()
+        .any(|allowed| path.starts_with(format!("{allowed}/").as_str()))
 }
 
 /// 最小百分号解码（仅 std）：`%XX` 还原为字节，非法序列原样保留。
@@ -600,6 +628,52 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn percent_encoded_static_paths_stay_hard_404() {
+        if !crate::web_assets::EMBEDDED {
+            return;
+        }
+        let router = build_router(test_config(), Readiness::new(true));
+        // 编码后的静态路径：分类命中静态作用域，但查表用原始键未命中 → 硬 404 JSON，
+        // 即使 Accept: text/html 也绝不回 200 入口 HTML。
+        for path in [
+            "/assets%2Fno-such-file.js",
+            "/assets%2fmissing",
+            "/%72obots.txt",  // 解码 = /robots.txt，但原始键查表未命中
+            "/robots.txt%2F", // 解码 = /robots.txt/，静态作用域变体
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(path)
+                        .header("host", "buyer.test")
+                        .header("accept", "text/html")
+                        .body(Body::empty())
+                        .expect("request"),
+                )
+                .await
+                .expect("response");
+            assert_eq!(
+                response.status(),
+                StatusCode::NOT_FOUND,
+                "编码静态路径 {path} 必须硬 404"
+            );
+            assert_eq!(
+                response
+                    .headers()
+                    .get(axum::http::header::CONTENT_TYPE)
+                    .and_then(|value| value.to_str().ok()),
+                Some("application/json"),
+                "编码静态路径 {path} 不得回 HTML"
+            );
+        }
+        // 解码后的合法静态键（原始键）照常命中
+        let (status, content_type) = serve(router, "buyer.test", "/robots.txt").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(content_type, "text/plain; charset=utf-8");
     }
 
     #[tokio::test]

@@ -21,30 +21,61 @@ describe('parseProblemBody（与 mall problem.rs 对齐）', () => {
     });
   });
 
-  it('可选业务字段（current_version/available_qty/field_errors/details）解析保留', () => {
-    expect(
-      parseProblemBody(
-        JSON.stringify({
-          request_id: 'req-opt-0001',
-          code: 'STOCK_SHORT',
-          message: '库存不足',
-          retryable: false,
-          current_version: 'v9',
-          available_qty: 3,
-          field_errors: { quantity: '数量超过可用库存' },
-          details: { sku_id: 'sku-1', available_qty: 3 },
-        }),
-      ),
-    ).toEqual({
-      request_id: 'req-opt-0001',
+  it('details 六组边界：合法保留、非法整条丢弃、未知字段裁掉', () => {
+    const base = {
+      request_id: 'req-det-0001',
       code: 'STOCK_SHORT',
       message: '库存不足',
       retryable: false,
-      current_version: 'v9',
-      available_qty: 3,
-      field_errors: { quantity: '数量超过可用库存' },
-      details: { sku_id: 'sku-1', available_qty: 3 },
+    };
+    // 1) StockConflict 合法 → 仅保留两键
+    expect(
+      parseProblemBody(
+        JSON.stringify({ ...base, details: { sku_id: 'x', available_qty: 3, secret_url: 'http://x' } }),
+      )?.details,
+    ).toEqual({ sku_id: 'x', available_qty: 3 });
+    // 2) Preview 合法 → 保留契约白名单键，裁掉 additionalProperties 之外的字段
+    const preview = parseProblemBody(
+      JSON.stringify({
+        ...base,
+        details: {
+          preview_id: 'p1',
+          version: 'v1',
+          lines: [{ sku_id: 'x' }],
+          route_status: 'priced',
+          secret_url: 'http://secret',
+          sqlstate: '23514',
+        },
+      }),
+    )?.details as Record<string, unknown>;
+    expect(preview).toEqual({
+      preview_id: 'p1',
+      version: 'v1',
+      lines: [{ sku_id: 'x' }],
+      route_status: 'priced',
     });
+    // 3) preview_id 空串 → 整条丢弃
+    expect(
+      parseProblemBody(JSON.stringify({ ...base, details: { preview_id: '' } }))?.details,
+    ).toBeUndefined();
+    // 4) sku_id 空串 → 整条丢弃
+    expect(
+      parseProblemBody(
+        JSON.stringify({ ...base, details: { sku_id: '', available_qty: 1 } }),
+      )?.details,
+    ).toBeUndefined();
+    // 5) available_qty 负数 / 非整数 / 超过 2^53-1 → 整条丢弃
+    for (const qty of [-1, 1.5, 2 ** 53, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(
+        parseProblemBody(
+          JSON.stringify({ ...base, details: { sku_id: 'x', available_qty: qty } }),
+        )?.details,
+      ).toBeUndefined();
+    }
+    // 6) current_version 空串丢弃；available_qty 超 2^53-1 丢弃
+    expect(
+      parseProblemBody(JSON.stringify({ ...base, current_version: '', available_qty: 2 ** 53 })),
+    ).toEqual(base);
   });
 
   it('可选字段缺省不影响 Problem 成立；类型不符被忽略而非拒绝', () => {

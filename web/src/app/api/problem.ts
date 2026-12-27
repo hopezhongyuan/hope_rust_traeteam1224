@@ -83,13 +83,15 @@ export function parseProblemBody(raw: string): ProblemBody | null {
   }
   // 可选业务字段：类型匹配才保留，不匹配一律忽略，不影响 Problem 的成立。
   const body: ProblemBody = { request_id, code, message, retryable };
-  if (typeof parsed.current_version === 'string') {
+  // current_version：空串按缺失丢弃
+  if (typeof parsed.current_version === 'string' && parsed.current_version.length > 0) {
     (body as { current_version?: string }).current_version = parsed.current_version;
   }
   if (
     typeof parsed.available_qty === 'number' &&
     Number.isInteger(parsed.available_qty) &&
-    parsed.available_qty >= 0
+    parsed.available_qty >= 0 &&
+    parsed.available_qty <= Number.MAX_SAFE_INTEGER
   ) {
     (body as { available_qty?: number }).available_qty = parsed.available_qty;
   }
@@ -101,20 +103,51 @@ export function parseProblemBody(raw: string): ProblemBody | null {
     (body as { field_errors?: Record<string, string> }).field_errors = fieldErrors;
   }
   if ('details' in parsed && parsed.details !== undefined) {
-    // details 只接受契约预期形状（Preview：含 preview_id；StockConflict：含
-    // sku_id + available_qty）；非对象或形状不符一律丢弃，防止未知内容下传。
-    const details = parsed.details;
-    if (
-      typeof details === 'object' &&
-      details !== null &&
-      !Array.isArray(details) &&
-      ('preview_id' in details ||
-        ('sku_id' in details && 'available_qty' in details))
-    ) {
-      (body as { details?: unknown }).details = details;
+    const details = sanitizeDetails(parsed.details);
+    if (details !== null) {
+      (body as { details?: Record<string, unknown> }).details = details;
     }
   }
   return body;
+}
+
+/**
+ * details 细粒度校验（契约 additionalProperties: false）：
+ * - StockConflict：sku_id 非空字符串 + available_qty 非负安全整数，仅保留这两键；
+ * - Preview：preview_id 非空字符串，其余仅按契约字段白名单与类型保留；
+ * - 形状不符 / 未知字段（如 secret_url、sqlstate）一律裁掉或整条丢弃。
+ */
+function sanitizeDetails(details: unknown): Record<string, unknown> | null {
+  if (typeof details !== 'object' || details === null || Array.isArray(details)) return null;
+  const raw = details as Record<string, unknown>;
+  if (
+    typeof raw.sku_id === 'string' &&
+    raw.sku_id.length > 0 &&
+    typeof raw.available_qty === 'number' &&
+    Number.isInteger(raw.available_qty) &&
+    raw.available_qty >= 0 &&
+    raw.available_qty <= Number.MAX_SAFE_INTEGER
+  ) {
+    return { sku_id: raw.sku_id, available_qty: raw.available_qty };
+  }
+  if (typeof raw.preview_id === 'string' && raw.preview_id.length > 0) {
+    const sanitized: Record<string, unknown> = { preview_id: raw.preview_id };
+    for (const key of ['version', 'route_status', 'terms', 'expires_at', 'ship_from'] as const) {
+      const value = raw[key];
+      if (typeof value === 'string' && value.length > 0) sanitized[key] = value;
+    }
+    if (Array.isArray(raw.lines)) sanitized.lines = raw.lines;
+    if (Array.isArray(raw.methods)) sanitized.methods = raw.methods;
+    if (
+      typeof raw.totals === 'object' &&
+      raw.totals !== null &&
+      !Array.isArray(raw.totals)
+    ) {
+      sanitized.totals = raw.totals;
+    }
+    return sanitized;
+  }
+  return null;
 }
 
 /** 判定 AbortError 是否由外部信号发起（区别于超时）。 */

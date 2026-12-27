@@ -56,8 +56,18 @@ describe('resolveSurface', () => {
     expect(resolveSurface('', HOSTS)).toBeNull();
   });
 
+  it('主机段含空格（如 "buyer.test :443"）与 Rust 一致拒绝', () => {
+    // Rust split_once 不清理主机段内部空格，比较不命中 → 404；前端同口径
+    expect(normalizeHost('buyer.test :443')).toBe('buyer.test ');
+    expect(resolveSurface('buyer.test :443', HOSTS)).toBeNull();
+    expect(resolveSurface('buyer.localhost :443', { ...HOSTS, buyer: 'buyer.localhost' })).toBeNull();
+    expect(entrySurfaceMatches('buyer', 'buyer.test :443', HOSTS)).toBe(false);
+    // 端口段含空格同样非法
+    expect(normalizeHost('buyer.test: 443')).toBe('');
+  });
+
   it('同一路径字符串不参与端判定：只有 Host 决定 Surface', () => {
-    // 12 条共用路径中的代表：路径相同，Host 不同 → 端不同
+    // 14 条共用路径中的代表：路径相同，Host 不同 → 端不同
     for (const path of ['/', '/orders', '/inquiries/:id']) {
       const pages = SURFACES.map(
         (surface) => `${surface}:${path}`,

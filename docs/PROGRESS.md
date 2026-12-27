@@ -80,7 +80,7 @@
 ## I0-03 备注（2026-12-27，Web-01）
 
 - 分支 `feat/i0-03-web`（自 `f006918f` / feat/i0-02-db HEAD 新建）。组件方案经用户本轮拍板：shadcn/ui + Radix + Tailwind（关闭冻结决议 D-07 待定项）。
-- `web/` 单工程三入口（buyer.html / supplier.html / admin.html），路由按 Host 隔离：12 条跨端共用路径（Pages.csv 实测）由主机名解析端归属，无路径前缀区分；未知 Host 拒绝。React 19 + TypeScript 5.9 strict + Vite 8。
+- `web/` 单工程三入口（buyer.html / supplier.html / admin.html），路由按 Host 隔离：14 条跨端共用路径（Pages.csv 实测）由主机名解析端归属，无路径前缀区分；未知 Host 拒绝。React 19 + TypeScript 5.9 strict + Vite 8。
 - 设计令牌：`web/scripts/generate-tokens.mjs` 把 `B2B-UI-Tokens.json` 转为 CSS 变量 + Tailwind v4 `@theme`（`web/src/styles/tokens.css` 生成物禁手改，`--check` 入门禁）。
 - 契约类型：`web/scripts/generate-api.mjs` 用 openapi-typescript 7.13 生成 `web/src/generated/api.d.ts`（13k+ 行，`amount_minor` 保持整数）；操作级 `x-access/x-permission/x-alternative-permission/x-rules` 扩展由同脚本生成 `extensions.d.ts` 类型索引保留（D-08），两文件均禁手改并有 `--check` 门禁。
 - 统一错误处理：Problem 体解析（与 mall problem.rs 对齐）、`x-request-id` 请求号透传（响应头回填优先）、超时/取消/网络分类（ApiError.kind）、401/403/409/422/501 及网络超时的明确展示策略、全局 ErrorBoundary、Radix Toast 展示。
@@ -131,3 +131,18 @@
   仅用于分类，交给域路由的原始 URI 不改写（日志核对原始 path 原样）。
 - 回归用例：三条多层编码路径 × Accept text/html、*/*、无 Accept（共 9 组）
   必须全部 404 + application/json；Rust 测试与 curl 实测双向覆盖。
+
+## I0-03 同根因收尾轮（2026-12-27，Web-01，最后四条）
+
+- 静态作用域判定改用与 is_api_path 相同的有界重复百分号解码（≤4 轮/稳定即停），
+  /assets%2F…、/assets%2f…、/%72obots.txt、/robots.txt%2F 等编码路径不再绕过静态判定；
+  命中作用域但按原始 URI 键查表未命中一律硬 404 JSON（static_asset_not_found），
+  任何 Accept 都不回 HTML；解码仅用于分类，查表键与请求 URI 不改写（嵌入表为静态
+  键值，运行时不访问文件系统，无路径穿越面）。
+- Problem.details 细粒度校验：StockConflict 仅保留 sku_id（非空串）+ available_qty
+  （非负安全整数）两键；Preview 以 preview_id（非空串）为准，仅按契约字段白名单
+  与类型保留；未知字段（secret_url/sqlstate 等）裁掉，形状不符整条丢弃；
+  current_version 空串丢弃，available_qty 超 2^53-1 丢弃。
+- normalizeHost 不再 trimEnd 主机段："buyer.test :443" 与 Rust split_once 口径一致
+  经比较不命中而拒绝（前端 resolveSurface null、服务端 404）；端口段空格仍为非法。
+- hosts.test.ts 与 docs/PROGRESS.md 中过期的"12 条共用路径"改为 14。
