@@ -1,0 +1,8 @@
+{
+  "name": "海外 B2B 采购商城",
+  "short_name": "B2B 商城",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#F3F6F9",
+  "theme_color": "#006B61"
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { render, screen, act, cleanup } from '@testing-library/react';
+import { createRoot } from 'react-dom/client';
 import type { ReactNode } from 'react';
 
 import { ErrorBoundary } from '@/app/error/ErrorBoundary';
@@ -9,7 +10,11 @@ function Bomb({ error }: { error: unknown }): ReactNode {
   throw error;
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe('ErrorBoundary 全局错误边界', () => {
   it('子组件抛错时渲染兜底界面（含 surface 标识）', () => {
@@ -67,5 +72,32 @@ describe('ErrorBoundary 全局错误边界', () => {
     });
     expect(screen.getByText('已恢复')).toBeDefined();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('生产模式下异常时 console.error 不接收原始 Error（0 次调用）', async () => {
+    // 模拟生产构建 + 复刻三入口的真实挂载方式：
+    // import.meta.env.PROD = true 且 createRoot 传 { onCaughtError: () => {} }
+    vi.stubEnv('PROD', true);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const thrown = new Error('raw production error');
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container, { onCaughtError: () => {} });
+    await act(async () => {
+      root.render(
+        <ErrorBoundary surface="buyer">
+          <Bomb error={thrown} />
+        </ErrorBoundary>,
+      );
+      await Promise.resolve();
+    });
+    expect(container.querySelector('[role="alert"]')).toBeDefined();
+    // 0 次调用：边界生产静默 + 入口 onCaughtError 置空，原始 Error 不进控制台
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(consoleError.mock.calls.flat()).not.toContain(thrown);
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
   });
 });

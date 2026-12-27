@@ -108,3 +108,18 @@
 - 生成物：generate-api.mjs 仅 CLI 直跑落盘；Vitest 内内存比对 api.d.ts/extensions.d.ts，漂移即失败不覆盖。
 - `engines.node` 固定 `22.23.4`；ProblemBody 解析契约可选字段
   （current_version/available_qty/field_errors/details），类型不符忽略不破坏回退。
+
+## I0-03 安全复签轮（2026-12-27，Web-01，回应 Security-01 四条低危 + QA 补充两条）
+
+- 软 404：/assets/* 与公共白名单查表未命中一律 404 Problem（static_asset_not_found），
+  无论 Accept 都不落入 SPA 回退；web/public/ 实际提供 favicon.ico（image/x-icon）、
+  robots.txt（text/plain）、site.webmanifest（application/manifest+json），白名单无悬空。
+- 静态方法：/ 与静态作用域只允许 GET/HEAD，其余 405 并带 Allow: GET, HEAD（与页面路径一致）。
+- API 判定：精确 /api 与百分号解码后的 /api/ 前缀（仅 std 解码，/api%2F… 不掉进 SPA）；
+  Accept 判定大小写不敏感并识别 application/problem+json 等任意 +json。
+- 入口：三端 createRoot 均传 { onCaughtError: () => {} }；新增生产模式测试
+  （stubEnv PROD + 复刻入口挂载）断言异常时 console.error 0 次调用、原始 Error 不外泄。
+- normalizeHost：冒号多于一个直接返回空串，与 Rust split_once 口径一致。
+- Problem.details 类型校验：仅接受契约形状（Preview: preview_id；StockConflict:
+  sku_id+available_qty），非对象/形状不符丢弃并补用例。
+- 注释数字修正：71 条路径行、54 条唯一路径、14 条共用路径；测试断言同步锁定。

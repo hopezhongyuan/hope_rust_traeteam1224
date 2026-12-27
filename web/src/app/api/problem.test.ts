@@ -32,7 +32,7 @@ describe('parseProblemBody（与 mall problem.rs 对齐）', () => {
           current_version: 'v9',
           available_qty: 3,
           field_errors: { quantity: '数量超过可用库存' },
-          details: { type: 'stock_conflict' },
+          details: { sku_id: 'sku-1', available_qty: 3 },
         }),
       ),
     ).toEqual({
@@ -43,7 +43,7 @@ describe('parseProblemBody（与 mall problem.rs 对齐）', () => {
       current_version: 'v9',
       available_qty: 3,
       field_errors: { quantity: '数量超过可用库存' },
-      details: { type: 'stock_conflict' },
+      details: { sku_id: 'sku-1', available_qty: 3 },
     });
   });
 
@@ -59,6 +59,30 @@ describe('parseProblemBody（与 mall problem.rs 对齐）', () => {
     expect(
       parseProblemBody(JSON.stringify({ ...base, current_version: 9, available_qty: -1, field_errors: 'x' })),
     ).toEqual(base);
+  });
+
+  it('details 仅接受契约预期形状，非对象/形状不符一律丢弃', () => {
+    const base = {
+      request_id: 'req-det-0001',
+      code: 'STOCK_SHORT',
+      message: '库存不足',
+      retryable: false,
+    };
+    // StockConflict 形状保留
+    expect(
+      parseProblemBody(
+        JSON.stringify({ ...base, details: { sku_id: 'x', available_qty: 3 } }),
+      )?.details,
+    ).toEqual({ sku_id: 'x', available_qty: 3 });
+    // Preview 形状保留
+    expect(
+      parseProblemBody(JSON.stringify({ ...base, details: { preview_id: 'p1' } }))?.details,
+    ).toEqual({ preview_id: 'p1' });
+    // 非对象 / 数组 / 未知形状丢弃
+    expect(parseProblemBody(JSON.stringify({ ...base, details: 'leak' }))?.details).toBeUndefined();
+    expect(parseProblemBody(JSON.stringify({ ...base, details: ['leak'] }))?.details).toBeUndefined();
+    expect(parseProblemBody(JSON.stringify({ ...base, details: { other: 1 } }))?.details).toBeUndefined();
+    expect(parseProblemBody(JSON.stringify({ ...base, details: null }))?.details).toBeUndefined();
   });
 
   it('拒绝非 JSON / 非 Problem 形状', () => {

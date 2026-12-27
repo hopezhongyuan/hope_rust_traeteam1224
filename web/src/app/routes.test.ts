@@ -70,8 +70,12 @@ describe('SURFACE_PATHS 与基线 Pages.csv 自动比对（防人工漏行）', 
     readFileSync(join(WEB_ROOT, 'docs/baseline/Plan/Pages.csv'), 'utf8'),
   );
 
-  it('解析到足量行（74 页基线）', () => {
-    expect(csv.length).toBeGreaterThanOrEqual(74);
+  it('路径行 71 条展开为 74 个 (端,路径) 登记位；唯一路径 54 条', () => {
+    // Pages.csv 共 74 行，其中 71 行带真实路径（渠道回调行为"无"），
+    // 按端展开后 74 个登记位（buyer 22 + supplier 22 + admin 30）
+    expect(csv.length).toBe(74);
+    const unique = new Set(csv.map((row) => row.path));
+    expect(unique.size).toBe(54);
   });
 
   it('每端登记路径与 Pages.csv 完全一致（双向 diff 为空）', () => {

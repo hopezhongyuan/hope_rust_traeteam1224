@@ -38,9 +38,21 @@ mod tests {
         }
         assert!(!ASSETS.is_empty(), "EMBEDDED=true 时必须有产物");
         for (path, asset) in ASSETS {
-            assert!(path.starts_with("/assets/") || ENTRY_FILES.contains(path));
+            assert!(
+                path.starts_with("/assets/")
+                    || ENTRY_FILES.contains(path)
+                    || PUBLIC_FILE_WHITELIST.contains(path),
+                "嵌入表出现未分类路径: {path}"
+            );
             assert!(!asset.content_type.is_empty());
             assert!(!asset.cache_control.is_empty());
+        }
+        // 白名单三件套必须真实提供，不允许悬空条目
+        for public_file in PUBLIC_FILE_WHITELIST {
+            assert!(
+                lookup(public_file).is_some(),
+                "白名单文件 {public_file} 必须存在于 web/public 并已嵌入"
+            );
         }
     }
 

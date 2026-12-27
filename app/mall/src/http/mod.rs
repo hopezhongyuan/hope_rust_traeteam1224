@@ -81,11 +81,17 @@ async fn dispatch_by_host(State(state): State<AppState>, request: Request) -> Re
         );
     };
 
-    // I0-03 嵌入式静态资源：仅对已知 Host 提供。
-    // "/" → 该端入口 HTML；/assets/* 与公共白名单 → 产物；入口 HTML 直链（含跨端）→ 404。
+    // 静态与页面资源作用域：/ 与入口直链与可共享静态路径只接受 GET/HEAD，
+    // 其余方法一律 405 并带 Allow: GET, HEAD。
     let path = request.uri().path();
-    if let Some(response) = static_response(entry, path, request_id.as_ref()) {
-        return response;
+    let static_scope = path == "/"
+        || web_assets::is_entry_path(path)
+        || web_assets::is_shareable_static_path(path);
+    if static_scope {
+        if request.method() == Method::GET || request.method() == Method::HEAD {
+            return static_response(entry, path, request_id.as_ref());
+        }
+        return method_not_allowed(request_id.as_ref());
     }
 
     if is_api_request(&request) {
@@ -109,13 +115,21 @@ async fn dispatch_by_host(State(state): State<AppState>, request: Request) -> Re
         };
     }
 
-    Problem::response(
+    method_not_allowed(request_id.as_ref())
+}
+
+fn method_not_allowed(request_id: Option<&RequestId>) -> Response {
+    let mut response = Problem::response(
         StatusCode::METHOD_NOT_ALLOWED,
-        request_id.as_ref(),
+        request_id,
         "method_not_allowed",
-        "only GET/HEAD are accepted for page paths",
+        "only GET/HEAD are accepted for page and static paths",
         false,
-    )
+    );
+    response
+        .headers_mut()
+        .insert(header::ALLOW, header::HeaderValue::from_static("GET, HEAD"));
+    response
 }
 
 async fn dispatch_domain(router: &Router, request: Request) -> Response {
@@ -125,33 +139,57 @@ async fn dispatch_domain(router: &Router, request: Request) -> Response {
     }
 }
 
-/// 静态资源裁决。返回 None 表示交回后续流程（域路由或 SPA 回退）。
-fn static_response(entry: &str, path: &str, request_id: Option<&RequestId>) -> Option<Response> {
+/// 静态资源裁决。静态作用域内未命中一律 404 Problem，
+/// 绝不落入 SPA 回退（无论 Accept 是什么都不得回 HTML）。
+fn static_response(entry: &str, path: &str, request_id: Option<&RequestId>) -> Response {
     if path == "/" {
-        return web_assets::lookup(entry).map(|asset| static_asset_response(asset, request_id));
+        return match web_assets::lookup(entry) {
+            Some(asset) => static_asset_response(asset, request_id),
+            None => Problem::response(
+                StatusCode::NOT_FOUND,
+                request_id,
+                "spa_entry_not_available",
+                "web entry is not embedded in this build",
+                false,
+            ),
+        };
     }
     // 入口 HTML 直链（含跨端直链）一律 404：不可枚举、不可替代。
     if web_assets::is_entry_path(path) {
-        return Some(Problem::response(
+        return Problem::response(
             StatusCode::NOT_FOUND,
             request_id,
             "entry_html_not_shared",
             "entry html is only served at / of its own host",
             false,
-        ));
+        );
     }
-    if web_assets::is_shareable_static_path(path) {
-        return web_assets::lookup(path).map(|asset| static_asset_response(asset, request_id));
+    // /assets/* 与公共白名单：查表未命中即 404（软 404 防护）。
+    match web_assets::lookup(path) {
+        Some(asset) => static_asset_response(asset, request_id),
+        None => Problem::response(
+            StatusCode::NOT_FOUND,
+            request_id,
+            "static_asset_not_found",
+            "static asset does not exist",
+            false,
+        ),
     }
-    None
 }
 
-/// 判定是否 API 请求：显式 /api/*、健康检查路径，或 Accept 显式要求 JSON。
-/// 契约 API 与页面路径共用（如 /orders），SPA 导航请求 Accept 含 text/html；
+/// 判定是否 API 请求：
+/// - 精确 `/api`，以及百分号解码后以 `/api/` 为前缀的路径（`/api%2F…` 解码后命中，不因 `%2F` 掉进 SPA 回退），以及健康检查路径；
+/// - Accept 显式要求 JSON（大小写不敏感；`application/json` 或任何 `+json`，如 `application/problem+json`）。
+///
 /// JSON 请求不做 SPA 回退，保证 API 404 不被吞。
 fn is_api_request(request: &Request) -> bool {
     let path = request.uri().path();
-    if path == "/live" || path == "/ready" || path.starts_with("/api/") {
+    if path == "/live" || path == "/ready" {
+        return true;
+    }
+    let decoded = percent_decode(path);
+    let decoded = String::from_utf8_lossy(&decoded);
+    if decoded == "/api" || decoded.starts_with("/api/") {
         return true;
     }
     match request
@@ -159,9 +197,32 @@ fn is_api_request(request: &Request) -> bool {
         .get(header::ACCEPT)
         .and_then(|value| value.to_str().ok())
     {
-        Some(accept) => accept.contains("application/json"),
+        Some(accept) => {
+            let accept = accept.to_ascii_lowercase();
+            accept.contains("application/json") || accept.contains("+json")
+        }
         None => false,
     }
+}
+
+/// 最小百分号解码（仅 std）：`%XX` 还原为字节，非法序列原样保留。
+fn percent_decode(input: &str) -> Vec<u8> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' && index + 3 <= bytes.len() {
+            let hex = bytes.get(index + 1..index + 3).unwrap_or_default();
+            if let Ok(byte) = u8::from_str_radix(&String::from_utf8_lossy(hex), 16) {
+                out.push(byte);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(bytes[index]);
+        index += 1;
+    }
+    out
 }
 
 fn static_asset_response(
@@ -359,6 +420,134 @@ mod tests {
         let (status, content_type) = serve(router, "buyer.test", asset_path).await;
         assert_eq!(status, StatusCode::OK);
         assert_ne!(content_type, "");
+    }
+
+    #[tokio::test]
+    async fn missing_static_assets_are_hard_404_never_spa() {
+        if !crate::web_assets::EMBEDDED {
+            return;
+        }
+        let router = build_router(test_config(), Readiness::new(true));
+        for accept in ["application/javascript", "text/html", "*/*"] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/assets/does-not-exist-xyz.js")
+                        .header("host", "buyer.test")
+                        .header("accept", accept)
+                        .body(Body::empty())
+                        .expect("request"),
+                )
+                .await
+                .expect("response");
+            assert_eq!(
+                response.status(),
+                StatusCode::NOT_FOUND,
+                "accept={accept} 时静态未命中必须 404"
+            );
+            assert_ne!(
+                response
+                    .headers()
+                    .get(axum::http::header::CONTENT_TYPE)
+                    .and_then(|value| value.to_str().ok()),
+                Some("text/html; charset=utf-8")
+            );
+        }
+        // 白名单文件真实提供：favicon.ico / robots.txt / site.webmanifest 各自 Content-Type
+        for (path, expected_type) in [
+            ("/favicon.ico", "image/x-icon"),
+            ("/robots.txt", "text/plain; charset=utf-8"),
+            ("/site.webmanifest", "application/manifest+json"),
+        ] {
+            let (status, content_type) = serve(router.clone(), "buyer.test", path).await;
+            assert_eq!(status, StatusCode::OK, "{path} 必须真实提供");
+            assert_eq!(content_type, expected_type);
+        }
+    }
+
+    #[tokio::test]
+    async fn static_scope_rejects_non_get_with_allow_header() {
+        let router = build_router(test_config(), Readiness::new(true));
+        for path in ["/", "/assets/global-does-not-matter.js"] {
+            for method in ["POST", "PUT", "DELETE", "PATCH"] {
+                let response = router
+                    .clone()
+                    .oneshot(
+                        Request::builder()
+                            .method(method)
+                            .uri(path)
+                            .header("host", "buyer.test")
+                            .body(Body::empty())
+                            .expect("request"),
+                    )
+                    .await
+                    .expect("response");
+                assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+                assert_eq!(
+                    response
+                        .headers()
+                        .get(axum::http::header::ALLOW)
+                        .and_then(|value| value.to_str().ok()),
+                    Some("GET, HEAD")
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn api_detection_covers_exact_api_and_percent_encoded() {
+        let router = build_router(test_config(), Readiness::new(true));
+        // 精确 /api → API
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api")
+                    .header("host", "buyer.test")
+                    .header("accept", "application/json")
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND); // 域路由 404，非 SPA HTML
+                                                              // %2F 解码后命中 /api/ 前缀 → API，不掉进 SPA：由域路由裁决（JSON 404，非 HTML）
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api%2Fv1%2Fbuyer%2Fskeleton")
+                    .header("host", "buyer.test")
+                    .header("accept", "application/json")
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_ne!(response.status(), StatusCode::OK);
+        assert_ne!(
+            response
+                .headers()
+                .get(axum::http::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok()),
+            Some("text/html; charset=utf-8"),
+            "%2F 编码的 API 路径不得落入 SPA 回退"
+        );
+        // Accept 大小写不敏感 + problem+json 识别
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/orders")
+                    .header("host", "buyer.test")
+                    .header("accept", "Application/Problem+JSON")
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND); // API 404，非 HTML
     }
 
     #[tokio::test]

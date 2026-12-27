@@ -26,6 +26,7 @@ fn content_type(path: &Path) -> &'static str {
         "webp" => "image/webp",
         "ico" => "image/x-icon",
         "txt" => "text/plain; charset=utf-8",
+        "webmanifest" => "application/manifest+json",
         "woff" => "font/woff",
         "woff2" => "font/woff2",
         _ => "application/octet-stream",

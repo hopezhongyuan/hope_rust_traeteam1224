@@ -7,7 +7,8 @@ import '@/styles/global.css';
 const container = document.getElementById('root');
 if (!container) throw new Error('missing #root container');
 
-createRoot(container).render(
+// onCaughtError 显式置空：生产环境不把边界捕获的错误输出到控制台（脱敏要求）。
+createRoot(container, { onCaughtError: () => {} }).render(
   <StrictMode>
     <SurfaceApp surface="buyer" />
   </StrictMode>,

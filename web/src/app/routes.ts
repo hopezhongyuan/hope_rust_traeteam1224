@@ -1,8 +1,8 @@
 /**
  * 三端路由表（I0-03 打底：只登记路径，不包含业务页面）。
  *
- * 路径清单来自 docs/baseline/Plan/Pages.csv（74 页、57 条唯一路径）的实测口径。
- * 其中 12 条路径被多个端共用（SHARED_PATHS），同一 URL 路径必须由 Host 决定
+ * 路径清单来自 docs/baseline/Plan/Pages.csv（71 条路径行、54 条唯一路径）的实测口径。
+ * 其中 14 条路径被多个端共用（SHARED_PATHS），同一 URL 路径必须由 Host 决定
  * 归属哪个端，禁止引入路径前缀区分（例如 /buyer/orders）。
  */
 

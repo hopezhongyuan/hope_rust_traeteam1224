@@ -2,7 +2,7 @@
  * 三端 Surface 与 Host 解析。
  *
  * 路由隔离的唯一依据是 Host（冻结包 D 前端：路由按 Host 隔离，不是按路径）。
- * 12 条跨端共用路径（见 routes.ts SHARED_PATHS）无法靠路径前缀区分端，
+ * 14 条跨端共用路径（见 routes.ts SHARED_PATHS）无法靠路径前缀区分端，
  * 必须由当前访问主机名解析出 Surface。
  *
  * Host 归一化规则与 mall 的 normalize_host 保持一致：
@@ -35,13 +35,19 @@ export function configuredHosts(env: ImportMetaEnv = import.meta.env): SurfaceHo
 
 /**
  * Host 归一化：去空白、拆端口、去尾点、转小写。
- * 端口必须为 1–65535 的合法十进制（无前导零，与 mall normalize_host 同口径）；
- * 端口非法时返回空串，调用方（resolveSurface）必然解析失败 → 拒绝。
+ * 与 Rust `split_once(':')` 口径完全一致：冒号多于一个（拆出后仍含 `:`）
+ * 直接返回空串；端口必须为 1–65535 的合法十进制（无前导零），
+ * 端口非法时同样返回空串，调用方（resolveSurface）必然解析失败 → 拒绝。
  */
 export function normalizeHost(raw: string): string {
   const trimmed = raw.trim();
-  const [host, port] = trimmed.split(':') as [string, string | undefined];
-  if (port !== undefined && !isValidPort(port)) return '';
+  const colon = trimmed.indexOf(':');
+  if (colon === -1) {
+    return trimmed.trimEnd().replace(/\.+$/, '').toLowerCase();
+  }
+  const host = trimmed.slice(0, colon);
+  const port = trimmed.slice(colon + 1);
+  if (port.includes(':') || !isValidPort(port)) return '';
   return host.trimEnd().replace(/\.+$/, '').toLowerCase();
 }
 

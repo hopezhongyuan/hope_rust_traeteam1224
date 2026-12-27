@@ -101,7 +101,18 @@ export function parseProblemBody(raw: string): ProblemBody | null {
     (body as { field_errors?: Record<string, string> }).field_errors = fieldErrors;
   }
   if ('details' in parsed && parsed.details !== undefined) {
-    (body as { details?: unknown }).details = parsed.details;
+    // details 只接受契约预期形状（Preview：含 preview_id；StockConflict：含
+    // sku_id + available_qty）；非对象或形状不符一律丢弃，防止未知内容下传。
+    const details = parsed.details;
+    if (
+      typeof details === 'object' &&
+      details !== null &&
+      !Array.isArray(details) &&
+      ('preview_id' in details ||
+        ('sku_id' in details && 'available_qty' in details))
+    ) {
+      (body as { details?: unknown }).details = details;
+    }
   }
   return body;
 }
