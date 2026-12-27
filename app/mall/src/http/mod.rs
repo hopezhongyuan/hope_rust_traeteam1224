@@ -15,6 +15,7 @@ use tower::ServiceExt;
 
 use crate::config::Config;
 use crate::http::common::health;
+use crate::http::common::host;
 use crate::http::common::problem::Problem;
 use crate::http::common::request_id::{self, RequestId};
 use crate::shutdown::Readiness;
@@ -49,6 +50,7 @@ pub fn build_router(config: Config, readiness: Readiness) -> Router {
         .route("/ready", get(health::ready))
         .fallback(dispatch_by_host)
         .with_state(state)
+        .layer(middleware::from_fn(host::reject_duplicate_host))
         .layer(middleware::from_fn(request_id::middleware))
 }
 

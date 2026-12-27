@@ -142,6 +142,96 @@ fn three_hosts_are_isolated_and_unknown_host_is_rejected() {
 }
 
 #[test]
+fn duplicate_host_headers_are_rejected_with_400() {
+    let server = TestServer::start(&[]);
+
+    // 不同值重复：首值 supplier.test、次值 buyer.test，不得进入任一业务域
+    let resp = server.request(
+        "GET",
+        "/api/v1/buyer/skeleton",
+        Some(SUPPLIER_HOST),
+        &[("Host", BUYER_HOST), ("X-Request-Id", "req-dup-host-0001")],
+    );
+    assert_eq!(resp.status, 400);
+    assert_eq!(resp.json()["code"], "invalid_host");
+    assert_eq!(resp.header("x-request-id"), Some("req-dup-host-0001"));
+    assert_eq!(resp.json()["request_id"], "req-dup-host-0001");
+    assert_eq!(resp.header("x-mall-domain"), None);
+
+    // 反向顺序：buyer.test 后接 evil.test
+    let resp = server.request(
+        "GET",
+        "/api/v1/buyer/skeleton",
+        Some(BUYER_HOST),
+        &[("Host", "evil.test")],
+    );
+    assert_eq!(resp.status, 400);
+    assert_eq!(resp.json()["code"], "invalid_host");
+    assert_eq!(resp.header("x-mall-domain"), None);
+
+    // 同值重复
+    let resp = server.request(
+        "GET",
+        "/api/v1/buyer/skeleton",
+        Some(BUYER_HOST),
+        &[("Host", BUYER_HOST)],
+    );
+    assert_eq!(resp.status, 400);
+    assert_eq!(resp.json()["code"], "invalid_host");
+
+    // 带端口重复（同值与不同值）
+    for (first, second) in [
+        ("buyer.test:8443", "buyer.test:8443"),
+        ("supplier.test:8443", "buyer.test:8443"),
+    ] {
+        let resp = server.request(
+            "GET",
+            "/api/v1/buyer/skeleton",
+            Some(first),
+            &[("Host", second)],
+        );
+        assert_eq!(resp.status, 400, "first={first}, second={second}");
+        assert_eq!(resp.json()["code"], "invalid_host");
+    }
+
+    // 健康检查同样拒绝重复 Host
+    let resp = server.request("GET", "/live", Some(BUYER_HOST), &[("Host", BUYER_HOST)]);
+    assert_eq!(resp.status, 400);
+    assert_eq!(resp.json()["code"], "invalid_host");
+    let resp = server.request("GET", "/ready", Some(BUYER_HOST), &[("Host", BUYER_HOST)]);
+    assert_eq!(resp.status, 400);
+    assert_eq!(resp.json()["code"], "invalid_host");
+
+    // 与 X-Forwarded-Host 组合：重复 Host 仍 400；单 Host 时 X-Forwarded-Host 不影响判定
+    let resp = server.request(
+        "GET",
+        "/api/v1/buyer/skeleton",
+        Some(SUPPLIER_HOST),
+        &[("Host", BUYER_HOST), ("X-Forwarded-Host", BUYER_HOST)],
+    );
+    assert_eq!(resp.status, 400);
+    assert_eq!(resp.json()["code"], "invalid_host");
+
+    let resp = server.request(
+        "GET",
+        "/api/v1/buyer/skeleton",
+        Some(BUYER_HOST),
+        &[("X-Forwarded-Host", SUPPLIER_HOST)],
+    );
+    assert_eq!(resp.status, 501);
+    assert_eq!(resp.header("x-mall-domain"), Some("buyer"));
+
+    let resp = server.request(
+        "GET",
+        "/api/v1/buyer/skeleton",
+        Some("evil.test"),
+        &[("X-Forwarded-Host", BUYER_HOST)],
+    );
+    assert_eq!(resp.status, 404);
+    assert_eq!(resp.json()["code"], "unknown_host");
+}
+
+#[test]
 fn request_id_is_echoed_and_propagated_to_problem_body() {
     let server = TestServer::start(&[]);
 
