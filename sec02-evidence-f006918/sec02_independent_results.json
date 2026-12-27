@@ -1,0 +1,365 @@
+{
+  "candidate_sha": "f006918f04a3dacc4604dbdca34405b62fad10b3",
+  "mall_binary_sha256": "502c4e30095a75a4e324df30ee0514fb7f8e2c033be79c62caa152fe38291038",
+  "groups": [
+    {
+      "group": "tcp_refusal",
+      "pass": true,
+      "cases": [
+        {
+          "group": "tcp_refusal",
+          "case": "tcp_ipv4_valid_creds",
+          "pass": true,
+          "expected": "exit 2, refusal message, 0 DB connections, no schema side effects",
+          "actual": {
+            "rc": 2,
+            "elapsed_s": 0.012,
+            "mall_conns": "0",
+            "no_table": "t",
+            "no_version_table": "t",
+            "stderr": "mall migrate: refusing to connect to \"127.0.0.1\": this build has no TLS backend (sqlx tls-none), so only a Unix socket directory is accepted (PGHOST must be an absolute path); SQL and passwords must never travel in cleartext over TCP\n"
+          },
+          "evidence": "PGHOST=127.0.0.1"
+        },
+        {
+          "group": "tcp_refusal",
+          "case": "tcp_hostname_localhost",
+          "pass": true,
+          "expected": "exit 2, refusal message, 0 DB connections, no schema side effects",
+          "actual": {
+            "rc": 2,
+            "elapsed_s": 0.007,
+            "mall_conns": "0",
+            "no_table": "t",
+            "no_version_table": "t",
+            "stderr": "mall migrate: refusing to connect to \"localhost\": this build has no TLS backend (sqlx tls-none), so only a Unix socket directory is accepted (PGHOST must be an absolute path); SQL and passwords must never travel in cleartext over TCP\n"
+          },
+          "evidence": "PGHOST=localhost"
+        },
+        {
+          "group": "tcp_refusal",
+          "case": "tcp_ipv6_loopback",
+          "pass": true,
+          "expected": "exit 2, refusal message, 0 DB connections, no schema side effects",
+          "actual": {
+            "rc": 2,
+            "elapsed_s": 0.007,
+            "mall_conns": "0",
+            "no_table": "t",
+            "no_version_table": "t",
+            "stderr": "mall migrate: refusing to connect to \"::1\": this build has no TLS backend (sqlx tls-none), so only a Unix socket directory is accepted (PGHOST must be an absolute path); SQL and passwords must never travel in cleartext over TCP\n"
+          },
+          "evidence": "PGHOST=::1"
+        },
+        {
+          "group": "tcp_refusal",
+          "case": "relative_nonabs_path",
+          "pass": true,
+          "expected": "exit 2, refusal message, 0 DB connections, no schema side effects",
+          "actual": {
+            "rc": 2,
+            "elapsed_s": 0.01,
+            "mall_conns": "0",
+            "no_table": "t",
+            "no_version_table": "t",
+            "stderr": "mall migrate: refusing to connect to \"relative/socketdir\": this build has no TLS backend (sqlx tls-none), so only a Unix socket directory is accepted (PGHOST must be an absolute path); SQL and passwords must never travel in cleartext over TCP\n"
+          },
+          "evidence": "PGHOST=relative/socketdir"
+        },
+        {
+          "group": "tcp_refusal",
+          "case": "tcp_refused_for_--status",
+          "pass": true,
+          "expected": "exit 2 before connecting",
+          "actual": {
+            "rc": 2,
+            "stderr": "mall migrate: refusing to connect to \"127.0.0.1\": this build has no TLS backend (sqlx tls-none), so only a Unix socket directory is accepted (PGHOST must be an absolute path); SQL and passwords must never travel in cleartext over TCP"
+          },
+          "evidence": "migrate --status with TCP PGHOST"
+        },
+        {
+          "group": "tcp_refusal",
+          "case": "tcp_refused_for_--dry-run",
+          "pass": true,
+          "expected": "exit 2 before connecting",
+          "actual": {
+            "rc": 2,
+            "stderr": "mall migrate: refusing to connect to \"127.0.0.1\": this build has no TLS backend (sqlx tls-none), so only a Unix socket directory is accepted (PGHOST must be an absolute path); SQL and passwords must never travel in cleartext over TCP"
+          },
+          "evidence": "migrate --dry-run with TCP PGHOST"
+        },
+        {
+          "group": "tcp_refusal",
+          "case": "unix_socket_positive_control_baseline",
+          "pass": true,
+          "expected": "exit 0, 70 tables, 571 columns, 1 version row",
+          "actual": {
+            "rc": 0,
+            "tables": "70",
+            "cols": "571",
+            "version_rows": "1"
+          },
+          "evidence": "PGHOST=<private unix socket dir>, db/migrations baseline"
+        }
+      ],
+      "duration_s": 3.92
+    },
+    {
+      "group": "lock_dedicated_and_release",
+      "pass": true,
+      "cases": [
+        {
+          "group": "lock_dedicated_and_release",
+          "case": "dynamic_bypass_cannot_touch_lock_on_other_session_and_releases_after",
+          "pass": true,
+          "expected": "worker bypasses lexical filter but try_advisory_lock=false (lock on mall-migrate-lock session), lock released after run, subsequent run applies 0002",
+          "actual": {
+            "holder_session_app": "mall-migrate-lock|8713",
+            "p1_rc": 0,
+            "worker_try_advisory_lock": "false",
+            "done_app": "mall-migrate",
+            "locks_after_p1": "0",
+            "followup_rc": 0,
+            "0002_applied": "1",
+            "locks_final": "0",
+            "p1_stderr": ""
+          },
+          "evidence": "script dynamic concatenation EXECUTE pg_||advisory_unlock_all()"
+        },
+        {
+          "group": "lock_dedicated_and_release",
+          "case": "concurrent_second_migrate_blocked_by_dedicated_lock",
+          "pass": true,
+          "expected": "second process exit 1 lock unavailable, exactly one runner applies 0003",
+          "actual": {
+            "runner_rc": 0,
+            "second_rc": 1,
+            "version_rows": "3",
+            "second_stderr": "mall migrate: could not acquire the session advisory lock 5566814505306769735; another migration is running"
+          },
+          "evidence": "overlap verified via pg_locks polling"
+        },
+        {
+          "group": "lock_dedicated_and_release",
+          "case": "failed_script_releases_lock_and_next_run_succeeds",
+          "pass": true,
+          "expected": "failed run exit 1, rollback clean, advisory locks=0, retry exit 0",
+          "actual": {
+            "fail_rc": 1,
+            "rollback_clean": "t",
+            "version_rows_after_fail": "0",
+            "locks_after_fail": "0",
+            "retry_rc": 0
+          },
+          "evidence": "SELECT 1/0 failure then fixed retry"
+        },
+        {
+          "group": "lock_dedicated_and_release",
+          "case": "sigkill_mid_migration_releases_session_lock",
+          "pass": true,
+          "expected": "SIGKILL releases server session lock promptly, uncommitted work rolled back, subsequent migrate succeeds",
+          "actual": {
+            "observed_running": true,
+            "lock_released_within_s": 0.021,
+            "uncommitted_table_absent": "t",
+            "rerun_rc": 0
+          },
+          "evidence": "kill -9 on mall process during pg_sleep(15)"
+        },
+        {
+          "group": "lock_dedicated_and_release",
+          "case": "external_lock_holder_blocks_without_writes_then_releases",
+          "pass": true,
+          "expected": "blocked run exit 1 with zero schema writes; after holder exit, migrate exit 0",
+          "actual": {
+            "blocked_rc": 1,
+            "no_version_table_when_blocked": "t",
+            "after_release_rc": 0
+          },
+          "evidence": "external psql holds same advisory key"
+        }
+      ],
+      "duration_s": 42.27
+    },
+    {
+      "group": "guc_isolation",
+      "pass": true,
+      "cases": [
+        {
+          "group": "guc_isolation",
+          "case": "session_set_gucs_do_not_leak_across_versions",
+          "pass": true,
+          "expected": "0002 runs pg_sleep(250ms) despite 0001 session statement_timeout=80ms, matches fresh-session baseline (identical to 0001 before_set) for TZ/DateStyle/work_mem/no custom GUC, ISO date 2026-01-02",
+          "actual": {
+            "rc": 0,
+            "stderr": "",
+            "row_0001_set_values": [
+              "set_in_0001",
+              "Pacific/Kiritimati",
+              "SQL, DMY",
+              "0",
+              "64MB",
+              "LEAK_SENTINEL_GUC"
+            ],
+            "row_0001_before_set": [
+              "before_set",
+              "UTC",
+              "ISO, MDY",
+              "0",
+              "4MB",
+              "<NULL>"
+            ],
+            "row_0002": [
+              "after_0001",
+              "UTC",
+              "ISO, MDY",
+              "0",
+              "4MB",
+              "<NULL>"
+            ],
+            "date_parsed": "2026-01-02",
+            "version_rows": "2"
+          },
+          "evidence": "0001 uses SET (session, not SET LOCAL) committed before 0002"
+        }
+      ],
+      "duration_s": 2.9
+    },
+    {
+      "group": "symlink_refusal",
+      "pass": true,
+      "cases": [
+        {
+          "group": "symlink_refusal",
+          "case": "absolute_symlink_outside_rejected",
+          "pass": true,
+          "expected": "exit 1, symbolic link error, target not executed, no version table",
+          "actual": {
+            "rc": 1,
+            "stderr": "mall migrate: migration entry 0001_outside_link.sql is a symbolic link; migrations must be regular files inside the migrations directory",
+            "no_target_table": "t",
+            "no_version_table": "t"
+          },
+          "evidence": "symlink -> ../outside_payload.sql"
+        },
+        {
+          "group": "symlink_refusal",
+          "case": "dangling_symlink_rejected_by_lstat",
+          "pass": true,
+          "expected": "exit 1, symbolic link error (lstat) rather than canonicalize IO error",
+          "actual": {
+            "rc": 1,
+            "stderr": "mall migrate: migration entry 0001_dangling.sql is a symbolic link; migrations must be regular files inside the migrations directory",
+            "no_version_table": "t"
+          },
+          "evidence": "symlink -> nonexistent target"
+        },
+        {
+          "group": "symlink_refusal",
+          "case": "relative_symlink_inside_dir_rejected",
+          "pass": true,
+          "expected": "exit 1 despite canonical target being inside dir",
+          "actual": {
+            "rc": 1,
+            "stderr": "mall migrate: migration entry 0001_inner_link.sql is a symbolic link; migrations must be regular files inside the migrations directory",
+            "no_target_table": "t",
+            "no_version_table": "t"
+          },
+          "evidence": "relative symlink 0001_inner_link.sql -> payload.txt"
+        },
+        {
+          "group": "symlink_refusal",
+          "case": "regular_file_positive_control",
+          "pass": true,
+          "expected": "exit 0 and table created for regular file",
+          "actual": {
+            "rc": 0,
+            "table_exists": "t"
+          },
+          "evidence": "regular 0001_regular.sql"
+        }
+      ],
+      "duration_s": 9.74
+    },
+    {
+      "group": "password_and_connstring_nonleak",
+      "pass": true,
+      "cases": [
+        {
+          "group": "password_and_connstring_nonleak",
+          "case": "wrong_password_auth_error_does_not_leak_password_or_url",
+          "pass": true,
+          "expected": "non-zero exit (1), neither wrong nor correct password nor password-bearing URL in output",
+          "actual": {
+            "rc": 1,
+            "secrets_found_in_output": 0,
+            "output_sanitized": "mall migrate: connect: error returned from database: password authentication failed for user \"sec02_migrator\""
+          },
+          "evidence": "SCRAM-SHA-256 socket auth with wrong PGPASSWORD"
+        },
+        {
+          "group": "password_and_connstring_nonleak",
+          "case": "password_auth_and_sql_error_with_trace_env_do_not_leak_pgpw",
+          "pass": true,
+          "expected": "correct PGPASSWORD authenticates (exit 0); failing 0002 rolls back (exit 1) with no PGPASSWORD in stdout/stderr even with RUST_LOG=trace",
+          "actual": {
+            "ok_rc": 0,
+            "ok_table": "t",
+            "fail_rc": 1,
+            "pgpassword_leaked": false,
+            "sql_literal_echoed_in_db_error": true,
+            "rollback_clean": "t",
+            "applied_versions": "0001_ok",
+            "stderr_sanitized_excerpt": "mall migrate: migration 0002_fail: error returned from database: invalid input syntax for type integer: \"SQL_STMT_SECRET_SHOULD_NOT_BE_LOGGED\"\n"
+          },
+          "evidence": "PGPASSWORD via env, RUST_LOG=trace,sqlx=trace, failing 0002"
+        },
+        {
+          "group": "password_and_connstring_nonleak",
+          "case": "config_errors_report_key_without_echoing_values",
+          "pass": true,
+          "expected": "exit 2 and only key name reported, invalid raw value and PGPASSWORD absent",
+          "actual": {
+            "pgport_rc": 2,
+            "pgport_stderr": "mall migrate: configuration error: invalid key PGPORT: must be a port number",
+            "timeout_rc": 2,
+            "timeout_stderr": "mall migrate: configuration error: invalid key MALL_MIGRATE_CONNECT_TIMEOUT_SECS: must be a positive integer"
+          },
+          "evidence": "PGPORT and MALL_MIGRATE_CONNECT_TIMEOUT_SECS invalid sentinels"
+        },
+        {
+          "group": "password_and_connstring_nonleak",
+          "case": "tcp_refusal_stderr_never_contains_pgpassword",
+          "pass": true,
+          "expected": "exit 2, PGPASSWORD absent from stderr (PGHOST echo itself tracked as written-accepted Low item)",
+          "actual": {
+            "rc": 2,
+            "pgpassword_absent": true,
+            "stderr": "mall migrate: refusing to connect to \"127.0.0.1\": this build has no TLS backend (sqlx tls-none), so only a Unix socket directory is accepted (PGHOST must be an absolute path); SQL and passwords must never travel in cleartext over TCP"
+          },
+          "evidence": "PGHOST=127.0.0.1 with PGPASSWORD set"
+        },
+        {
+          "group": "password_and_connstring_nonleak",
+          "case": "password_not_on_command_line_argv",
+          "pass": true,
+          "expected": "exit 0, argv only mall migrate, no password in argv/stdout/stderr",
+          "actual": {
+            "rc": 0,
+            "argv": "/tmp/sec02-cand/target/debug/mall migrate",
+            "password_in_output": false
+          },
+          "evidence": "/proc/<pid>/cmdline inspection during running migration"
+        }
+      ],
+      "duration_s": 5.98
+    }
+  ],
+  "summary": {
+    "total_cases": 22,
+    "passed_cases": 22,
+    "failed_cases": 0,
+    "groups_passed": 5,
+    "groups_total": 5
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "lock_total_entries": 199,
+  "workspace_local_entries": 4,
+  "registry_crate_files_downloaded": 195,
+  "crate_download_registry_config": {
+    "dl": "https://static.crates.io/crates",
+    "api": "https://crates.io"
+  },
+  "cargo_index_used": "sparse+https://index.crates.io/",
+  "sha256_vs_lock_mismatches": 0,
+  "index_cksum_mismatches": 0,
+  "locked_yanked_count": 0,
+  "index_entries_parsed": 8366,
+  "locked_registry_pairs_matched_in_index": "195/195",
+  "license_distribution": [
+    [
+      "MIT OR Apache-2.0",
+      111
+    ],
+    [
+      "MIT",
+      33
+    ],
+    [
+      "Unicode-3.0",
+      18
+    ],
+    [
+      "Apache-2.0 OR MIT",
+      11
+    ],
+    [
+      "MIT/Apache-2.0",
+      4
+    ],
+    [
+      "(MIT OR Apache-2.0) AND Unicode-3.0",
+      3
+    ],
+    [
+      "Unlicense OR MIT",
+      3
+    ],
+    [
+      "Apache-2.0 OR BSL-1.0 OR MIT",
+      2
+    ],
+    [
+      "BSD-2-Clause OR Apache-2.0 OR MIT",
+      2
+    ],
+    [
+      "Zlib OR Apache-2.0 OR MIT",
+      1
+    ],
+    [
+      "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      1
+    ],
+    [
+      "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      1
+    ],
+    [
+      "MIT AND BSD-3-Clause",
+      1
+    ],
+    [
+      "Apache-2.0 OR BSL-1.0",
+      1
+    ],
+    [
+      "Zlib",
+      1
+    ],
+    [
+      "BSD-3-Clause",
+      1
+    ],
+    [
+      "Apache-2.0",
+      1
+    ]
+  ],
+  "sqlx_resolved_features_in_metadata": [
+    "_rt-tokio",
+    "postgres",
+    "runtime-tokio",
+    "sqlx-postgres",
+    "tls-none"
+  ],
+  "sqlx_cargo_toml_tls_none_feature_def": [],
+  "tree_feature_output_occurrences_of_sqlx_macros": 0,
+  "compiled_sqlx_artifacts_in_target_debug_deps": [
+    "libsqlx-65b5c2dd7a20dd2e.rlib",
+    "libsqlx_core-969c40dfb2ee31e9.rlib",
+    "libsqlx_postgres-5dc22025ff3521b0.rlib"
+  ],
+  "sqlx_macros_artifacts_compiled": [],
+  "cargo_test_workspace_locked_exit": 0,
+  "cargo_test_passed": 57,
+  "cargo_test_failed": 0,
+  "custom_e2e_summary": {
+    "total_cases": 22,
+    "passed_cases": 22,
+    "failed_cases": 0,
+    "groups_passed": 5,
+    "groups_total": 5
+  },
+  "mall_binary_sha256": "502c4e30095a75a4e324df30ee0514fb7f8e2c033be79c62caa152fe38291038"
+}
