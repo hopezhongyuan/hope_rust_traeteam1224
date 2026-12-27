@@ -1,0 +1,11 @@
+b8b0c41968f7fce99589bcd6aee87e0649913a18e25d2ab3c127012f667aed72     19392  I0-04-v3-Security-02-recheck.md
+3734f4dc0349a9c0ffc993eb1c8095644d650d00d6b4b31d7df6fe4e520da2d2      2068  evidence/00-bundle-and-chain-verification.txt
+4fa41cd26a73dda9ed8648581da4e1dce064acd38508ba2f815d582d88e77a4d      1462  evidence/01-workflow-supply-chain.txt
+73129d43a21866ccd75b4cf04dc1d69035267783eacf7e51d4ca58950b3a680e       314  evidence/03-supply-chain-and-cli-extra-checks.txt
+84f7e92464597b7a933a0cacb7e8d9e8ae1cbfdfee328f4b844441bce56d0589     36020  evidence/04-web-check-full.log
+d18c9de1f0b8e0feb05aa482c3c01912b6e3f8825f281ddf3264bfa8439b8c60      2384  evidence/04-web-check-summary.txt
+e6f3295b287b7f170bd2be4015190980a07d67382784bb96c54cf0425ce4bf88       411  evidence/05-check-embedded-negative.txt
+d0645e69dd82ec248bc0eebd94a95f756506a8b88aae23cc0e3a74553b243e9d      1186  evidence/parser-blackbox-exit1.log
+fe5a98e214c853e71442f0745935ed2850b16f606346402697de41dfc8fbf435      6975  evidence/v3-security02-suite.log
+00a2bdbf47162fde2c5f47634185cccdf9373f095ddfb7cb6bac99664c59f11f      1296  evidence/v3-supplement.log
+659a05c649dc7b4b9803e1ac87f97f22491e2b01881d03e33d29581acb15606b     14627  evidence/v3_security02_suite.py

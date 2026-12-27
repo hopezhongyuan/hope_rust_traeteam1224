@@ -1,0 +1,8 @@
+check-embedded: empty asset files are not accepted: zero.js
+T1 0-byte asset present exit=1 (expect 1)
+check-embedded: no files under /tmp/v3-embed-neg/empty-dist
+T2 empty dist dir exit=1 (expect 1)
+check-embedded: missing binary /tmp/v3-embed-neg/no-such-bin
+T3 missing binary exit=1 (expect 1)
+check-embedded: OK (1 web/dist files embedded in /tmp/v3-embed-neg/bin)
+T4 normal non-empty asset exit=0 (expect 0)

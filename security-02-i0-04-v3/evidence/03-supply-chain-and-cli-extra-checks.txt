@@ -1,0 +1,8 @@
+== lock & manifest zero diff vs a0dfbf49 (v2) ==
+exit=0
+== regenerate script references in CI/build scripts (not wired to auto-rewrite) ==
+no references in .github/, ops/, app/, build.rs
+== cli.rs verify extra arg rejection ==
+mall verify extra arg exit=2
+== .npmrc content ==
+registry=https://registry.npmjs.org/

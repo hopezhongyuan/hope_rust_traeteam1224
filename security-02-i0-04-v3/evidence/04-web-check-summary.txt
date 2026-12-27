@@ -1,0 +1,29 @@
+web-check.sh run in /tmp/v3-sec02-repo (unmodified): exit=0
+Rust passed=111 failed=0 (67 bin unit + 13 migrate + 9 smoke + 19 verify integration + 3 crate lib = 111)
+web Vitest: 10 files / 106 tests passed (generate-api.test.mjs 5 tests in 1730 ms)
+
+Environment note: running web-check.sh from /home/trae/sec02-v3-work/repo (host virtiofs mount) failed twice with TestTimeoutError at 5000ms in unchanged I0-03 test web/tests/generate-api.test.mjs (standalone generateExpected() wall time ~6.2-6.8s on that mount). On standard root filesystem /tmp worktree the unmodified gate passed cleanly with exit 0 (same binary source, SHA ee2d7bf). No code or timeout was modified.
+
+== key log lines from exit=0 run ==
+=== pnpm install --frozen-lockfile ===
+=== 生成物一致性（OpenAPI 类型 / UI 令牌，禁止手改） ===
+=== TypeScript 类型检查（strict） ===
+=== ESLint ===
+=== Vitest（三端 Host 路由隔离 / Problem 错误体 / 错误边界 / 令牌转换） ===
+[2m Test Files [22m [1m[32m10 passed[39m[22m[90m (10)[39m
+[2m      Tests [22m [1m[32m106 passed[39m[22m[90m (106)[39m
+=== Vite 生产构建（三入口） ===
+=== Rust 侧门禁（fmt / 全目标 clippy -D warnings / workspace test --locked） ===
+test result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.05s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 26.08s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+=== 二进制嵌入证据（web/dist 产物字节必须能在 mall 内找到） ===
+check-embedded: OK (11 web/dist files embedded in /tmp/v3-sec02-repo/target/debug/mall)
+web-check: ALL GATES PASSED

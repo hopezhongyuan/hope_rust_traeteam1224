@@ -1,0 +1,21 @@
+UTC: 2026-12-27T10:40:47Z
+== byte sizes & sha256 ==
+249978 /home/trae/b2b/patches/i0-04-v3/0003-fix-i0-04-dba-v3.patch
+5805980 /home/trae/b2b/patches/i0-04-v3/i0-04-ci-full-v3.bundle
+6870 /home/trae/b2b/patches/i0-04-v3/MANIFEST.txt
+047af26357a290540ee5a2f0def333da7c49a8d0556c20bd93f1f7f4ac335eb5  /home/trae/b2b/patches/i0-04-v3/0003-fix-i0-04-dba-v3.patch
+012b458dcc203b1b7312c17749245496444476597911cde9003f7f58a9b03442  /home/trae/b2b/patches/i0-04-v3/i0-04-ci-full-v3.bundle
+b09266512a00f9713147d4da33f53eeb098d7ef1ba275254fa300f1685123518  /home/trae/b2b/patches/i0-04-v3/MANIFEST.txt
+expected MANIFEST size=6870 sha256=b09266512a00f9713147d4da33f53eeb098d7ef1ba275254fa300f1685123518 -> match
+expected bundle size=5805980 sha256=012b458dcc203b1b7312c17749245496444476597911cde9003f7f58a9b03442 -> match
+expected 0003 patch sha256 from MANIFEST=047af26357a290540ee5a2f0def333da7c49a8d0556c20bd93f1f7f4ac335eb5 -> match
+== clean empty git init self-contained verification (without any shallow file) ==
+git bundle verify: exit 0 ('该归档包记录一个完整历史'), list-heads ee2d7bf96c315cb81e5d061c87f41db6aaef9730 refs/heads/feat/i0-04-ci
+git fetch into fresh git init: exit 0; HEAD=ee2d7bf96c315cb81e5d061c87f41db6aaef9730 parent=a0dfbf49e698c713063062f3299fe0829852567f tree=0f51143cbb3b5dd3fbff23ee149538520a516a54 rev-list-count=15
+git fsck --full: exit 0, zero missing objects (empty output)
+git rev-list --max-parents=0 HEAD: 4759fb8f960cb7b5eb9ebe57305a0b9d55e4d570 (merge-base --is-ancestor exit 0)
+git clone -b feat/i0-04-ci <bundle>: exit 0 (bare clone without -b warns remote HEAD unset because bundle carries branch ref only; informational)
+user command git fetch <bundle> feat/i0-04-ci:feat/i0-04-ci in main workspace: exit 0 -> feat/i0-04-ci = ee2d7bf96c315cb81e5d061c87f41db6aaef9730
+rebuilt tree on a0dfbf49 + 0003 patch (git apply --cached): 0f51143cbb3b5dd3fbff23ee149538520a516a54 (exact match)
+git apply --check --reverse 0003 on ee2d7bf: exit 0
+git diff --stat a0dfbf49 ee2d7bf: 7 files changed, 3491 insertions(+), 386 deletions(-)
