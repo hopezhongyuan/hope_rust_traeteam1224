@@ -1,0 +1,52 @@
+{
+  "row_counts_psql_and_migrate_equal": true,
+  "row_counts": {
+    "columns": 571,
+    "constraints": 451,
+    "indexes": 201,
+    "triggers": 43,
+    "policies_rls": 135,
+    "rls_flags": 70,
+    "table_privs": 781,
+    "column_privs": 4736,
+    "schema_acl": 1,
+    "func_acl": 20,
+    "mall_roles": 7,
+    "mall_role_memberships": 1,
+    "table_owners": 70
+  },
+  "mall_namespace_differences": {
+    "policies_rls": {
+      "only_psql": [
+        "{\"relname\": \"accounts\", \"relrowsecurity\": true, \"relforcerowsecurity\": true, \"polname\": \"coordinated\", \"polcmd\": \"*\", \"polroles\": \"{17711}\", \"pg_get_expr\": \"true\", \"polpermissive\": true}",
+        "{\"relname\": \"accounts\", \"relrowsecurity\": true, \"relforcerowsecurity\": true, \"polname\": \"mall_finance\", \"polcmd\": \"*\", \"polroles\": \"{17708}\", \"pg_get_expr\": \"true\", \"polpermissive\": true}",
+        "{\"relname\": \"addresses\", \"relrowsecurity\": true, \"relforcerowsecurity\": true, \"polname\": \"coordinated\", \"polcmd\": \"*\", \"polroles\": \"{17711}\", \"pg_get_expr\": \"true\", \"polpermissive\": true}",
+        "{\"relname\": \"addresses\", \"relrowsecurity\": true, \"relforcerowsecurity\": true, \"polname\": \"own_address\", \"polcmd\": \"*\", \"polroles\": \"{17705}\", \"pg_get_expr\": \"(buyer_id IN ( SELECT buyers.id\\n   FROM mall.buyers))\", \"polpermissive\": true}",
+        "{\"relname\": \"allocations\", \"relrowsecurity\": true, \"relforcerowsecurity\": true, \"polname\": \"coordinated\", \"polcmd\": \"*\", \"polroles\": \"{17711}\", \"pg_get_expr\": \"true\", \"polpermissive\": true}"
+      ],
+      "only_migrate": [
+        "{\"relname\": \"accounts\", \"relrowsecurity\": true, \"relforcerowsecurity\": true, \"polname\": \"coordinated\", \"polcmd\": \"*\", \"polroles\": \"{17721}\", \"pg_get_expr\": \"true\", \"polpermissive\": true}",
+        "{\"relname\": \"accounts\", \"relrowsecurity\": true, \"relforcerowsecurity\": true, \"polname\": \"mall_finance\", \"polcmd\": \"*\", \"polroles\": \"{17718}\", \"pg_get_expr\": \"true\", \"polpermissive\": true}",
+        "{\"relname\": \"addresses\", \"relrowsecurity\": true, \"relforcerowsecurity\": true, \"polname\": \"coordinated\", \"polcmd\": \"*\", \"polroles\": \"{17721}\", \"pg_get_expr\": \"true\", \"polpermissive\": true}",
+        "{\"relname\": \"addresses\", \"relrowsecurity\": true, \"relforcerowsecurity\": true, \"polname\": \"own_address\", \"polcmd\": \"*\", \"polroles\": \"{17715}\", \"pg_get_expr\": \"(buyer_id IN ( SELECT buyers.id\\n   FROM mall.buyers))\", \"polpermissive\": true}",
+        "{\"relname\": \"allocations\", \"relrowsecurity\": true, \"relforcerowsecurity\": true, \"polname\": \"coordinated\", \"polcmd\": \"*\", \"polroles\": \"{17721}\", \"pg_get_expr\": \"true\", \"polpermissive\": true}"
+      ],
+      "count_only_psql": 135,
+      "count_only_migrate": 135
+    },
+    "mall_role_memberships": {
+      "only_psql": [
+        "{\"rolname\": \"app_login_low\"}"
+      ],
+      "only_migrate": [],
+      "count_only_psql": 1,
+      "count_only_migrate": 0
+    }
+  },
+  "difference_categories_count": 2,
+  "note": "Initial run had 2 false-positive diffs: policy polroles cluster-specific OIDs (normalized to role names -> 0 diff) and reviewer-created test role app_login_low on Cluster A granted mall_buyer for SET ROLE tests (excluded from pure baseline role memberships -> 0 diff; pure M1/M_final baseline memberships = 0). All 13 categories identical in mall namespace; pg_dump full diff (catalog_dump_diff_raw.txt) contains only mall_meta schema/table/PK additions.",
+  "policies_rls_normalized_by_role_name_diff": 0,
+  "mall_role_memberships_excluding_reviewer_test_role_diff": 0,
+  "mall_namespace_differences_after_normalization": {},
+  "mall_namespace_difference_categories_after_normalization": 0
+}

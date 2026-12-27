@@ -1,0 +1,14 @@
+{
+  "dict_tables": 70,
+  "db_mall_tables": 70,
+  "total_cols_compared": 571,
+  "mismatch_count": 0,
+  "mismatches": [],
+  "generated_columns": [
+    [
+      "case_decisions",
+      "is_final",
+      "(stage = 'platform'::text)"
+    ]
+  ]
+}

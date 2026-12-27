@@ -1,0 +1,56 @@
+--- /tmp/dba02-work/evidence/psql_dump.clean	2026-12-27 14:06:42.533111970 +0800
++++ /tmp/dba02-work/evidence/mig_dump1.clean	2026-12-27 14:06:42.521111829 +0800
+@@ -28,6 +28,15 @@
+ ALTER SCHEMA mall OWNER TO trae;
+ 
+ --
++-- Name: mall_meta; Type: SCHEMA; Schema: -; Owner: trae
++--
++
++CREATE SCHEMA mall_meta;
++
++
++ALTER SCHEMA mall_meta OWNER TO trae;
++
++--
+ -- Name: actor(text); Type: FUNCTION; Schema: mall; Owner: trae
+ --
+ 
+@@ -2068,6 +2077,22 @@
+ ALTER TABLE mall.verifications OWNER TO trae;
+ 
+ --
++-- Name: schema_migrations; Type: TABLE; Schema: mall_meta; Owner: trae
++--
++
++CREATE TABLE mall_meta.schema_migrations (
++    version text NOT NULL,
++    checksum text NOT NULL,
++    applied_at timestamp with time zone DEFAULT clock_timestamp() NOT NULL,
++    applied_by text NOT NULL,
++    duration_ms bigint NOT NULL,
++    CONSTRAINT schema_migrations_duration_ms_check CHECK ((duration_ms >= 0))
++);
++
++
++ALTER TABLE mall_meta.schema_migrations OWNER TO trae;
++
++--
+ -- Name: accounts accounts_pkey; Type: CONSTRAINT; Schema: mall; Owner: trae
+ --
+ 
+@@ -3316,6 +3341,14 @@
+ 
+ 
+ --
++-- Name: schema_migrations schema_migrations_pkey; Type: CONSTRAINT; Schema: mall_meta; Owner: trae
++--
++
++ALTER TABLE ONLY mall_meta.schema_migrations
++    ADD CONSTRAINT schema_migrations_pkey PRIMARY KEY (version);
++
++
++--
+ -- Name: approval_once; Type: INDEX; Schema: mall; Owner: trae
+ --
+ 

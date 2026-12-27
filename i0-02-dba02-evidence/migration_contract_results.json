@@ -1,0 +1,185 @@
+{
+  "utc_start": "2026-12-27T06:05:15Z",
+  "utc_end": "2026-12-27T06:05:34Z",
+  "results": [
+    {
+      "case": "M1_real_baseline",
+      "data": {
+        "status_initial": {
+          "rc": 0,
+          "out": "mall migrate: target host=/tmp/dba02-work/sock_m1 port=55721 database=db_mig user=trae server=17.12 (Debian 17.12-0+deb13u1) advisory_lock_key=5566814505306769735\npending 0001_baseline_v1_3 checksum=320c69cd4f8bc7cd9caff52dc9cb6d7e951187087fd01688adfd2a0e930915a8"
+        },
+        "dry_run_initial": {
+          "rc": 0,
+          "out": "mall migrate: target host=/tmp/dba02-work/sock_m1 port=55721 database=db_mig user=trae server=17.12 (Debian 17.12-0+deb13u1) advisory_lock_key=5566814505306769735\npending 0001_baseline_v1_3 checksum=320c69cd4f8bc7cd9caff52dc9cb6d7e951187087fd01688adfd2a0e930915a8\nmall migrate: would apply 1 migration(s)"
+        },
+        "after_readonly_schemas_present_and_ver_table_missing": "0|true",
+        "apply1": {
+          "rc": 0,
+          "out": "mall migrate: target host=/tmp/dba02-work/sock_m1 port=55721 database=db_mig user=trae server=17.12 (Debian 17.12-0+deb13u1) advisory_lock_key=5566814505306769735\nmall migrate: applied 0001_baseline_v1_3 (checksum 320c69cd4f8bc7cd9caff52dc9cb6d7e951187087fd01688adfd2a0e930915a8, 290 ms)\nmall migrate: applied 1 migration(s)",
+          "err": ""
+        },
+        "version_struct": "[[\"version\", \"text\", \"NO\", null], [\"checksum\", \"text\", \"NO\", null], [\"applied_at\", \"timestamp with time zone\", \"NO\", \"clock_timestamp()\"], [\"applied_by\", \"text\", \"NO\", null], [\"duration_ms\", \"bigint\", \"NO\", null]]",
+        "version_constraints": "schema_migrations_duration_ms_check:CHECK ((duration_ms >= 0)); schema_migrations_pkey:PRIMARY KEY (version)",
+        "version_acl": "mall_meta|owner=trae|acl={trae=UC/trae}",
+        "version_row": "[{\"version\":\"0001_baseline_v1_3\",\"checksum\":\"320c69cd4f8bc7cd9caff52dc9cb6d7e951187087fd01688adfd2a0e930915a8\",\"applied_by\":\"trae\",\"duration_ms\":290,\"has_ts\":true}]",
+        "mall_70_571_rls_7roles": "70|571|70|7",
+        "apply2_idempotent": {
+          "rc": 0,
+          "out": "mall migrate: target host=/tmp/dba02-work/sock_m1 port=55721 database=db_mig user=trae server=17.12 (Debian 17.12-0+deb13u1) advisory_lock_key=5566814505306769735\nmall migrate: up to date at 0001_baseline_v1_3",
+          "dump_identical": false,
+          "version_row_identical": true
+        }
+      }
+    },
+    {
+      "case": "M_half_mid_fail_no_partial",
+      "data": {
+        "rc": 1,
+        "err": "mall migrate: migration 0001_baseline_v1_3: error returned from database: role \"mall_buyer\" already exists",
+        "mall_schemas|mall_objs|ver_rows|other_roles": "0|0|0|0"
+      }
+    },
+    {
+      "case": "serve_no_automigrate",
+      "data": {
+        "serve_still_running_at_2s": true,
+        "mall_and_mall_meta_schema_count": "0"
+      }
+    },
+    {
+      "case": "fail_stop_and_no_partial_and_resume",
+      "data": {
+        "first_rc": 1,
+        "first_err": "mall migrate: migration 0002_bad: error returned from database: division by zero",
+        "state_after_fail": "1|0001_ok|true|true|true|1",
+        "rerun_after_fix_rc": 0,
+        "state_after_resume": "3|0001_ok,0002_bad,0003_after|1"
+      }
+    },
+    {
+      "case": "tx_rejected_begin_commit",
+      "data": {
+        "rc": 1,
+        "err": "mall migrate: migration 0001_t must not contain transaction statements (found BEGIN at byte 0)",
+        "zero_residue": "t"
+      }
+    },
+    {
+      "case": "tx_rejected_commit_only",
+      "data": {
+        "rc": 1,
+        "err": "mall migrate: migration 0001_t must not contain transaction statements (found COMMIT at byte 0)",
+        "zero_residue": "t"
+      }
+    },
+    {
+      "case": "tx_rejected_rollback_only",
+      "data": {
+        "rc": 1,
+        "err": "mall migrate: migration 0001_t must not contain transaction statements (found ROLLBACK at byte 0)",
+        "zero_residue": "t"
+      }
+    },
+    {
+      "case": "tx_rejected_start_tx",
+      "data": {
+        "rc": 1,
+        "err": "mall migrate: migration 0001_t must not contain transaction statements (found START TRANSACTION at byte 0)",
+        "zero_residue": "t"
+      }
+    },
+    {
+      "case": "numbering_or_static_gap",
+      "data": {
+        "rc": 1,
+        "err": "mall migrate: gap in migration numbering: expected 0002, found 0003",
+        "expect_substr": "gap",
+        "version_table_absent": "t"
+      }
+    },
+    {
+      "case": "numbering_or_static_dup",
+      "data": {
+        "rc": 1,
+        "err": "mall migrate: duplicate migration number 0001: 0001_a and 0001_b",
+        "expect_substr": "duplicate",
+        "version_table_absent": "t"
+      }
+    },
+    {
+      "case": "numbering_or_static_start2",
+      "data": {
+        "rc": 1,
+        "err": "mall migrate: gap in migration numbering: expected 0001, found 0002",
+        "expect_substr": "expected 0001",
+        "version_table_absent": "t"
+      }
+    },
+    {
+      "case": "numbering_or_static_badname",
+      "data": {
+        "rc": 1,
+        "err": "mall migrate: invalid migration file name 001_a.sql: expected NNNN_<slug>.sql with a 4-digit number and a lowercase slug",
+        "expect_substr": "4-digit",
+        "version_table_absent": "t"
+      }
+    },
+    {
+      "case": "numbering_or_static_advisory_fn",
+      "data": {
+        "rc": 1,
+        "err": "mall migrate: migration 0001_a must not reference advisory lock functions (found pg_advisory_unlock_all at byte 7); the migration lock is held on a dedicated connection",
+        "expect_substr": "advisory lock",
+        "version_table_absent": "t"
+      }
+    },
+    {
+      "case": "checksum_tamper_nonappend_reorder",
+      "data": {
+        "apply_ok_rc": 0,
+        "tamper_rc": 1,
+        "tamper_err": "mall migrate: checksum mismatch for 0001_a: recorded 714c1a9593abc53e58df2d03c34c02112f033aa3a91c503a0891ed3a87203f07, on disk 7a54ba2e701c7a1635712966f213e52721d09b51d9b50566300788361f1925ac",
+        "deleted_applied_file_rc": 1,
+        "deleted_applied_file_err": "mall migrate: applied migration 0002_b is missing on disk; migration history is append-only",
+        "extra_db_version_rc": 1,
+        "extra_db_version_err": "mall migrate: applied migration 0003_ghost is missing on disk; migration history is append-only"
+      }
+    },
+    {
+      "case": "preconditions_and_sec_guards",
+      "data": {
+        "unregistered_mall_rc": 1,
+        "unregistered_mall_err": "mall migrate: schema mall exists but no migration is registered in mall_meta.schema_migrations; refusing to migrate a non-empty database",
+        "preexist_intact_no_ver_rows": "t",
+        "tcp_host_rc": 2,
+        "tcp_host_err": "mall migrate: refusing to connect to \"127.0.0.1\": this build has no TLS backend (sqlx tls-none), so only a Unix socket directory is accepted (PGHOST must be an absolute path); SQL and passwords must never travel in cleartext over TCP",
+        "symlink_rc": 1,
+        "symlink_err": "mall migrate: migration entry 0001_link.sql is a symbolic link; migrations must be regular files inside the migrations directory",
+        "symlink_residue_absent": "t"
+      }
+    },
+    {
+      "case": "advisory_lock_external_holder_fail_fast",
+      "data": {
+        "rc": 1,
+        "elapsed_s": 0.027,
+        "err": "mall migrate: could not acquire the session advisory lock 5566814505306769735; another migration is running",
+        "schemas_created_during_lock": "0"
+      }
+    },
+    {
+      "case": "advisory_lock_concurrent_two_migrates",
+      "data": {
+        "lock_holder_observed": "",
+        "p1_rc": 0,
+        "p1_elapsed_s": 3.057,
+        "p1_out": "mall migrate: target host=/tmp/dba02-work/sock_mf port=55724 database=db_conc user=trae server=17.12 (Debian 17.12-0+deb13u1) advisory_lock_key=5566814505306769735\nmall migrate: applied 0001_slow (checksum 03b1ad6ba1c3554630617f92931a35c298255908c49d9fb8bf1b3cf62d5860c5, 3006 ms)\nmall migrate: applied 1 migration(s)",
+        "p2_rc": 1,
+        "p2_elapsed_s": 0.021,
+        "p2_err": "mall migrate: could not acquire the session advisory lock 5566814505306769735; another migration is running",
+        "t_conc_rows_and_version_rows": "1000|1"
+      }
+    }
+  ]
+}
