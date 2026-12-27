@@ -1,0 +1,19 @@
+== .npmrc content ==
+registry=https://registry.npmjs.org/
+ls: cannot access 'web/.npmrc': 没有那个文件或目录
+== pnpm config registry (default env vs unset NPM_CONFIG_REGISTRY) ==
+https://registry.npmmirror.com
+https://registry.npmjs.org/
+pnpm install --frozen-lockfile exit=0
+== zero diff vs 8fdd05b5 (Cargo.toml/Cargo.lock/package.json/pnpm-lock.yaml) ==
+git diff exit=0
+== Cargo.lock sources ==
+source = "registry+https://github.com/rust-lang/crates.io-index"
+== pnpm lockfile non-integrity URL/git/tarball entries ==
+grep exit=1 (1 = none)
+packages=320 integrity_entries=320
+== versions ==
+rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+v22.23.4
+10.12.4
+psql (PostgreSQL) 17.12 (Debian 17.12-0+deb13u1)

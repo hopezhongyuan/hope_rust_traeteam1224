@@ -1,0 +1,11 @@
+check-embedded: missing binary /tmp/sec02-embed-ev/no-bin
+T1 missing binary exit=1
+check-embedded: missing embedded assets: a.js
+T2 empty binary exit=1
+check-embedded: OK (1 web/dist files embedded in /tmp/sec02-embed-ev/bin)
+T3 matching binary exit=0
+check-embedded: missing embedded assets: b.js
+T4 unembedded file exit=1
+check-embedded: no files under /tmp/sec02-embed-ev/empty-dist
+T5 empty dist exit=1
+T6 web-check with failing pnpm exit=42 (expected 42), ALL_GATES_PASSED_count=0

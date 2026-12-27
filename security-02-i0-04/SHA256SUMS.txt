@@ -1,0 +1,11 @@
+647665c040118193011517a3a8c1760f507d1909f0096b8e629d25d85ccc9f18     21811  I0-04-Security-02-signoff.md
+e50005819c628ad4f8827d2a069d5e1d591606975d2c5623c7391595d18c3a11      2080  evidence/00-artifact-and-tree-verification.txt
+4982d0e7b0bbe332396c89e58c960017003c08140fa17ee33ff1525b73cb4e0e      1967  evidence/01-workflow-supply-chain.txt
+438d857874b6b497928dec89061bcb64a6b0cebac2e9621a7674302d7701f06d       734  evidence/02-dependencies.txt
+b4b329782e1d8676fbfb7b34acf406fbd79d92692eb4eda668bd9c67924aaef8      2671  evidence/03-full-gate-summaries.txt
+54054ab9beda390f3b1450c0158b40b1754c1c728734646eccc55654d112ddaa       486  evidence/04-scripts-fail-closed-negative.txt
+9e979f056248df7b2ac6ad874515acd99c306e852127624bc06710a22c00717b      1548  evidence/05-expected-catalog-dictionary-check.txt
+0f6cc989cb4ccb7dc8f240bcbe2e8f5ef84adf115f14a6fcd5c5a233cb720b22       656  evidence/06-build-support-injection.txt
+82b9f1d9ed27893edd9570a8032bc316061c188e788eef73025973d4e0b5adb5      1143  evidence/07-k6-inspect.log
+25acd6359609bdda11adff24981cb2df7305f2fa38e53f27556e07dc5688ed95      2160  evidence/mall-verify-repro.log
+5588e161891a391dc3d6e5ea2688def79ca97447bcef11ad3723d06bc0720acb      7362  evidence/mall_verify_repro.py

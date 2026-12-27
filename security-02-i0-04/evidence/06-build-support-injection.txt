@@ -1,0 +1,10 @@
+== 16 hostile string literals roundtrip via rustc ==
+ROUNDTRIP_OK 16 cases
+rtbin exit=0
+== end-to-end cargo build & unit tests with hostile filenames under web/dist/assets/ ==
+test result: ok. 58 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+Generated literal forms verified earlier from web_assets_gen.rs (exact captured lines):
+("/assets/new\nline-evil.js", EmbeddedAsset { ... })
+("/assets/quo\"te-evil.js", EmbeddedAsset { ... })
+("/assets/back\\slash-evil.js", EmbeddedAsset { ... })
+5 hostile URLs exact bytes present in binary; symlink to outside secret NOT embedded (secret marker absent); unit tests 58 passed exit 0.

@@ -1,0 +1,38 @@
+== actionlint (offline built from cached source github.com/rhysd/actionlint@v1.7.7) ==
+actionlint exit=0
+== all uses: lines ==
+39:      - uses: actions/checkout@v4
+42:        uses: pnpm/action-setup@v4
+47:        uses: actions/setup-node@v4
+78:        uses: actions/upload-artifact@v4
+90:      - uses: actions/checkout@v4
+96:        uses: pnpm/action-setup@v4
+101:        uses: actions/setup-node@v4
+137:      - uses: actions/checkout@v4
+150:        uses: actions/cache@v4
+215:      - uses: actions/checkout@v4
+218:        uses: pnpm/action-setup@v4
+223:        uses: actions/setup-node@v4
+244:        uses: actions/cache@v4
+== permissions / triggers ==
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+  pull_request:
+
+permissions:
+  contents: read
+
+== secrets / pull_request_target / || true searches ==
+grep secrets exit=1 (1 = none)
+grep pull_request_target exit=1 (1 = none)
+.github/workflows/ci.yml:3:# I0-04 冻结口径：GitHub Actions 四组门禁，全部步骤 fail-closed（不使用 `|| true`）。
+== ON_ERROR_STOP in ci.yml ==
+189:          psql -X -q -v ON_ERROR_STOP=1 -1 -f db/migrations/0001_baseline_v1_3.sql
+190:          psql -X -q -v ON_ERROR_STOP=1 -f docs/baseline/BL-1/B2B-Verify.sql
+191:          tables="$(psql -X -q -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='mall'")"
+192:          columns="$(psql -X -q -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='mall'")"
+193:          forced="$(psql -X -q -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='mall' AND c.relkind='r' AND c.relrowsecurity AND c.relforcerowsecurity")"
+194:          roles="$(psql -X -q -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('mall_buyer','mall_supplier','mall_admin','mall_finance','mall_jobs','mall_callback','mall_command') AND NOT rolcanlogin")"

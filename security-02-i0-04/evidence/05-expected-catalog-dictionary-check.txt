@@ -1,0 +1,45 @@
+dictionary_tables=70 expected_tables=70 table_sets_equal=True
+dictionary_columns_incl_public=571 expected_columns=571 column_sets_equal=True
+roles_expected=['mall_admin', 'mall_buyer', 'mall_callback', 'mall_command', 'mall_finance', 'mall_jobs', 'mall_supplier']
+headers={'tables': '70', 'columns': '571', 'roles': '7', 'rls_enabled': '70', 'rls_forced': '70'}
+== deterministic sample (seed=20261227, n=40) ==
+1. applications.applicant_id MATCH
+2. cart_lines.id MATCH
+3. cart_lines.version MATCH
+4. categories.id MATCH
+5. checkout_previews.buyer_id MATCH
+6. collection_changes.reason MATCH
+7. commissions.id MATCH
+8. companies.created_at MATCH
+9. content.slug MATCH
+10. entries.amount MATCH
+11. fund_attempts.provider_ref MATCH
+12. holds.released_by MATCH
+13. inbox.created_at MATCH
+14. inquiries.attachment_ids MATCH
+15. inquiries.merchant_id MATCH
+16. inquiries.round_no MATCH
+17. inquiry_lines.created_at MATCH
+18. journals.id MATCH
+19. markets.id MATCH
+20. merchants.created_at MATCH
+21. migration_review.created_at MATCH
+22. order_events.reason MATCH
+23. orders.account_id MATCH
+24. orders.method MATCH
+25. orders.reconciliation_id MATCH
+26. outbox.event_key MATCH
+27. payouts.currency MATCH
+28. quote_lines.unit_price MATCH
+29. receipts.amount MATCH
+30. refunds.case_id MATCH
+31. refunds.external_ref MATCH
+32. refunds.request_key MATCH
+33. roles.created_at MATCH
+34. routes.id MATCH
+35. snapshots.created_at MATCH
+36. snapshots.order_id MATCH
+37. stock.created_at MATCH
+38. stores.id MATCH
+39. stores.profile MATCH
+40. tokens.user_id MATCH

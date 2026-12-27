@@ -1,0 +1,36 @@
+UTC generated: 2026-12-27T09:30:27Z
+== bundle sha256 ==
+2cb7a3bda686cc0eefad31e52804e7866fac8987893791664783d2cc023e0035  /home/trae/b2b/patches/i0-04/0001-feat-i0-04-ci.patch
+03b790e096305a77c87dd6090b204f44c8300e2a1705a4c0b68594815635d879  /home/trae/b2b/patches/i0-04/i0-04-ci.bundle
+7c5924f41d3bd5cd9a540905b0f2e4e659b3b2d17a8d1f88ae3d7e17437aa8db  /home/trae/b2b/patches/i0-04/i0-04-ci-full.bundle
+e88c2fdebba11c8094b38ebca13990e62ef4a36d0c7560d3306e1d663be8920e  /home/trae/b2b/patches/i0-04/MANIFEST.txt
+== incremental bundle verify ==
+/home/trae/b2b/patches/i0-04/i0-04-ci.bundle 可以
+这个归档包中含有这个引用：
+99def6a1c1e83fa87c164690715dfaf018757f7a refs/heads/feat/i0-04-ci
+这个归档包需要这个引用：
+8fdd05b5fc0e96a1b94bf089eed863bd1dd43f0e 
+该归档包使用的哈希算法：sha1
+== candidate / parent / tree ==
+99def6a1c1e83fa87c164690715dfaf018757f7a
+8fdd05b5fc0e96a1b94bf089eed863bd1dd43f0e
+438ba3d6cef283c5f40799167b0fbc36f1792bbc
+== diff stat vs 8fdd05b5 ==
+ 23 files changed, 2559 insertions(+), 37 deletions(-)
+== patch reconstruction ==
+0001 patch on 8fdd05b5 write-tree = 438ba3d6cef283c5f40799167b0fbc36f1792bbc (measured earlier)
+git apply --check --reverse on 99def6a = exit 0 (measured earlier)
+== preflight.sh ==
+Get:141 https://deb.debian.org/debian trixie/main amd64 libgpg-error0 amd64 1.51-4 [82.1 kB]
+Get:146 https://deb.debian.org/debian trixie/main amd64 libpq5 amd64 17.12-0+deb13u1 [236 kB]
+Get:150 https://deb.debian.org/debian trixie/main amd64 postgresql-client-17 amd64 17.12-0+deb13u1 [2,067 kB]
+Get:151 https://deb.debian.org/debian trixie/main amd64 postgresql-17 amd64 17.12-0+deb13u1 [16.8 MB]
+rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+cargo 1.85.1 (d73d2caf9 2024-12-31)
+pg_ctl (PostgreSQL) 17.12 (Debian 17.12-0+deb13u1)
+psql (PostgreSQL) 17.12 (Debian 17.12-0+deb13u1)
+[1m[36mnote[0m[1m:[0m see more `Cargo.toml` keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+H27_PASS
+正在等待服务器关闭.... 完成
+服务器已停止
+H27_PASS
