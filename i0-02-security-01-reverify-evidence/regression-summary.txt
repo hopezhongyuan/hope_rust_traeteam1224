@@ -1,0 +1,13 @@
+Candidate f006918f04a3dacc4604dbdca34405b62fad10b3 (parent d8932ac) regression checks:
+preflight.sh: rc=0, H27_PASS
+cargo fmt --all -- --check: rc=0
+cargo clippy --offline --locked --workspace --all-targets -- -D warnings: rc=0
+cargo test --offline --locked --workspace (default parallel): rc=0, 32+13+9+1+1+1 = 57 passed, 0 failed
+cargo test --offline --locked --workspace -- --test-threads=1: rc=0, 57 passed, 0 failed (same 57 tests)
+ops/ci/check-baseline.sh: rc=0 (37 files OK)
+Cargo.lock git diff vs d8932ac: empty (unchanged; sha256 4e2b6fef188dc878b93896ffd2977bdc87636e5e20fe428859e06f84be9dc4ca)
+Cargo.toml sqlx: "=0.8.6" default-features=false features=[postgres,runtime-tokio,tls-none] (comment-only diff); sha2 "=0.10.9"
+Lockfile grep for rustls/native-tls/openssl/tls/ring packages: 0 hits.
+Secret scans (private keys, postgres://user:pass@, ghp_/sk_ tokens, .env history): 0 hits.
+0001_baseline_v1_3.sql sha256: 320c69cd4f8bc7cd9caff52dc9cb6d7e951187087fd01688adfd2a0e930915a8 (unchanged).
+Live baseline apply as non-superuser CREATEROLE mig: rc=0; 7 NOLOGIN roles flags OK; 70 RLS enable+force; buyer no-context orders=0; B2B-Verify.sql rc=0.
