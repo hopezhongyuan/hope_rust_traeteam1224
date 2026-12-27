@@ -802,8 +802,8 @@ mod tests {
             let (status, _) = serve(router.clone(), host, "/").await;
             assert_eq!(status, StatusCode::NOT_FOUND, "非法端口 {host} 必须拒绝");
         }
-        // 合法端口照常放行
-        let (status, _) = serve(router, "buyer.test:8443", "/").await;
-        assert_eq!(status, StatusCode::OK);
+        // 合法端口照常放行（用 API 占位路由，避免依赖 web/dist 是否已嵌入）
+        let (status, _) = serve(router, "buyer.test:8443", "/api/v1/buyer/skeleton").await;
+        assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
     }
 }

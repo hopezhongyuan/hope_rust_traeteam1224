@@ -151,7 +151,8 @@
 
 - 分支 `feat/i0-04-ci`（自 `8fdd05b5` / feat/i0-03-web HEAD 新建）；未改基线文档、迁移文件、`docs/baseline`，未新增 Rust 生产依赖，未接入真实 GitHub 仓库或触发远程流水线。
 - `.github/workflows/ci.yml`：四组作业（前端、Rust、基线与契约校验、嵌入校验）；PostgreSQL 17 service container 每作业独立声明；每个迁移/verify 集成测试另起独立临时集群（0001 的 7 个角色集群共享，同集群第二个 mall 库必失败）；缓存 pnpm store（setup-node cache: pnpm）与 cargo registry；全部步骤 fail-closed。
-- `mall verify`：嵌入只读 `B2B-Verify.sql` 直接执行（不嵌套事务，脚本自带 BEGIN…ROLLBACK），随后按 `db/verify/expected_catalog.txt` 做目录比对（70 表 / 571 字段 / 7 角色 / 70 表 RLS+FORCE）；退出码 0 通过 / 1 脚本失败 / 2 配置错误 / 3 目录不一致。隔离临时 PG17 实测：正常库 0、改坏字段名 3、空库 1。
+- `mall verify`：嵌入只读 `B2B-Verify.sql` 直接执行（不嵌套事务，脚本自带 BEGIN…ROLLBACK），随后按 `db/verify/expected_catalog.txt` 做目录比对（70 表 / 571 列定义 / 451 约束 / 135 策略全量定义 / 7 角色 / 70 表 RLS+FORCE / 291 表级授权 / 14 列级授权，含列类型与默认值）；退出码 0 通过 / 1 脚本失败 / 2 配置错误 / 3 目录不一致。隔离临时 PG17 实测：正常库 0、改坏字段名 3、空库 1；策略改写/删策略/收回授权/缩窄列类型/删约束五种篡改均 exit 3 并精确报出条目。**清单格式扩展待 DBA-01 独立复核**。
 - `ops/perf/k6/`：商品读取 2,000 QPS P95≤200ms、搜索 300 QPS P95≤500ms、建单 100 TPS P95≤500ms、混合 60 分钟 1,000/150/50 四份脚本骨架与 README；仅 `k6 inspect` 确认可加载，本轮未压测、未产生性能结论。
 - 技术债清理：根 `.npmrc` 固定 npmjs registry；`hosts.ts` 默认参数只显式读取三个 `VITE_*_HOST` 键（新增构建产物内联范围测试证明未声明 `VITE_*` 不进入产物）；Vite dev server 绑定 `127.0.0.1`；`build.rs` 对生成 URL 做 Rust 字符串字面量转义并新增含引号文件名单元测试。
-- 门禁：`ops/ci/web-check.sh` 全绿（web 103 测试；Rust 87 测试含 13 迁移 + 4 verify 集成；嵌入 11 个文件字节校验）；`actionlint v1.7.7` 静态校验 0 问题。GitHub Actions 未在沙箱真跑，未声称流水线通过。
+- 门禁：`ops/ci/web-check.sh` 全绿（web 106 测试；Rust 95 测试含 13 迁移 + 9 verify 集成；嵌入 11 个文件字节校验，并拒绝 0 字节资源）；`actionlint v1.7.7` 静态校验 0 问题。GitHub Actions 未在沙箱真跑，未声称流水线通过。
+- Security-02 复验整改（同一分支新增单提交）：`mall verify` 纳入策略全量定义（角色/命令/USING/WITH CHECK）、表级与列级 ACL、列类型/默认值/约束；`.github/workflows/ci.yml` 13 处 `uses:` 全部固定 40 位 commit SHA；`.npmrc` 移至 `web/.npmrc`（实测 `NPM_CONFIG_REGISTRY` 环境变量优先级更高，已加校验与 README 结论）；`check-embedded.sh` 拒绝 0 字节资源；修正 `http` 测试对 `web/dist` 的非必要依赖以支持干净检出跑 `cargo test`。

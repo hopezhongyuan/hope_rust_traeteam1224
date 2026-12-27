@@ -29,9 +29,20 @@ if not assets:
     print(f"check-embedded: no files under {dist}", file=sys.stderr)
     sys.exit(1)
 missing = []
+empty = []
 for asset in assets:
-    if binary.find(asset.read_bytes()) == -1:
+    body = asset.read_bytes()
+    if len(body) == 0:
+        empty.append(str(asset.relative_to(dist)))
+        continue
+    if binary.find(body) == -1:
         missing.append(str(asset.relative_to(dist)))
+if empty:
+    print(
+        "check-embedded: empty asset files are not accepted: " + ", ".join(empty),
+        file=sys.stderr,
+    )
+    sys.exit(1)
 if missing:
     print("check-embedded: missing embedded assets: " + ", ".join(missing), file=sys.stderr)
     sys.exit(1)

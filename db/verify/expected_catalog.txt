@@ -1,655 +1,1553 @@
-# mall verify 期望目录清单（冻结基线 db/migrations/0001_baseline_v1_3.sql 实测生成，禁止手改）
-# 生成环境：PostgreSQL 17；口径：70 表 / 571 字段 / 7 角色 / 70 表 ENABLE+FORCE RLS
-tables 70
-columns 571
-roles 7
-rls_enabled 70
-rls_forced 70
-role mall_admin
-role mall_buyer
-role mall_callback
-role mall_command
-role mall_finance
-role mall_jobs
-role mall_supplier
-table accounts
-table addresses
-table allocations
-table applications
-table approvals
-table attempts
-table audit
-table bank_instructions
-table buyers
-table cart_lines
-table carts
-table case_decisions
-table cases
-table categories
-table checkout_previews
-table collection_changes
-table commissions
-table companies
-table content
-table delivery
-table differences
-table disputes
-table entries
-table files
-table freight
-table fund_attempts
-table holds
-table idempotency
-table inbox
-table inquiries
-table inquiry_lines
-table journals
-table markets
-table members
-table merchants
-table messages
-table migration_review
-table notifications
-table offers
-table order_events
-table order_lines
-table orders
-table outbox
-table payout_items
-table payouts
-table products
-table quote_lines
-table quote_versions
-table receipts
-table refunds
-table reservations
-table return_checks
-table returns_unmatched
-table revisions
-table roles
-table routes
-table sessions
-table shipments
-table skus
-table snapshots
-table statement_imports
-table statements
-table stock
-table stock_moves
-table stores
-table tiers
-table tokens
-table user_roles
-table users
-table verifications
-column accounts.created_at
-column accounts.enabled
-column accounts.entity_id
-column accounts.external_ref
-column accounts.id
-column accounts.provider
-column addresses.address_cipher
-column addresses.buyer_id
-column addresses.country
-column addresses.created_at
-column addresses.id
-column addresses.version
-column allocations.account_id
-column allocations.amount
-column allocations.created_at
-column allocations.currency
-column allocations.id
-column allocations.order_id
-column allocations.receipt_id
-column applications.applicant_id
-column applications.business_profile
-column applications.created_at
-column applications.evidence
-column applications.id
-column applications.market_id
-column applications.merchant_id
-column applications.reason
-column applications.reviewer_id
-column applications.state
-column applications.version
-column approvals.action
-column approvals.checker_id
-column approvals.consumed_at
-column approvals.created_at
-column approvals.evidence_ids
-column approvals.id
-column approvals.maker_id
-column approvals.reason
-column approvals.target_id
-column approvals.version
-column attempts.attempt_no
-column attempts.created_at
-column attempts.id
-column attempts.order_id
-column attempts.provider_ref
-column attempts.request_key
-column attempts.state
-column audit.action
-column audit.actor_id
-column audit.changes
-column audit.created_at
-column audit.id
-column audit.reason
-column audit.request_id
-column audit.target
-column bank_instructions.beneficiary_cipher
-column bank_instructions.created_at
-column bank_instructions.id
-column bank_instructions.order_id
-column bank_instructions.proof_id
-column bank_instructions.reference
-column buyers.company_id
-column buyers.created_at
-column buyers.id
-column buyers.user_id
-column cart_lines.cart_id
-column cart_lines.created_at
-column cart_lines.id
-column cart_lines.qty
-column cart_lines.sku_id
-column cart_lines.version
-column carts.buyer_id
-column carts.created_at
-column carts.id
-column case_decisions.actor_id
-column case_decisions.appeal_until
-column case_decisions.case_id
-column case_decisions.created_at
-column case_decisions.id
-column case_decisions.is_final
-column case_decisions.outcome
-column case_decisions.reason
-column case_decisions.stage
-column cases.created_at
-column cases.due_at
-column cases.evidence
-column cases.id
-column cases.order_id
-column cases.reason
-column cases.requested
-column cases.requested_parts
-column cases.state
-column categories.attributes
-column categories.code
-column categories.created_at
-column categories.enabled
-column categories.id
-column categories.parent_id
-column categories.title
-column checkout_previews.buyer_id
-column checkout_previews.created_at
-column checkout_previews.expires_at
-column checkout_previews.id
-column checkout_previews.merchant_id
-column checkout_previews.payload
-column checkout_previews.version
-column collection_changes.checker_id
-column collection_changes.created_at
-column collection_changes.decision
-column collection_changes.id
-column collection_changes.maker_id
-column collection_changes.merchant_id
-column collection_changes.new_mask
-column collection_changes.old_mask
-column collection_changes.provider_account_ref
-column collection_changes.reason
-column collection_changes.review_reason
-column collection_changes.reviewed_at
-column collection_changes.version
-column commissions.basis
-column commissions.created_at
-column commissions.effective_at
-column commissions.id
-column commissions.merchant_id
-column commissions.rate_bp
-column companies.contact_cipher
-column companies.country
-column companies.created_at
-column companies.id
-column companies.legal_name
-column companies.reg_no
-column content.body
-column content.created_at
-column content.ends_at
-column content.id
-column content.kind
-column content.locale
-column content.slug
-column content.starts_at
-column content.version
-column delivery.attempts
-column delivery.available_at
-column delivery.created_at
-column delivery.event_id
-column delivery.id
-column delivery.lease_token
-column delivery.recipient
-column delivery.state
-column delivery.target
-column differences.account_id
-column differences.batch_no
-column differences.created_at
-column differences.id
-column differences.internal_ref
-column differences.reason
-column differences.resolution
-column differences.state
-column differences.statement_id
-column disputes.amount
-column disputes.assignee_id
-column disputes.created_at
-column disputes.evidence
-column disputes.external_key
-column disputes.id
-column disputes.journal_id
-column disputes.kind
-column disputes.liable_party
-column disputes.order_id
-column disputes.parent_id
-column disputes.resolved_at
-column disputes.state
-column entries.account_code
-column entries.amount
-column entries.created_at
-column entries.currency
-column entries.id
-column entries.journal_id
-column entries.side
-column files.bytes
-column files.created_at
-column files.id
-column files.merchant_id
-column files.mime
-column files.object_key
-column files.owner_id
-column files.scan_state
-column freight.base_fee
-column freight.base_g
-column freight.created_at
-column freight.id
-column freight.merchant_id
-column freight.mode
-column freight.route_id
-column freight.step_fee
-column freight.step_g
-column freight.version
-column fund_attempts.attempt_no
-column fund_attempts.created_at
-column fund_attempts.evidence
-column fund_attempts.finished_at
-column fund_attempts.id
-column fund_attempts.payout_id
-column fund_attempts.provider_ref
-column fund_attempts.refund_id
-column fund_attempts.request_key
-column fund_attempts.return_id
-column fund_attempts.state
-column holds.created_at
-column holds.id
-column holds.opened_by
-column holds.order_id
-column holds.product_id
-column holds.reason
-column holds.release_reason
-column holds.released_at
-column holds.released_by
-column holds.scope
-column holds.source_key
-column idempotency.actor_id
-column idempotency.created_at
-column idempotency.digest
-column idempotency.expires_at
-column idempotency.id
-column idempotency.operation
-column idempotency.request_key
-column idempotency.result
-column inbox.account_id
-column inbox.available_at
-column inbox.created_at
-column inbox.event_key
-column inbox.id
-column inbox.payload
-column inbox.state
-column inquiries.attachment_ids
-column inquiries.buyer_id
-column inquiries.created_at
-column inquiries.current_quote
-column inquiries.destination
-column inquiries.due_at
-column inquiries.expected_at
-column inquiries.id
-column inquiries.merchant_id
-column inquiries.note
-column inquiries.purpose
-column inquiries.response_since
-column inquiries.round_no
-column inquiries.state
-column inquiry_lines.created_at
-column inquiry_lines.id
-column inquiry_lines.inquiry_id
-column inquiry_lines.locked_price
-column inquiry_lines.merchant_id
-column inquiry_lines.qty
-column inquiry_lines.sku_id
-column journals.book
-column journals.created_at
-column journals.event_key
-column journals.id
-column journals.memo
-column journals.order_id
-column journals.posting_tx
-column journals.reversal_id
-column markets.admission
-column markets.country
-column markets.created_at
-column markets.effective_at
-column markets.id
-column markets.rules
-column markets.version
-column members.created_at
-column members.enabled
-column members.id
-column members.merchant_id
-column members.role_code
-column members.user_id
-column merchants.collection_ready
-column merchants.company_id
-column merchants.created_at
-column merchants.id
-column merchants.state
-column messages.author_id
-column messages.body
-column messages.created_at
-column messages.file_id
-column messages.id
-column messages.inquiry_id
-column migration_review.created_at
-column migration_review.id
-column migration_review.origin_table
-column migration_review.reason
-column migration_review.resolution
-column migration_review.reviewed_at
-column migration_review.reviewed_by
-column migration_review.row_id
-column notifications.content
-column notifications.created_at
-column notifications.event_id
-column notifications.id
-column notifications.read_at
-column notifications.target_path
-column notifications.user_id
-column offers.created_at
-column offers.grams
-column offers.id
-column offers.moq
-column offers.product_id
-column offers.revision_id
-column offers.sku_id
-column offers.spec
-column offers.step
-column offers.unit
-column order_events.actor_id
-column order_events.change_set
-column order_events.created_at
-column order_events.id
-column order_events.order_id
-column order_events.reason
-column order_events.version
-column order_lines.amount
-column order_lines.created_at
-column order_lines.description
-column order_lines.id
-column order_lines.merchant_id
-column order_lines.order_id
-column order_lines.qty
-column order_lines.sku_id
-column order_lines.unit_price
-column orders.account_id
-column orders.buyer_id
-column orders.case_state
-column orders.commission_id
-column orders.completed_at
-column orders.created_at
-column orders.currency
-column orders.delivery_due_at
-column orders.exclusion
-column orders.expires_at
-column orders.freight
-column orders.goods
-column orders.id
-column orders.merchant_id
-column orders.method
-column orders.order_no
-column orders.payment_state
-column orders.preview_id
-column orders.quote_id
-column orders.reconciliation_id
-column orders.route_id
-column orders.settlement_state
-column orders.ship_due_at
-column orders.shipping_state
-column orders.state
-column orders.tax
-column orders.total
-column orders.verifying_since
-column orders.version
-column outbox.aggregate_id
-column outbox.created_at
-column outbox.event_key
-column outbox.event_type
-column outbox.id
-column outbox.payload
-column outbox.version
-column payout_items.adjustment_key
-column payout_items.amount
-column payout_items.created_at
-column payout_items.id
-column payout_items.merchant_id
-column payout_items.order_id
-column payout_items.payout_id
-column payout_items.voided_at
-column payouts.amount
-column payouts.cancel_reason
-column payouts.cancelled_at
-column payouts.cancelled_by
-column payouts.created_at
-column payouts.currency
-column payouts.external_ref
-column payouts.id
-column payouts.merchant_id
-column payouts.request_key
-column payouts.state
-column products.category_id
-column products.created_at
-column products.id
-column products.merchant_id
-column products.published_id
-column products.state
-column quote_lines.created_at
-column quote_lines.id
-column quote_lines.merchant_id
-column quote_lines.moq_override
-column quote_lines.qty
-column quote_lines.quote_id
-column quote_lines.sku_id
-column quote_lines.unit_price
-column quote_versions.buyer_id
-column quote_versions.created_at
-column quote_versions.expires_at
-column quote_versions.freight
-column quote_versions.goods
-column quote_versions.id
-column quote_versions.inquiry_id
-column quote_versions.merchant_id
-column quote_versions.round_no
-column quote_versions.tax
-column quote_versions.terms
-column quote_versions.version
-column receipts.account_id
-column receipts.amount
-column receipts.created_at
-column receipts.currency
-column receipts.evidence_ids
-column receipts.external_tx
-column receipts.id
-column receipts.maker_id
-column receipts.payer_cipher
-column receipts.received_at
-column receipts.reference
-column receipts.state
-column refunds.case_id
-column refunds.created_at
-column refunds.external_ref
-column refunds.freight
-column refunds.goods
-column refunds.id
-column refunds.order_id
-column refunds.request_key
-column refunds.state
-column refunds.tax
-column reservations.created_at
-column reservations.id
-column reservations.order_id
-column reservations.qty
-column reservations.sku_id
-column reservations.state
-column return_checks.case_id
-column return_checks.created_at
-column return_checks.evidence
-column return_checks.id
-column return_checks.inspected_by
-column return_checks.inspection_ref
-column return_checks.order_id
-column return_checks.qty
-column return_checks.sku_id
-column returns_unmatched.created_at
-column returns_unmatched.evidence
-column returns_unmatched.id
-column returns_unmatched.receipt_id
-column returns_unmatched.request_key
-column returns_unmatched.state
-column revisions.content
-column revisions.created_at
-column revisions.id
-column revisions.mode
-column revisions.origin
-column revisions.product_id
-column revisions.reason
-column revisions.reviewer_id
-column revisions.state
-column revisions.title
-column revisions.version
-column roles.code
-column roles.created_at
-column roles.id
-column roles.permissions
-column routes.created_at
-column routes.destination
-column routes.enabled
-column routes.id
-column routes.ship_from
-column routes.tax_rule
-column routes.terms
-column routes.version
-column sessions.audience
-column sessions.created_at
-column sessions.expires_at
-column sessions.id
-column sessions.revoked_at
-column sessions.token_hash
-column sessions.user_id
-column shipments.carrier
-column shipments.created_at
-column shipments.id
-column shipments.order_id
-column shipments.received_at
-column shipments.shipped_at
-column shipments.tracking
-column skus.code
-column skus.created_at
-column skus.enabled
-column skus.id
-column skus.merchant_id
-column skus.product_id
-column snapshots.address_cipher
-column snapshots.created_at
-column snapshots.id
-column snapshots.order_id
-column snapshots.rate_bp
-column snapshots.schema_version
-column snapshots.terms
-column statement_imports.account_id
-column statement_imports.batch_no
-column statement_imports.created_at
-column statement_imports.file_id
-column statement_imports.id
-column statement_imports.lines
-column statement_imports.maker_id
-column statement_imports.reconciled_at
-column statement_imports.status
-column statement_imports.unresolved
-column statements.account_id
-column statements.amount
-column statements.batch_no
-column statements.created_at
-column statements.currency
-column statements.external_tx
-column statements.id
-column statements.import_id
-column statements.kind
-column statements.line_no
-column stock.created_at
-column stock.id
-column stock.merchant_id
-column stock.on_hand
-column stock.reserved
-column stock.sku_id
-column stock_moves.action
-column stock_moves.created_at
-column stock_moves.delta_hand
-column stock_moves.delta_reserved
-column stock_moves.id
-column stock_moves.reason
-column stock_moves.sku_id
-column stock_moves.source_id
-column stores.created_at
-column stores.id
-column stores.merchant_id
-column stores.profile
-column stores.slug
-column stores.title
-column tiers.created_at
-column tiers.id
-column tiers.min_qty
-column tiers.offer_id
-column tiers.unit_price
-column tokens.created_at
-column tokens.expires_at
-column tokens.id
-column tokens.purpose
-column tokens.token_hash
-column tokens.used_at
-column tokens.user_id
-column user_roles.created_at
-column user_roles.id
-column user_roles.role_id
-column user_roles.user_id
-column users.created_at
-column users.email
-column users.id
-column users.mfa_ref
-column users.password_hash
-column users.state
-column users.verified_at
-column verifications.checker_id
-column verifications.created_at
-column verifications.decision
-column verifications.evidence
-column verifications.id
-column verifications.maker_id
-column verifications.receipt_id
+# mall verify 目录基线（表 / 列定义 / 约束 / 策略 / RLS / 表级与列级 ACL）
+# 生成依据：db/migrations/0001_baseline_v1_3.sql 在 PostgreSQL 17.12 迁移后的 mall schema 实测导出（2026-12-27）
+# 口径：70 表 / 571 列 / 451 约束 / 135 策略 / 7 角色 / 70 表 ENABLE+FORCE RLS / 291 表级授权 / 14 列级授权
+# 注意：本文件格式已由 I0-04 扩展（列类型/约束/策略/ACL），**待 DBA-01 独立复核**；复核前不得据此改动基线。
+# 授权清单已排除迁移执行者（表 owner）自身 ACL，避免环境 owner 差异误报；其余授权按 表/列/被授予角色/权限/可转授 全量比对。
+tables	70
+columns	571
+roles	7
+rls_enabled	70
+rls_forced	70
+constraints	451
+policies	135
+table_grants	291
+column_grants	14
+role	mall_admin
+role	mall_buyer
+role	mall_callback
+role	mall_command
+role	mall_finance
+role	mall_jobs
+role	mall_supplier
+table	accounts
+table	addresses
+table	allocations
+table	applications
+table	approvals
+table	attempts
+table	audit
+table	bank_instructions
+table	buyers
+table	cart_lines
+table	carts
+table	case_decisions
+table	cases
+table	categories
+table	checkout_previews
+table	collection_changes
+table	commissions
+table	companies
+table	content
+table	delivery
+table	differences
+table	disputes
+table	entries
+table	files
+table	freight
+table	fund_attempts
+table	holds
+table	idempotency
+table	inbox
+table	inquiries
+table	inquiry_lines
+table	journals
+table	markets
+table	members
+table	merchants
+table	messages
+table	migration_review
+table	notifications
+table	offers
+table	order_events
+table	order_lines
+table	orders
+table	outbox
+table	payout_items
+table	payouts
+table	products
+table	quote_lines
+table	quote_versions
+table	receipts
+table	refunds
+table	reservations
+table	return_checks
+table	returns_unmatched
+table	revisions
+table	roles
+table	routes
+table	sessions
+table	shipments
+table	skus
+table	snapshots
+table	statement_imports
+table	statements
+table	stock
+table	stock_moves
+table	stores
+table	tiers
+table	tokens
+table	user_roles
+table	users
+table	verifications
+column	accounts.created_at	timestamp with time zone	true	now()
+column	accounts.enabled	boolean	true	-
+column	accounts.entity_id	uuid	true	-
+column	accounts.external_ref	text	true	-
+column	accounts.id	uuid	true	gen_random_uuid()
+column	accounts.provider	text	true	-
+column	addresses.address_cipher	text	true	-
+column	addresses.buyer_id	uuid	true	-
+column	addresses.country	character varying(2)	true	-
+column	addresses.created_at	timestamp with time zone	true	now()
+column	addresses.id	uuid	true	gen_random_uuid()
+column	addresses.version	bigint	true	-
+column	allocations.account_id	uuid	true	-
+column	allocations.amount	bigint	true	-
+column	allocations.created_at	timestamp with time zone	true	now()
+column	allocations.currency	character varying(3)	true	-
+column	allocations.id	uuid	true	gen_random_uuid()
+column	allocations.order_id	uuid	true	-
+column	allocations.receipt_id	uuid	true	-
+column	applications.applicant_id	uuid	true	-
+column	applications.business_profile	jsonb	false	-
+column	applications.created_at	timestamp with time zone	true	now()
+column	applications.evidence	jsonb	true	-
+column	applications.id	uuid	true	gen_random_uuid()
+column	applications.market_id	uuid	true	-
+column	applications.merchant_id	uuid	false	-
+column	applications.reason	text	false	-
+column	applications.reviewer_id	uuid	false	-
+column	applications.state	text	true	-
+column	applications.version	bigint	true	-
+column	approvals.action	text	true	-
+column	approvals.checker_id	uuid	false	-
+column	approvals.consumed_at	timestamp with time zone	false	-
+column	approvals.created_at	timestamp with time zone	true	now()
+column	approvals.evidence_ids	uuid[]	true	-
+column	approvals.id	uuid	true	gen_random_uuid()
+column	approvals.maker_id	uuid	true	-
+column	approvals.reason	text	true	-
+column	approvals.target_id	uuid	true	-
+column	approvals.version	text	true	-
+column	attempts.attempt_no	bigint	true	-
+column	attempts.created_at	timestamp with time zone	true	now()
+column	attempts.id	uuid	true	gen_random_uuid()
+column	attempts.order_id	uuid	true	-
+column	attempts.provider_ref	text	false	-
+column	attempts.request_key	text	true	-
+column	attempts.state	text	true	-
+column	audit.action	text	true	-
+column	audit.actor_id	uuid	false	-
+column	audit.changes	jsonb	true	-
+column	audit.created_at	timestamp with time zone	true	now()
+column	audit.id	uuid	true	gen_random_uuid()
+column	audit.reason	text	true	-
+column	audit.request_id	text	true	-
+column	audit.target	text	true	-
+column	bank_instructions.beneficiary_cipher	text	true	-
+column	bank_instructions.created_at	timestamp with time zone	true	now()
+column	bank_instructions.id	uuid	true	gen_random_uuid()
+column	bank_instructions.order_id	uuid	true	-
+column	bank_instructions.proof_id	uuid	false	-
+column	bank_instructions.reference	text	true	-
+column	buyers.company_id	uuid	true	-
+column	buyers.created_at	timestamp with time zone	true	now()
+column	buyers.id	uuid	true	gen_random_uuid()
+column	buyers.user_id	uuid	true	-
+column	cart_lines.cart_id	uuid	true	-
+column	cart_lines.created_at	timestamp with time zone	true	now()
+column	cart_lines.id	uuid	true	gen_random_uuid()
+column	cart_lines.qty	bigint	true	-
+column	cart_lines.sku_id	uuid	true	-
+column	cart_lines.version	bigint	true	-
+column	carts.buyer_id	uuid	true	-
+column	carts.created_at	timestamp with time zone	true	now()
+column	carts.id	uuid	true	gen_random_uuid()
+column	case_decisions.actor_id	uuid	true	-
+column	case_decisions.appeal_until	timestamp with time zone	false	-
+column	case_decisions.case_id	uuid	true	-
+column	case_decisions.created_at	timestamp with time zone	true	now()
+column	case_decisions.id	uuid	true	gen_random_uuid()
+column	case_decisions.is_final	boolean	false	(stage = 'platform'::text)
+column	case_decisions.outcome	text	true	-
+column	case_decisions.reason	text	true	-
+column	case_decisions.stage	text	true	-
+column	cases.created_at	timestamp with time zone	true	now()
+column	cases.due_at	timestamp with time zone	true	-
+column	cases.evidence	jsonb	true	-
+column	cases.id	uuid	true	gen_random_uuid()
+column	cases.order_id	uuid	true	-
+column	cases.reason	text	true	-
+column	cases.requested	bigint	true	-
+column	cases.requested_parts	jsonb	false	-
+column	cases.state	text	true	-
+column	categories.attributes	jsonb	true	-
+column	categories.code	text	true	-
+column	categories.created_at	timestamp with time zone	true	now()
+column	categories.enabled	boolean	true	-
+column	categories.id	uuid	true	gen_random_uuid()
+column	categories.parent_id	uuid	false	-
+column	categories.title	text	true	-
+column	checkout_previews.buyer_id	uuid	true	-
+column	checkout_previews.created_at	timestamp with time zone	true	now()
+column	checkout_previews.expires_at	timestamp with time zone	true	-
+column	checkout_previews.id	uuid	true	gen_random_uuid()
+column	checkout_previews.merchant_id	uuid	true	-
+column	checkout_previews.payload	jsonb	true	-
+column	checkout_previews.version	text	true	-
+column	collection_changes.checker_id	uuid	false	-
+column	collection_changes.created_at	timestamp with time zone	true	now()
+column	collection_changes.decision	text	true	'pending'::text
+column	collection_changes.id	uuid	true	gen_random_uuid()
+column	collection_changes.maker_id	uuid	true	-
+column	collection_changes.merchant_id	uuid	true	-
+column	collection_changes.new_mask	text	true	-
+column	collection_changes.old_mask	text	true	-
+column	collection_changes.provider_account_ref	text	true	-
+column	collection_changes.reason	text	true	-
+column	collection_changes.review_reason	text	false	-
+column	collection_changes.reviewed_at	timestamp with time zone	false	-
+column	collection_changes.version	text	true	-
+column	commissions.basis	text	true	-
+column	commissions.created_at	timestamp with time zone	true	now()
+column	commissions.effective_at	timestamp with time zone	true	-
+column	commissions.id	uuid	true	gen_random_uuid()
+column	commissions.merchant_id	uuid	false	-
+column	commissions.rate_bp	bigint	true	-
+column	companies.contact_cipher	text	true	-
+column	companies.country	character varying(2)	true	-
+column	companies.created_at	timestamp with time zone	true	now()
+column	companies.id	uuid	true	gen_random_uuid()
+column	companies.legal_name	text	true	-
+column	companies.reg_no	text	false	-
+column	content.body	jsonb	true	-
+column	content.created_at	timestamp with time zone	true	now()
+column	content.ends_at	timestamp with time zone	false	-
+column	content.id	uuid	true	gen_random_uuid()
+column	content.kind	text	true	-
+column	content.locale	text	true	-
+column	content.slug	text	true	-
+column	content.starts_at	timestamp with time zone	true	-
+column	content.version	bigint	true	-
+column	delivery.attempts	bigint	true	-
+column	delivery.available_at	timestamp with time zone	true	-
+column	delivery.created_at	timestamp with time zone	true	now()
+column	delivery.event_id	uuid	true	-
+column	delivery.id	uuid	true	gen_random_uuid()
+column	delivery.lease_token	uuid	false	-
+column	delivery.recipient	text	true	-
+column	delivery.state	text	true	-
+column	delivery.target	text	true	-
+column	differences.account_id	uuid	true	-
+column	differences.batch_no	text	true	-
+column	differences.created_at	timestamp with time zone	true	now()
+column	differences.id	uuid	true	gen_random_uuid()
+column	differences.internal_ref	text	false	-
+column	differences.reason	text	true	-
+column	differences.resolution	jsonb	false	-
+column	differences.state	text	true	-
+column	differences.statement_id	uuid	false	-
+column	disputes.amount	bigint	true	-
+column	disputes.assignee_id	uuid	true	-
+column	disputes.created_at	timestamp with time zone	true	now()
+column	disputes.evidence	jsonb	true	-
+column	disputes.external_key	text	true	-
+column	disputes.id	uuid	true	gen_random_uuid()
+column	disputes.journal_id	uuid	false	-
+column	disputes.kind	text	true	-
+column	disputes.liable_party	text	true	-
+column	disputes.order_id	uuid	true	-
+column	disputes.parent_id	uuid	false	-
+column	disputes.resolved_at	timestamp with time zone	false	-
+column	disputes.state	text	true	-
+column	entries.account_code	text	true	-
+column	entries.amount	bigint	true	-
+column	entries.created_at	timestamp with time zone	true	now()
+column	entries.currency	character varying(3)	true	-
+column	entries.id	uuid	true	gen_random_uuid()
+column	entries.journal_id	uuid	true	-
+column	entries.side	text	true	-
+column	files.bytes	bigint	true	-
+column	files.created_at	timestamp with time zone	true	now()
+column	files.id	uuid	true	gen_random_uuid()
+column	files.merchant_id	uuid	false	-
+column	files.mime	text	true	-
+column	files.object_key	text	true	-
+column	files.owner_id	uuid	true	-
+column	files.scan_state	text	true	-
+column	freight.base_fee	bigint	false	-
+column	freight.base_g	bigint	false	-
+column	freight.created_at	timestamp with time zone	true	now()
+column	freight.id	uuid	true	gen_random_uuid()
+column	freight.merchant_id	uuid	true	-
+column	freight.mode	text	true	-
+column	freight.route_id	uuid	true	-
+column	freight.step_fee	bigint	false	-
+column	freight.step_g	bigint	false	-
+column	freight.version	bigint	true	-
+column	fund_attempts.attempt_no	integer	true	-
+column	fund_attempts.created_at	timestamp with time zone	true	now()
+column	fund_attempts.evidence	jsonb	false	-
+column	fund_attempts.finished_at	timestamp with time zone	false	-
+column	fund_attempts.id	uuid	true	gen_random_uuid()
+column	fund_attempts.payout_id	uuid	false	-
+column	fund_attempts.provider_ref	text	false	-
+column	fund_attempts.refund_id	uuid	false	-
+column	fund_attempts.request_key	text	true	-
+column	fund_attempts.return_id	uuid	false	-
+column	fund_attempts.state	text	true	-
+column	holds.created_at	timestamp with time zone	true	now()
+column	holds.id	uuid	true	gen_random_uuid()
+column	holds.opened_by	uuid	true	-
+column	holds.order_id	uuid	false	-
+column	holds.product_id	uuid	false	-
+column	holds.reason	text	true	-
+column	holds.release_reason	text	false	-
+column	holds.released_at	timestamp with time zone	false	-
+column	holds.released_by	uuid	false	-
+column	holds.scope	text	true	-
+column	holds.source_key	text	true	-
+column	idempotency.actor_id	uuid	true	-
+column	idempotency.created_at	timestamp with time zone	true	now()
+column	idempotency.digest	text	true	-
+column	idempotency.expires_at	timestamp with time zone	true	-
+column	idempotency.id	uuid	true	gen_random_uuid()
+column	idempotency.operation	text	true	-
+column	idempotency.request_key	text	true	-
+column	idempotency.result	jsonb	false	-
+column	inbox.account_id	uuid	true	-
+column	inbox.available_at	timestamp with time zone	true	-
+column	inbox.created_at	timestamp with time zone	true	now()
+column	inbox.event_key	text	true	-
+column	inbox.id	uuid	true	gen_random_uuid()
+column	inbox.payload	jsonb	true	-
+column	inbox.state	text	true	-
+column	inquiries.attachment_ids	uuid[]	false	-
+column	inquiries.buyer_id	uuid	true	-
+column	inquiries.created_at	timestamp with time zone	true	now()
+column	inquiries.current_quote	uuid	false	-
+column	inquiries.destination	jsonb	true	-
+column	inquiries.due_at	timestamp with time zone	false	-
+column	inquiries.expected_at	timestamp with time zone	false	-
+column	inquiries.id	uuid	true	gen_random_uuid()
+column	inquiries.merchant_id	uuid	true	-
+column	inquiries.note	text	false	-
+column	inquiries.purpose	text	true	'negotiation'::text
+column	inquiries.response_since	timestamp with time zone	true	now()
+column	inquiries.round_no	integer	true	1
+column	inquiries.state	text	true	-
+column	inquiry_lines.created_at	timestamp with time zone	true	now()
+column	inquiry_lines.id	uuid	true	gen_random_uuid()
+column	inquiry_lines.inquiry_id	uuid	true	-
+column	inquiry_lines.locked_price	numeric(20,4)	false	-
+column	inquiry_lines.merchant_id	uuid	true	-
+column	inquiry_lines.qty	bigint	true	-
+column	inquiry_lines.sku_id	uuid	true	-
+column	journals.book	text	true	-
+column	journals.created_at	timestamp with time zone	true	now()
+column	journals.event_key	text	true	-
+column	journals.id	uuid	true	gen_random_uuid()
+column	journals.memo	text	true	-
+column	journals.order_id	uuid	false	-
+column	journals.posting_tx	xid8	true	pg_current_xact_id()
+column	journals.reversal_id	uuid	false	-
+column	markets.admission	text	true	-
+column	markets.country	character varying(2)	true	-
+column	markets.created_at	timestamp with time zone	true	now()
+column	markets.effective_at	timestamp with time zone	true	-
+column	markets.id	uuid	true	gen_random_uuid()
+column	markets.rules	jsonb	true	-
+column	markets.version	bigint	true	-
+column	members.created_at	timestamp with time zone	true	now()
+column	members.enabled	boolean	true	-
+column	members.id	uuid	true	gen_random_uuid()
+column	members.merchant_id	uuid	true	-
+column	members.role_code	text	true	-
+column	members.user_id	uuid	true	-
+column	merchants.collection_ready	boolean	true	-
+column	merchants.company_id	uuid	true	-
+column	merchants.created_at	timestamp with time zone	true	now()
+column	merchants.id	uuid	true	gen_random_uuid()
+column	merchants.state	text	true	-
+column	messages.author_id	uuid	true	-
+column	messages.body	text	true	-
+column	messages.created_at	timestamp with time zone	true	now()
+column	messages.file_id	uuid	false	-
+column	messages.id	uuid	true	gen_random_uuid()
+column	messages.inquiry_id	uuid	true	-
+column	migration_review.created_at	timestamp with time zone	true	now()
+column	migration_review.id	uuid	true	gen_random_uuid()
+column	migration_review.origin_table	text	true	-
+column	migration_review.reason	text	true	-
+column	migration_review.resolution	text	false	-
+column	migration_review.reviewed_at	timestamp with time zone	false	-
+column	migration_review.reviewed_by	uuid	false	-
+column	migration_review.row_id	uuid	true	-
+column	notifications.content	jsonb	true	-
+column	notifications.created_at	timestamp with time zone	true	now()
+column	notifications.event_id	uuid	true	-
+column	notifications.id	uuid	true	gen_random_uuid()
+column	notifications.read_at	timestamp with time zone	false	-
+column	notifications.target_path	text	false	-
+column	notifications.user_id	uuid	true	-
+column	offers.created_at	timestamp with time zone	true	now()
+column	offers.grams	bigint	false	-
+column	offers.id	uuid	true	gen_random_uuid()
+column	offers.moq	bigint	true	-
+column	offers.product_id	uuid	true	-
+column	offers.revision_id	uuid	true	-
+column	offers.sku_id	uuid	true	-
+column	offers.spec	jsonb	true	-
+column	offers.step	bigint	true	-
+column	offers.unit	text	true	-
+column	order_events.actor_id	uuid	false	-
+column	order_events.change_set	jsonb	true	-
+column	order_events.created_at	timestamp with time zone	true	now()
+column	order_events.id	uuid	true	gen_random_uuid()
+column	order_events.order_id	uuid	true	-
+column	order_events.reason	text	true	-
+column	order_events.version	bigint	true	-
+column	order_lines.amount	bigint	true	-
+column	order_lines.created_at	timestamp with time zone	true	now()
+column	order_lines.description	jsonb	true	-
+column	order_lines.id	uuid	true	gen_random_uuid()
+column	order_lines.merchant_id	uuid	true	-
+column	order_lines.order_id	uuid	true	-
+column	order_lines.qty	bigint	true	-
+column	order_lines.sku_id	uuid	true	-
+column	order_lines.unit_price	numeric(20,4)	true	-
+column	orders.account_id	uuid	true	-
+column	orders.buyer_id	uuid	true	-
+column	orders.case_state	text	true	-
+column	orders.commission_id	uuid	true	-
+column	orders.completed_at	timestamp with time zone	false	-
+column	orders.created_at	timestamp with time zone	true	now()
+column	orders.currency	character varying(3)	true	-
+column	orders.delivery_due_at	timestamp with time zone	false	-
+column	orders.exclusion	text	false	-
+column	orders.expires_at	timestamp with time zone	true	-
+column	orders.freight	bigint	true	-
+column	orders.goods	bigint	true	-
+column	orders.id	uuid	true	gen_random_uuid()
+column	orders.merchant_id	uuid	true	-
+column	orders.method	text	true	-
+column	orders.order_no	text	true	-
+column	orders.payment_state	text	true	-
+column	orders.preview_id	uuid	false	-
+column	orders.quote_id	uuid	false	-
+column	orders.reconciliation_id	uuid	false	-
+column	orders.route_id	uuid	true	-
+column	orders.settlement_state	text	true	-
+column	orders.ship_due_at	timestamp with time zone	false	-
+column	orders.shipping_state	text	true	-
+column	orders.state	text	true	-
+column	orders.tax	bigint	true	-
+column	orders.total	bigint	true	-
+column	orders.verifying_since	timestamp with time zone	false	-
+column	orders.version	bigint	true	-
+column	outbox.aggregate_id	uuid	true	-
+column	outbox.created_at	timestamp with time zone	true	now()
+column	outbox.event_key	text	true	-
+column	outbox.event_type	text	true	-
+column	outbox.id	uuid	true	gen_random_uuid()
+column	outbox.payload	jsonb	true	-
+column	outbox.version	bigint	true	-
+column	payout_items.adjustment_key	text	true	-
+column	payout_items.amount	bigint	true	-
+column	payout_items.created_at	timestamp with time zone	true	now()
+column	payout_items.id	uuid	true	gen_random_uuid()
+column	payout_items.merchant_id	uuid	true	-
+column	payout_items.order_id	uuid	true	-
+column	payout_items.payout_id	uuid	true	-
+column	payout_items.voided_at	timestamp with time zone	false	-
+column	payouts.amount	bigint	true	-
+column	payouts.cancel_reason	text	false	-
+column	payouts.cancelled_at	timestamp with time zone	false	-
+column	payouts.cancelled_by	uuid	false	-
+column	payouts.created_at	timestamp with time zone	true	now()
+column	payouts.currency	character varying(3)	true	-
+column	payouts.external_ref	text	false	-
+column	payouts.id	uuid	true	gen_random_uuid()
+column	payouts.merchant_id	uuid	true	-
+column	payouts.request_key	text	true	-
+column	payouts.state	text	true	-
+column	products.category_id	uuid	true	-
+column	products.created_at	timestamp with time zone	true	now()
+column	products.id	uuid	true	gen_random_uuid()
+column	products.merchant_id	uuid	true	-
+column	products.published_id	uuid	false	-
+column	products.state	text	true	-
+column	quote_lines.created_at	timestamp with time zone	true	now()
+column	quote_lines.id	uuid	true	gen_random_uuid()
+column	quote_lines.merchant_id	uuid	true	-
+column	quote_lines.moq_override	boolean	true	-
+column	quote_lines.qty	bigint	true	-
+column	quote_lines.quote_id	uuid	true	-
+column	quote_lines.sku_id	uuid	true	-
+column	quote_lines.unit_price	numeric(20,4)	true	-
+column	quote_versions.buyer_id	uuid	true	-
+column	quote_versions.created_at	timestamp with time zone	true	now()
+column	quote_versions.expires_at	timestamp with time zone	true	-
+column	quote_versions.freight	bigint	true	-
+column	quote_versions.goods	bigint	true	-
+column	quote_versions.id	uuid	true	gen_random_uuid()
+column	quote_versions.inquiry_id	uuid	true	-
+column	quote_versions.merchant_id	uuid	true	-
+column	quote_versions.round_no	integer	true	1
+column	quote_versions.tax	bigint	true	-
+column	quote_versions.terms	jsonb	true	-
+column	quote_versions.version	bigint	true	-
+column	receipts.account_id	uuid	true	-
+column	receipts.amount	bigint	true	-
+column	receipts.created_at	timestamp with time zone	true	now()
+column	receipts.currency	character varying(3)	true	-
+column	receipts.evidence_ids	uuid[]	false	-
+column	receipts.external_tx	text	true	-
+column	receipts.id	uuid	true	gen_random_uuid()
+column	receipts.maker_id	uuid	false	-
+column	receipts.payer_cipher	text	false	-
+column	receipts.received_at	timestamp with time zone	true	-
+column	receipts.reference	text	false	-
+column	receipts.state	text	true	-
+column	refunds.case_id	uuid	true	-
+column	refunds.created_at	timestamp with time zone	true	now()
+column	refunds.external_ref	text	false	-
+column	refunds.freight	bigint	true	-
+column	refunds.goods	bigint	true	-
+column	refunds.id	uuid	true	gen_random_uuid()
+column	refunds.order_id	uuid	true	-
+column	refunds.request_key	text	true	-
+column	refunds.state	text	true	-
+column	refunds.tax	bigint	true	-
+column	reservations.created_at	timestamp with time zone	true	now()
+column	reservations.id	uuid	true	gen_random_uuid()
+column	reservations.order_id	uuid	true	-
+column	reservations.qty	bigint	true	-
+column	reservations.sku_id	uuid	true	-
+column	reservations.state	text	true	-
+column	return_checks.case_id	uuid	true	-
+column	return_checks.created_at	timestamp with time zone	true	now()
+column	return_checks.evidence	jsonb	true	-
+column	return_checks.id	uuid	true	gen_random_uuid()
+column	return_checks.inspected_by	uuid	true	-
+column	return_checks.inspection_ref	text	true	-
+column	return_checks.order_id	uuid	true	-
+column	return_checks.qty	bigint	true	-
+column	return_checks.sku_id	uuid	true	-
+column	returns_unmatched.created_at	timestamp with time zone	true	now()
+column	returns_unmatched.evidence	jsonb	true	-
+column	returns_unmatched.id	uuid	true	gen_random_uuid()
+column	returns_unmatched.receipt_id	uuid	true	-
+column	returns_unmatched.request_key	text	true	-
+column	returns_unmatched.state	text	true	-
+column	revisions.content	jsonb	true	-
+column	revisions.created_at	timestamp with time zone	true	now()
+column	revisions.id	uuid	true	gen_random_uuid()
+column	revisions.mode	text	true	-
+column	revisions.origin	character varying(2)	true	-
+column	revisions.product_id	uuid	true	-
+column	revisions.reason	text	false	-
+column	revisions.reviewer_id	uuid	false	-
+column	revisions.state	text	true	-
+column	revisions.title	text	true	-
+column	revisions.version	bigint	true	-
+column	roles.code	text	true	-
+column	roles.created_at	timestamp with time zone	true	now()
+column	roles.id	uuid	true	gen_random_uuid()
+column	roles.permissions	jsonb	true	-
+column	routes.created_at	timestamp with time zone	true	now()
+column	routes.destination	character varying(2)	true	-
+column	routes.enabled	boolean	true	-
+column	routes.id	uuid	true	gen_random_uuid()
+column	routes.ship_from	character varying(2)	true	-
+column	routes.tax_rule	jsonb	true	-
+column	routes.terms	jsonb	true	-
+column	routes.version	bigint	true	-
+column	sessions.audience	text	true	-
+column	sessions.created_at	timestamp with time zone	true	now()
+column	sessions.expires_at	timestamp with time zone	true	-
+column	sessions.id	uuid	true	gen_random_uuid()
+column	sessions.revoked_at	timestamp with time zone	false	-
+column	sessions.token_hash	text	true	-
+column	sessions.user_id	uuid	true	-
+column	shipments.carrier	text	true	-
+column	shipments.created_at	timestamp with time zone	true	now()
+column	shipments.id	uuid	true	gen_random_uuid()
+column	shipments.order_id	uuid	true	-
+column	shipments.received_at	timestamp with time zone	false	-
+column	shipments.shipped_at	timestamp with time zone	true	-
+column	shipments.tracking	text	true	-
+column	skus.code	text	true	-
+column	skus.created_at	timestamp with time zone	true	now()
+column	skus.enabled	boolean	true	-
+column	skus.id	uuid	true	gen_random_uuid()
+column	skus.merchant_id	uuid	true	-
+column	skus.product_id	uuid	true	-
+column	snapshots.address_cipher	text	true	-
+column	snapshots.created_at	timestamp with time zone	true	now()
+column	snapshots.id	uuid	true	gen_random_uuid()
+column	snapshots.order_id	uuid	true	-
+column	snapshots.rate_bp	bigint	true	-
+column	snapshots.schema_version	bigint	true	-
+column	snapshots.terms	jsonb	true	-
+column	statement_imports.account_id	uuid	true	-
+column	statement_imports.batch_no	text	true	-
+column	statement_imports.created_at	timestamp with time zone	true	now()
+column	statement_imports.file_id	uuid	true	-
+column	statement_imports.id	uuid	true	gen_random_uuid()
+column	statement_imports.lines	bigint	true	0
+column	statement_imports.maker_id	uuid	true	-
+column	statement_imports.reconciled_at	timestamp with time zone	false	-
+column	statement_imports.status	text	true	'queued'::text
+column	statement_imports.unresolved	bigint	true	0
+column	statements.account_id	uuid	true	-
+column	statements.amount	bigint	true	-
+column	statements.batch_no	text	true	-
+column	statements.created_at	timestamp with time zone	true	now()
+column	statements.currency	character varying(3)	true	-
+column	statements.external_tx	text	true	-
+column	statements.id	uuid	true	gen_random_uuid()
+column	statements.import_id	uuid	false	-
+column	statements.kind	text	true	-
+column	statements.line_no	bigint	true	-
+column	stock.created_at	timestamp with time zone	true	now()
+column	stock.id	uuid	true	gen_random_uuid()
+column	stock.merchant_id	uuid	true	-
+column	stock.on_hand	bigint	true	-
+column	stock.reserved	bigint	true	-
+column	stock.sku_id	uuid	true	-
+column	stock_moves.action	text	true	-
+column	stock_moves.created_at	timestamp with time zone	true	now()
+column	stock_moves.delta_hand	bigint	true	-
+column	stock_moves.delta_reserved	bigint	true	-
+column	stock_moves.id	uuid	true	gen_random_uuid()
+column	stock_moves.reason	text	true	-
+column	stock_moves.sku_id	uuid	true	-
+column	stock_moves.source_id	uuid	true	-
+column	stores.created_at	timestamp with time zone	true	now()
+column	stores.id	uuid	true	gen_random_uuid()
+column	stores.merchant_id	uuid	true	-
+column	stores.profile	jsonb	true	-
+column	stores.slug	text	true	-
+column	stores.title	text	true	-
+column	tiers.created_at	timestamp with time zone	true	now()
+column	tiers.id	uuid	true	gen_random_uuid()
+column	tiers.min_qty	bigint	true	-
+column	tiers.offer_id	uuid	true	-
+column	tiers.unit_price	numeric(20,4)	true	-
+column	tokens.created_at	timestamp with time zone	true	now()
+column	tokens.expires_at	timestamp with time zone	true	-
+column	tokens.id	uuid	true	gen_random_uuid()
+column	tokens.purpose	text	true	-
+column	tokens.token_hash	text	true	-
+column	tokens.used_at	timestamp with time zone	false	-
+column	tokens.user_id	uuid	true	-
+column	user_roles.created_at	timestamp with time zone	true	now()
+column	user_roles.id	uuid	true	gen_random_uuid()
+column	user_roles.role_id	uuid	true	-
+column	user_roles.user_id	uuid	true	-
+column	users.created_at	timestamp with time zone	true	now()
+column	users.email	text	true	-
+column	users.id	uuid	true	gen_random_uuid()
+column	users.mfa_ref	text	false	-
+column	users.password_hash	text	true	-
+column	users.state	text	true	-
+column	users.verified_at	timestamp with time zone	false	-
+column	verifications.checker_id	uuid	true	-
+column	verifications.created_at	timestamp with time zone	true	now()
+column	verifications.decision	text	true	-
+column	verifications.evidence	jsonb	true	-
+column	verifications.id	uuid	true	gen_random_uuid()
+column	verifications.maker_id	uuid	true	-
+column	verifications.receipt_id	uuid	true	-
+constraint	accounts.accounts_entity_id_fkey	f	FOREIGN KEY (entity_id) REFERENCES mall.companies(id)
+constraint	accounts.accounts_pkey	p	PRIMARY KEY (id)
+constraint	accounts.accounts_provider_external_ref_key	u	UNIQUE (provider, external_ref)
+constraint	addresses.addresses_buyer_id_fkey	f	FOREIGN KEY (buyer_id) REFERENCES mall.buyers(id)
+constraint	addresses.addresses_country_check	c	CHECK (((country)::text ~ '^[A-Z]{2}$'::text))
+constraint	addresses.addresses_pkey	p	PRIMARY KEY (id)
+constraint	addresses.addresses_version_check	c	CHECK ((version > 0))
+constraint	allocations.allocations_account_id_fkey	f	FOREIGN KEY (account_id) REFERENCES mall.accounts(id)
+constraint	allocations.allocations_amount_check	c	CHECK ((amount > 0))
+constraint	allocations.allocations_currency_check	c	CHECK (((currency)::text ~ '^[A-Z]{3}$'::text))
+constraint	allocations.allocations_order_id_account_id_currency_amount_fkey	f	FOREIGN KEY (order_id, account_id, currency, amount) REFERENCES mall.orders(id, account_id, currency, total)
+constraint	allocations.allocations_order_id_key	u	UNIQUE (order_id)
+constraint	allocations.allocations_pkey	p	PRIMARY KEY (id)
+constraint	allocations.allocations_receipt_id_account_id_currency_amount_fkey	f	FOREIGN KEY (receipt_id, account_id, currency, amount) REFERENCES mall.receipts(id, account_id, currency, amount)
+constraint	allocations.allocations_receipt_id_key	u	UNIQUE (receipt_id)
+constraint	applications.applications_applicant_id_fkey	f	FOREIGN KEY (applicant_id) REFERENCES mall.users(id)
+constraint	applications.applications_check	c	CHECK (((state <> 'rejected'::text) OR (reason IS NOT NULL)))
+constraint	applications.applications_market_id_fkey	f	FOREIGN KEY (market_id) REFERENCES mall.markets(id)
+constraint	applications.applications_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	applications.applications_merchant_id_version_key	u	UNIQUE (merchant_id, version)
+constraint	applications.applications_pkey	p	PRIMARY KEY (id)
+constraint	applications.applications_reviewer_id_fkey	f	FOREIGN KEY (reviewer_id) REFERENCES mall.users(id)
+constraint	applications.applications_state_check	c	CHECK ((state = ANY (ARRAY['interest'::text, 'draft'::text, 'pending'::text, 'approved'::text, 'rejected'::text])))
+constraint	applications.applications_version_check	c	CHECK ((version > 0))
+constraint	approvals.approvals_action_check	c	CHECK ((action = ANY (ARRAY['unmatched_return'::text, 'reversal'::text, 'refund_retry'::text, 'payout_retry'::text, 'return_retry'::text])))
+constraint	approvals.approvals_check	c	CHECK ((checker_id <> maker_id))
+constraint	approvals.approvals_check1	c	CHECK (((checker_id IS NULL) = (consumed_at IS NULL)))
+constraint	approvals.approvals_checker_id_fkey	f	FOREIGN KEY (checker_id) REFERENCES mall.users(id)
+constraint	approvals.approvals_evidence_ids_check	c	CHECK ((cardinality(evidence_ids) > 0))
+constraint	approvals.approvals_maker_id_fkey	f	FOREIGN KEY (maker_id) REFERENCES mall.users(id)
+constraint	approvals.approvals_pkey	p	PRIMARY KEY (id)
+constraint	attempts.attempts_attempt_no_check	c	CHECK ((attempt_no > 0))
+constraint	attempts.attempts_order_id_attempt_no_key	u	UNIQUE (order_id, attempt_no)
+constraint	attempts.attempts_order_id_fkey	f	FOREIGN KEY (order_id) REFERENCES mall.orders(id)
+constraint	attempts.attempts_pkey	p	PRIMARY KEY (id)
+constraint	attempts.attempts_request_key_key	u	UNIQUE (request_key)
+constraint	attempts.attempts_state_check	c	CHECK ((state = ANY (ARRAY['new'::text, 'pending'::text, 'unknown'::text, 'paid'::text, 'failed'::text, 'closed'::text])))
+constraint	audit.audit_actor_id_fkey	f	FOREIGN KEY (actor_id) REFERENCES mall.users(id)
+constraint	audit.audit_pkey	p	PRIMARY KEY (id)
+constraint	bank_instructions.bank_instructions_order_id_fkey	f	FOREIGN KEY (order_id) REFERENCES mall.orders(id)
+constraint	bank_instructions.bank_instructions_order_id_key	u	UNIQUE (order_id)
+constraint	bank_instructions.bank_instructions_pkey	p	PRIMARY KEY (id)
+constraint	bank_instructions.bank_instructions_proof_id_fkey	f	FOREIGN KEY (proof_id) REFERENCES mall.files(id)
+constraint	bank_instructions.bank_instructions_reference_key	u	UNIQUE (reference)
+constraint	buyers.buyers_company_id_fkey	f	FOREIGN KEY (company_id) REFERENCES mall.companies(id)
+constraint	buyers.buyers_pkey	p	PRIMARY KEY (id)
+constraint	buyers.buyers_user_id_fkey	f	FOREIGN KEY (user_id) REFERENCES mall.users(id)
+constraint	buyers.buyers_user_id_key	u	UNIQUE (user_id)
+constraint	cart_lines.cart_lines_cart_id_fkey	f	FOREIGN KEY (cart_id) REFERENCES mall.carts(id)
+constraint	cart_lines.cart_lines_cart_id_sku_id_key	u	UNIQUE (cart_id, sku_id)
+constraint	cart_lines.cart_lines_pkey	p	PRIMARY KEY (id)
+constraint	cart_lines.cart_lines_qty_check	c	CHECK ((qty > 0))
+constraint	cart_lines.cart_lines_sku_id_fkey	f	FOREIGN KEY (sku_id) REFERENCES mall.skus(id)
+constraint	cart_lines.cart_lines_version_check	c	CHECK ((version > 0))
+constraint	carts.carts_buyer_id_fkey	f	FOREIGN KEY (buyer_id) REFERENCES mall.buyers(id)
+constraint	carts.carts_buyer_id_key	u	UNIQUE (buyer_id)
+constraint	carts.carts_pkey	p	PRIMARY KEY (id)
+constraint	case_decisions.case_decisions_actor_id_fkey	f	FOREIGN KEY (actor_id) REFERENCES mall.users(id)
+constraint	case_decisions.case_decisions_case_id_fkey	f	FOREIGN KEY (case_id) REFERENCES mall.cases(id)
+constraint	case_decisions.case_decisions_case_id_stage_key	u	UNIQUE (case_id, stage)
+constraint	case_decisions.case_decisions_check	c	CHECK ((((stage = 'supplier'::text) AND (outcome = 'reject'::text)) = (appeal_until IS NOT NULL)))
+constraint	case_decisions.case_decisions_check1	c	CHECK (((appeal_until IS NULL) OR (appeal_until > created_at)))
+constraint	case_decisions.case_decisions_outcome_check	c	CHECK ((outcome = ANY (ARRAY['approve'::text, 'reject'::text])))
+constraint	case_decisions.case_decisions_pkey	p	PRIMARY KEY (id)
+constraint	case_decisions.case_decisions_reason_check	c	CHECK ((btrim(reason) <> ''::text))
+constraint	case_decisions.case_decisions_stage_check	c	CHECK ((stage = ANY (ARRAY['supplier'::text, 'platform'::text])))
+constraint	cases.cases_id_order_id_key	u	UNIQUE (id, order_id)
+constraint	cases.cases_order_id_fkey	f	FOREIGN KEY (order_id) REFERENCES mall.orders(id)
+constraint	cases.cases_pkey	p	PRIMARY KEY (id)
+constraint	cases.cases_requested_check	c	CHECK ((requested > 0))
+constraint	cases.cases_state_check	c	CHECK ((state = ANY (ARRAY['open'::text, 'review'::text, 'dispute'::text, 'refunding'::text, 'failed'::text, 'done'::text, 'rejected'::text])))
+constraint	categories.categories_code_key	u	UNIQUE (code)
+constraint	categories.categories_parent_id_fkey	f	FOREIGN KEY (parent_id) REFERENCES mall.categories(id)
+constraint	categories.categories_pkey	p	PRIMARY KEY (id)
+constraint	checkout_previews.checkout_previews_buyer_id_fkey	f	FOREIGN KEY (buyer_id) REFERENCES mall.buyers(id)
+constraint	checkout_previews.checkout_previews_check	c	CHECK ((expires_at > created_at))
+constraint	checkout_previews.checkout_previews_id_buyer_id_merchant_id_key	u	UNIQUE (id, buyer_id, merchant_id)
+constraint	checkout_previews.checkout_previews_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	checkout_previews.checkout_previews_pkey	p	PRIMARY KEY (id)
+constraint	collection_changes.collection_changes_check	c	CHECK ((checker_id <> maker_id))
+constraint	collection_changes.collection_changes_check1	c	CHECK (((decision = 'pending'::text) = (checker_id IS NULL)))
+constraint	collection_changes.collection_changes_check2	c	CHECK (((checker_id IS NULL) = (reviewed_at IS NULL)))
+constraint	collection_changes.collection_changes_check3	c	CHECK (((decision <> 'rejected'::text) OR (NULLIF(TRIM(BOTH FROM review_reason), ''::text) IS NOT NULL)))
+constraint	collection_changes.collection_changes_checker_id_fkey	f	FOREIGN KEY (checker_id) REFERENCES mall.users(id)
+constraint	collection_changes.collection_changes_decision_check	c	CHECK ((decision = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])))
+constraint	collection_changes.collection_changes_maker_id_fkey	f	FOREIGN KEY (maker_id) REFERENCES mall.users(id)
+constraint	collection_changes.collection_changes_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	collection_changes.collection_changes_pkey	p	PRIMARY KEY (id)
+constraint	commissions.commissions_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	commissions.commissions_pkey	p	PRIMARY KEY (id)
+constraint	commissions.commissions_rate_bp_check	c	CHECK ((rate_bp >= 0))
+constraint	commissions.commissions_rate_bp_check1	c	CHECK ((rate_bp <= 10000))
+constraint	companies.companies_country_check	c	CHECK (((country)::text ~ '^[A-Z]{2}$'::text))
+constraint	companies.companies_country_reg_no_key	u	UNIQUE (country, reg_no)
+constraint	companies.companies_pkey	p	PRIMARY KEY (id)
+constraint	content.content_check	c	CHECK (((ends_at IS NULL) OR (starts_at < ends_at)))
+constraint	content.content_kind_slug_locale_version_key	u	UNIQUE (kind, slug, locale, version)
+constraint	content.content_pkey	p	PRIMARY KEY (id)
+constraint	content.content_version_check	c	CHECK ((version > 0))
+constraint	delivery.delivery_attempts_check	c	CHECK ((attempts >= 0))
+constraint	delivery.delivery_check	c	CHECK (((state <> 'leased'::text) OR (lease_token IS NOT NULL)))
+constraint	delivery.delivery_event_id_fkey	f	FOREIGN KEY (event_id) REFERENCES mall.outbox(id)
+constraint	delivery.delivery_event_id_target_recipient_key	u	UNIQUE (event_id, target, recipient)
+constraint	delivery.delivery_pkey	p	PRIMARY KEY (id)
+constraint	delivery.delivery_state_check	c	CHECK ((state = ANY (ARRAY['ready'::text, 'leased'::text, 'done'::text, 'failed'::text])))
+constraint	differences.differences_account_id_fkey	f	FOREIGN KEY (account_id) REFERENCES mall.accounts(id)
+constraint	differences.differences_check	c	CHECK (((state <> 'resolved'::text) OR (resolution IS NOT NULL)))
+constraint	differences.differences_pkey	p	PRIMARY KEY (id)
+constraint	differences.differences_state_check	c	CHECK ((state = ANY (ARRAY['open'::text, 'resolved'::text])))
+constraint	differences.differences_statement_id_fkey	f	FOREIGN KEY (statement_id) REFERENCES mall.statements(id)
+constraint	disputes.disputes_amount_check	c	CHECK ((amount > 0))
+constraint	disputes.disputes_assignee_id_fkey	f	FOREIGN KEY (assignee_id) REFERENCES mall.users(id)
+constraint	disputes.disputes_check	c	CHECK (((parent_id IS NULL) OR ((parent_id <> id) AND (kind = 'recovery'::text))))
+constraint	disputes.disputes_check1	c	CHECK ((((state = 'open'::text) AND (resolved_at IS NULL)) OR ((state = 'resolved'::text) AND (resolved_at IS NOT NULL) AND (liable_party <> 'pending'::text) AND (journal_id IS NOT NULL))))
+constraint	disputes.disputes_evidence_check	c	CHECK (((jsonb_typeof(evidence) = 'object'::text) AND (evidence <> '{}'::jsonb)))
+constraint	disputes.disputes_external_key_key	u	UNIQUE (external_key)
+constraint	disputes.disputes_id_order_id_key	u	UNIQUE (id, order_id)
+constraint	disputes.disputes_journal_id_order_id_fkey	f	FOREIGN KEY (journal_id, order_id) REFERENCES mall.journals(id, order_id)
+constraint	disputes.disputes_kind_check	c	CHECK ((kind = ANY (ARRAY['chargeback'::text, 'recovery'::text])))
+constraint	disputes.disputes_liable_party_check	c	CHECK ((liable_party = ANY (ARRAY['platform'::text, 'merchant'::text, 'buyer'::text, 'channel'::text, 'pending'::text])))
+constraint	disputes.disputes_order_id_fkey	f	FOREIGN KEY (order_id) REFERENCES mall.allocations(order_id)
+constraint	disputes.disputes_parent_id_order_id_fkey	f	FOREIGN KEY (parent_id, order_id) REFERENCES mall.disputes(id, order_id)
+constraint	disputes.disputes_pkey	p	PRIMARY KEY (id)
+constraint	disputes.disputes_state_check	c	CHECK ((state = ANY (ARRAY['open'::text, 'resolved'::text])))
+constraint	entries.balanced_entries	t	TRIGGER DEFERRABLE INITIALLY DEFERRED
+constraint	entries.entries_amount_check	c	CHECK ((amount > 0))
+constraint	entries.entries_currency_check	c	CHECK (((currency)::text ~ '^[A-Z]{3}$'::text))
+constraint	entries.entries_journal_id_fkey	f	FOREIGN KEY (journal_id) REFERENCES mall.journals(id)
+constraint	entries.entries_pkey	p	PRIMARY KEY (id)
+constraint	entries.entries_side_check	c	CHECK ((side = ANY (ARRAY['debit'::text, 'credit'::text])))
+constraint	files.files_bytes_check	c	CHECK ((bytes >= 0))
+constraint	files.files_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	files.files_object_key_key	u	UNIQUE (object_key)
+constraint	files.files_owner_id_fkey	f	FOREIGN KEY (owner_id) REFERENCES mall.users(id)
+constraint	files.files_pkey	p	PRIMARY KEY (id)
+constraint	files.files_scan_state_check	c	CHECK ((scan_state = ANY (ARRAY['pending'::text, 'clean'::text, 'blocked'::text])))
+constraint	freight.freight_base_fee_check	c	CHECK ((base_fee >= 0))
+constraint	freight.freight_base_g_check	c	CHECK ((base_g > 0))
+constraint	freight.freight_check	c	CHECK (((mode <> ALL (ARRAY['fixed'::text, 'weight'::text])) OR (base_fee IS NOT NULL)))
+constraint	freight.freight_check1	c	CHECK (((mode <> 'weight'::text) OR ((base_g IS NOT NULL) AND (step_g IS NOT NULL) AND (step_fee IS NOT NULL))))
+constraint	freight.freight_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	freight.freight_merchant_id_route_id_version_key	u	UNIQUE (merchant_id, route_id, version)
+constraint	freight.freight_mode_check	c	CHECK ((mode = ANY (ARRAY['fixed'::text, 'weight'::text, 'manual'::text, 'blocked'::text])))
+constraint	freight.freight_pkey	p	PRIMARY KEY (id)
+constraint	freight.freight_route_id_fkey	f	FOREIGN KEY (route_id) REFERENCES mall.routes(id)
+constraint	freight.freight_step_fee_check	c	CHECK ((step_fee >= 0))
+constraint	freight.freight_step_g_check	c	CHECK ((step_g > 0))
+constraint	freight.freight_version_check	c	CHECK ((version > 0))
+constraint	fund_attempts.fund_attempts_attempt_no_check	c	CHECK ((attempt_no > 0))
+constraint	fund_attempts.fund_attempts_check	c	CHECK ((num_nonnulls(payout_id, return_id, refund_id) = 1))
+constraint	fund_attempts.fund_attempts_check1	c	CHECK (((state = ANY (ARRAY['failed'::text, 'paid'::text])) = (finished_at IS NOT NULL)))
+constraint	fund_attempts.fund_attempts_check2	c	CHECK (((state <> ALL (ARRAY['paid'::text, 'failed'::text])) OR ((evidence IS NOT NULL) AND (jsonb_typeof(evidence) = 'object'::text) AND (evidence <> '{}'::jsonb))))
+constraint	fund_attempts.fund_attempts_payout_id_attempt_no_key	u	UNIQUE (payout_id, attempt_no)
+constraint	fund_attempts.fund_attempts_payout_id_fkey	f	FOREIGN KEY (payout_id) REFERENCES mall.payouts(id)
+constraint	fund_attempts.fund_attempts_pkey	p	PRIMARY KEY (id)
+constraint	fund_attempts.fund_attempts_refund_id_attempt_no_key	u	UNIQUE (refund_id, attempt_no)
+constraint	fund_attempts.fund_attempts_refund_id_fkey	f	FOREIGN KEY (refund_id) REFERENCES mall.refunds(id)
+constraint	fund_attempts.fund_attempts_request_key_key	u	UNIQUE (request_key)
+constraint	fund_attempts.fund_attempts_return_id_attempt_no_key	u	UNIQUE (return_id, attempt_no)
+constraint	fund_attempts.fund_attempts_return_id_fkey	f	FOREIGN KEY (return_id) REFERENCES mall.returns_unmatched(id)
+constraint	fund_attempts.fund_attempts_state_check	c	CHECK ((state = ANY (ARRAY['pending'::text, 'unknown'::text, 'failed'::text, 'paid'::text])))
+constraint	holds.holds_check	c	CHECK ((((product_id IS NOT NULL) AND (order_id IS NULL) AND (scope = 'publish'::text)) OR ((order_id IS NOT NULL) AND (product_id IS NULL) AND (scope <> 'publish'::text))))
+constraint	holds.holds_check1	c	CHECK ((((released_at IS NULL) AND (released_by IS NULL) AND (release_reason IS NULL)) OR ((released_at IS NOT NULL) AND (released_at >= created_at) AND (released_by IS NOT NULL) AND (NULLIF(btrim(release_reason), ''::text) IS NOT NULL))))
+constraint	holds.holds_opened_by_fkey	f	FOREIGN KEY (opened_by) REFERENCES mall.users(id)
+constraint	holds.holds_order_id_fkey	f	FOREIGN KEY (order_id) REFERENCES mall.orders(id)
+constraint	holds.holds_pkey	p	PRIMARY KEY (id)
+constraint	holds.holds_product_id_fkey	f	FOREIGN KEY (product_id) REFERENCES mall.products(id)
+constraint	holds.holds_reason_check	c	CHECK ((btrim(reason) <> ''::text))
+constraint	holds.holds_released_by_fkey	f	FOREIGN KEY (released_by) REFERENCES mall.users(id)
+constraint	holds.holds_scope_check	c	CHECK ((scope = ANY (ARRAY['publish'::text, 'ship'::text, 'settle'::text, 'all'::text])))
+constraint	holds.holds_source_key_key	u	UNIQUE (source_key)
+constraint	idempotency.idempotency_actor_id_fkey	f	FOREIGN KEY (actor_id) REFERENCES mall.users(id)
+constraint	idempotency.idempotency_actor_id_operation_request_key_key	u	UNIQUE (actor_id, operation, request_key)
+constraint	idempotency.idempotency_pkey	p	PRIMARY KEY (id)
+constraint	inbox.inbox_account_id_event_key_key	u	UNIQUE (account_id, event_key)
+constraint	inbox.inbox_account_id_fkey	f	FOREIGN KEY (account_id) REFERENCES mall.accounts(id)
+constraint	inbox.inbox_pkey	p	PRIMARY KEY (id)
+constraint	inbox.inbox_state_check	c	CHECK ((state = ANY (ARRAY['new'::text, 'processing'::text, 'done'::text, 'error'::text])))
+constraint	inquiries.inquiries_buyer_id_fkey	f	FOREIGN KEY (buyer_id) REFERENCES mall.buyers(id)
+constraint	inquiries.inquiries_id_current_quote_fkey	f	FOREIGN KEY (id, current_quote) REFERENCES mall.quote_versions(inquiry_id, id)
+constraint	inquiries.inquiries_id_merchant_id_buyer_id_key	u	UNIQUE (id, merchant_id, buyer_id)
+constraint	inquiries.inquiries_id_merchant_id_key	u	UNIQUE (id, merchant_id)
+constraint	inquiries.inquiries_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	inquiries.inquiries_pkey	p	PRIMARY KEY (id)
+constraint	inquiries.inquiries_purpose_check	c	CHECK ((purpose = ANY (ARRAY['negotiation'::text, 'freight'::text])))
+constraint	inquiries.inquiries_round_no_check	c	CHECK ((round_no > 0))
+constraint	inquiries.inquiries_state_check	c	CHECK ((state = ANY (ARRAY['supplier'::text, 'buyer'::text, 'converted'::text, 'refused'::text, 'withdrawn'::text, 'expired'::text])))
+constraint	inquiry_lines.inquiry_lines_inquiry_id_merchant_id_fkey	f	FOREIGN KEY (inquiry_id, merchant_id) REFERENCES mall.inquiries(id, merchant_id)
+constraint	inquiry_lines.inquiry_lines_inquiry_id_sku_id_key	u	UNIQUE (inquiry_id, sku_id)
+constraint	inquiry_lines.inquiry_lines_locked_price_check	c	CHECK (((locked_price > (0)::numeric) AND (locked_price < 'NaN'::numeric)))
+constraint	inquiry_lines.inquiry_lines_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	inquiry_lines.inquiry_lines_merchant_id_sku_id_fkey	f	FOREIGN KEY (merchant_id, sku_id) REFERENCES mall.skus(merchant_id, id)
+constraint	inquiry_lines.inquiry_lines_pkey	p	PRIMARY KEY (id)
+constraint	inquiry_lines.inquiry_lines_qty_check	c	CHECK ((qty > 0))
+constraint	journals.balanced	t	TRIGGER DEFERRABLE INITIALLY DEFERRED
+constraint	journals.journals_book_event_key_key	u	UNIQUE (book, event_key)
+constraint	journals.journals_id_order_id_key	u	UNIQUE (id, order_id)
+constraint	journals.journals_order_id_fkey	f	FOREIGN KEY (order_id) REFERENCES mall.orders(id)
+constraint	journals.journals_pkey	p	PRIMARY KEY (id)
+constraint	journals.journals_reversal_id_fkey	f	FOREIGN KEY (reversal_id) REFERENCES mall.journals(id)
+constraint	markets.markets_admission_check	c	CHECK ((admission = ANY (ARRAY['interest'::text, 'invite'::text, 'open'::text])))
+constraint	markets.markets_country_check	c	CHECK (((country)::text ~ '^[A-Z]{2}$'::text))
+constraint	markets.markets_country_version_key	u	UNIQUE (country, version)
+constraint	markets.markets_pkey	p	PRIMARY KEY (id)
+constraint	markets.markets_version_check	c	CHECK ((version > 0))
+constraint	members.members_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	members.members_merchant_id_user_id_key	u	UNIQUE (merchant_id, user_id)
+constraint	members.members_pkey	p	PRIMARY KEY (id)
+constraint	members.members_user_id_fkey	f	FOREIGN KEY (user_id) REFERENCES mall.users(id)
+constraint	merchants.merchants_company_id_fkey	f	FOREIGN KEY (company_id) REFERENCES mall.companies(id)
+constraint	merchants.merchants_company_id_key	u	UNIQUE (company_id)
+constraint	merchants.merchants_pkey	p	PRIMARY KEY (id)
+constraint	merchants.merchants_state_check	c	CHECK ((state = ANY (ARRAY['draft'::text, 'pending'::text, 'rejected'::text, 'approved'::text, 'suspended'::text])))
+constraint	messages.messages_author_id_fkey	f	FOREIGN KEY (author_id) REFERENCES mall.users(id)
+constraint	messages.messages_file_id_fkey	f	FOREIGN KEY (file_id) REFERENCES mall.files(id)
+constraint	messages.messages_inquiry_id_fkey	f	FOREIGN KEY (inquiry_id) REFERENCES mall.inquiries(id)
+constraint	messages.messages_pkey	p	PRIMARY KEY (id)
+constraint	migration_review.migration_review_check	c	CHECK ((((reviewed_at IS NULL) AND (reviewed_by IS NULL) AND (resolution IS NULL)) OR ((reviewed_at IS NOT NULL) AND (reviewed_by IS NOT NULL) AND (NULLIF(TRIM(BOTH FROM resolution), ''::text) IS NOT NULL))))
+constraint	migration_review.migration_review_origin_table_row_id_key	u	UNIQUE (origin_table, row_id)
+constraint	migration_review.migration_review_pkey	p	PRIMARY KEY (id)
+constraint	migration_review.migration_review_reviewed_by_fkey	f	FOREIGN KEY (reviewed_by) REFERENCES mall.users(id)
+constraint	notifications.notifications_event_id_fkey	f	FOREIGN KEY (event_id) REFERENCES mall.outbox(id)
+constraint	notifications.notifications_event_id_user_id_key	u	UNIQUE (event_id, user_id)
+constraint	notifications.notifications_pkey	p	PRIMARY KEY (id)
+constraint	notifications.notifications_target_path_check	c	CHECK ((target_path ~ '^/[^/]'::text))
+constraint	notifications.notifications_user_id_fkey	f	FOREIGN KEY (user_id) REFERENCES mall.users(id)
+constraint	offers.offers_grams_check	c	CHECK ((grams > 0))
+constraint	offers.offers_moq_check	c	CHECK ((moq > 0))
+constraint	offers.offers_pkey	p	PRIMARY KEY (id)
+constraint	offers.offers_product_id_fkey	f	FOREIGN KEY (product_id) REFERENCES mall.products(id)
+constraint	offers.offers_product_id_revision_id_fkey	f	FOREIGN KEY (product_id, revision_id) REFERENCES mall.revisions(product_id, id)
+constraint	offers.offers_product_id_sku_id_fkey	f	FOREIGN KEY (product_id, sku_id) REFERENCES mall.skus(product_id, id)
+constraint	offers.offers_revision_id_sku_id_key	u	UNIQUE (revision_id, sku_id)
+constraint	offers.offers_revision_id_spec_key	u	UNIQUE (revision_id, spec)
+constraint	offers.offers_step_check	c	CHECK ((step > 0))
+constraint	order_events.order_events_actor_id_fkey	f	FOREIGN KEY (actor_id) REFERENCES mall.users(id)
+constraint	order_events.order_events_order_id_fkey	f	FOREIGN KEY (order_id) REFERENCES mall.orders(id)
+constraint	order_events.order_events_order_id_version_key	u	UNIQUE (order_id, version)
+constraint	order_events.order_events_pkey	p	PRIMARY KEY (id)
+constraint	order_events.order_events_version_check	c	CHECK ((version > 0))
+constraint	order_lines.order_lines_amount_check	c	CHECK ((amount >= 0))
+constraint	order_lines.order_lines_check	c	CHECK (((amount)::numeric = round(((unit_price * (qty)::numeric) * (100)::numeric))))
+constraint	order_lines.order_lines_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	order_lines.order_lines_merchant_id_sku_id_fkey	f	FOREIGN KEY (merchant_id, sku_id) REFERENCES mall.skus(merchant_id, id)
+constraint	order_lines.order_lines_order_id_merchant_id_fkey	f	FOREIGN KEY (order_id, merchant_id) REFERENCES mall.orders(id, merchant_id)
+constraint	order_lines.order_lines_order_id_sku_id_key	u	UNIQUE (order_id, sku_id)
+constraint	order_lines.order_lines_order_id_sku_id_qty_key	u	UNIQUE (order_id, sku_id, qty)
+constraint	order_lines.order_lines_pkey	p	PRIMARY KEY (id)
+constraint	order_lines.order_lines_qty_check	c	CHECK ((qty > 0))
+constraint	order_lines.order_lines_unit_price_check	c	CHECK (((unit_price > (0)::numeric) AND (unit_price <> 'NaN'::numeric)))
+constraint	orders.dates_ordered	c	CHECK ((delivery_due_at >= ship_due_at))
+constraint	orders.no_excluded_batch	c	CHECK (((exclusion IS NULL) OR (settlement_state <> ALL (ARRAY['ready'::text, 'paying'::text]))))
+constraint	orders.orders_account_id_fkey	f	FOREIGN KEY (account_id) REFERENCES mall.accounts(id)
+constraint	orders.orders_buyer_id_fkey	f	FOREIGN KEY (buyer_id) REFERENCES mall.buyers(id)
+constraint	orders.orders_case_state_check	c	CHECK ((case_state = ANY (ARRAY['none'::text, 'open'::text, 'resolved'::text])))
+constraint	orders.orders_check	c	CHECK ((total = ((goods + freight) + tax)))
+constraint	orders.orders_check1	c	CHECK (((payment_state = 'verifying'::text) = (verifying_since IS NOT NULL)))
+constraint	orders.orders_check2	c	CHECK (((quote_id IS NULL) OR (preview_id IS NULL)))
+constraint	orders.orders_commission_id_fkey	f	FOREIGN KEY (commission_id) REFERENCES mall.commissions(id)
+constraint	orders.orders_currency_check	c	CHECK (((currency)::text ~ '^[A-Z]{3}$'::text))
+constraint	orders.orders_currency_check1	c	CHECK (((currency)::text = 'USD'::text))
+constraint	orders.orders_exclusion_check	c	CHECK ((exclusion = ANY (ARRAY['unpaid_closed'::text, 'zero_due'::text, 'direct_collection'::text])))
+constraint	orders.orders_freight_check	c	CHECK ((freight >= 0))
+constraint	orders.orders_goods_check	c	CHECK ((goods >= 0))
+constraint	orders.orders_id_account_id_currency_total_key	u	UNIQUE (id, account_id, currency, total)
+constraint	orders.orders_id_merchant_id_key	u	UNIQUE (id, merchant_id)
+constraint	orders.orders_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	orders.orders_method_check	c	CHECK ((method = ANY (ARRAY['online'::text, 'bank'::text])))
+constraint	orders.orders_order_no_key	u	UNIQUE (order_no)
+constraint	orders.orders_payment_state_check	c	CHECK ((payment_state = ANY (ARRAY['unpaid'::text, 'processing'::text, 'verifying'::text, 'paid'::text, 'partial_refund'::text, 'refunded'::text])))
+constraint	orders.orders_pkey	p	PRIMARY KEY (id)
+constraint	orders.orders_preview_id_buyer_id_merchant_id_fkey	f	FOREIGN KEY (preview_id, buyer_id, merchant_id) REFERENCES mall.checkout_previews(id, buyer_id, merchant_id)
+constraint	orders.orders_preview_id_key	u	UNIQUE (preview_id)
+constraint	orders.orders_quote_id_merchant_id_buyer_id_fkey	f	FOREIGN KEY (quote_id, merchant_id, buyer_id) REFERENCES mall.quote_versions(id, merchant_id, buyer_id)
+constraint	orders.orders_reconciliation_id_account_id_fkey	f	FOREIGN KEY (reconciliation_id, account_id) REFERENCES mall.statement_imports(id, account_id)
+constraint	orders.orders_route_id_fkey	f	FOREIGN KEY (route_id) REFERENCES mall.routes(id)
+constraint	orders.orders_settlement_state_check	c	CHECK ((settlement_state = ANY (ARRAY['waiting'::text, 'frozen'::text, 'ready'::text, 'paying'::text, 'paid'::text, 'exception'::text])))
+constraint	orders.orders_shipping_state_check	c	CHECK ((shipping_state = ANY (ARRAY['waiting'::text, 'shipped'::text, 'received'::text])))
+constraint	orders.orders_state_check	c	CHECK ((state = ANY (ARRAY['pending'::text, 'closing'::text, 'active'::text, 'completed'::text, 'closed'::text])))
+constraint	orders.orders_tax_check	c	CHECK ((tax >= 0))
+constraint	orders.orders_total_check	c	CHECK ((total > 0))
+constraint	orders.orders_version_check	c	CHECK ((version > 0))
+constraint	outbox.outbox_event_key_key	u	UNIQUE (event_key)
+constraint	outbox.outbox_pkey	p	PRIMARY KEY (id)
+constraint	outbox.outbox_version_check	c	CHECK ((version > 0))
+constraint	payout_items.payout_items_amount_check	c	CHECK ((amount <> 0))
+constraint	payout_items.payout_items_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	payout_items.payout_items_order_id_merchant_id_fkey	f	FOREIGN KEY (order_id, merchant_id) REFERENCES mall.orders(id, merchant_id)
+constraint	payout_items.payout_items_payout_id_merchant_id_fkey	f	FOREIGN KEY (payout_id, merchant_id) REFERENCES mall.payouts(id, merchant_id)
+constraint	payout_items.payout_items_pkey	p	PRIMARY KEY (id)
+constraint	payouts.cancellation_valid	c	CHECK ((((cancelled_at IS NULL) AND (cancelled_by IS NULL) AND (cancel_reason IS NULL)) OR ((cancelled_at IS NOT NULL) AND (cancelled_by IS NOT NULL) AND (NULLIF(TRIM(BOTH FROM cancel_reason), ''::text) IS NOT NULL) AND (state = 'review'::text))))
+constraint	payouts.payouts_amount_check	c	CHECK ((amount > 0))
+constraint	payouts.payouts_cancelled_by_fkey	f	FOREIGN KEY (cancelled_by) REFERENCES mall.users(id)
+constraint	payouts.payouts_currency_check	c	CHECK (((currency)::text ~ '^[A-Z]{3}$'::text))
+constraint	payouts.payouts_id_merchant_id_key	u	UNIQUE (id, merchant_id)
+constraint	payouts.payouts_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	payouts.payouts_pkey	p	PRIMARY KEY (id)
+constraint	payouts.payouts_request_key_key	u	UNIQUE (request_key)
+constraint	payouts.payouts_state_check	c	CHECK ((state = ANY (ARRAY['review'::text, 'sending'::text, 'unknown'::text, 'paid'::text, 'failed'::text])))
+constraint	products.products_category_id_fkey	f	FOREIGN KEY (category_id) REFERENCES mall.categories(id)
+constraint	products.products_check	c	CHECK (((state <> 'live'::text) OR (published_id IS NOT NULL)))
+constraint	products.products_id_published_id_fkey	f	FOREIGN KEY (id, published_id) REFERENCES mall.revisions(product_id, id)
+constraint	products.products_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	products.products_merchant_id_id_key	u	UNIQUE (merchant_id, id)
+constraint	products.products_pkey	p	PRIMARY KEY (id)
+constraint	products.products_state_check	c	CHECK ((state = ANY (ARRAY['draft'::text, 'live'::text, 'off'::text])))
+constraint	quote_lines.quote_lines_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	quote_lines.quote_lines_merchant_id_sku_id_fkey	f	FOREIGN KEY (merchant_id, sku_id) REFERENCES mall.skus(merchant_id, id)
+constraint	quote_lines.quote_lines_pkey	p	PRIMARY KEY (id)
+constraint	quote_lines.quote_lines_qty_check	c	CHECK ((qty > 0))
+constraint	quote_lines.quote_lines_quote_id_merchant_id_fkey	f	FOREIGN KEY (quote_id, merchant_id) REFERENCES mall.quote_versions(id, merchant_id)
+constraint	quote_lines.quote_lines_quote_id_sku_id_key	u	UNIQUE (quote_id, sku_id)
+constraint	quote_lines.quote_lines_unit_price_check	c	CHECK (((unit_price > (0)::numeric) AND (unit_price <> 'NaN'::numeric)))
+constraint	quote_versions.quote_versions_buyer_id_fkey	f	FOREIGN KEY (buyer_id) REFERENCES mall.buyers(id)
+constraint	quote_versions.quote_versions_freight_check	c	CHECK ((freight >= 0))
+constraint	quote_versions.quote_versions_goods_check	c	CHECK ((goods >= 0))
+constraint	quote_versions.quote_versions_id_merchant_id_buyer_id_key	u	UNIQUE (id, merchant_id, buyer_id)
+constraint	quote_versions.quote_versions_id_merchant_id_key	u	UNIQUE (id, merchant_id)
+constraint	quote_versions.quote_versions_inquiry_id_id_key	u	UNIQUE (inquiry_id, id)
+constraint	quote_versions.quote_versions_inquiry_id_merchant_id_buyer_id_fkey	f	FOREIGN KEY (inquiry_id, merchant_id, buyer_id) REFERENCES mall.inquiries(id, merchant_id, buyer_id)
+constraint	quote_versions.quote_versions_inquiry_id_version_key	u	UNIQUE (inquiry_id, version)
+constraint	quote_versions.quote_versions_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	quote_versions.quote_versions_pkey	p	PRIMARY KEY (id)
+constraint	quote_versions.quote_versions_round_no_check	c	CHECK ((round_no > 0))
+constraint	quote_versions.quote_versions_tax_check	c	CHECK ((tax >= 0))
+constraint	quote_versions.quote_versions_version_check	c	CHECK ((version > 0))
+constraint	receipts.receipts_account_id_external_tx_key	u	UNIQUE (account_id, external_tx)
+constraint	receipts.receipts_account_id_fkey	f	FOREIGN KEY (account_id) REFERENCES mall.accounts(id)
+constraint	receipts.receipts_amount_check	c	CHECK ((amount > 0))
+constraint	receipts.receipts_currency_check	c	CHECK (((currency)::text ~ '^[A-Z]{3}$'::text))
+constraint	receipts.receipts_id_account_id_currency_amount_key	u	UNIQUE (id, account_id, currency, amount)
+constraint	receipts.receipts_maker_id_fkey	f	FOREIGN KEY (maker_id) REFERENCES mall.users(id)
+constraint	receipts.receipts_pkey	p	PRIMARY KEY (id)
+constraint	receipts.receipts_state_check	c	CHECK ((state = ANY (ARRAY['unmatched'::text, 'matched'::text, 'exception'::text, 'returned'::text])))
+constraint	refunds.refunds_case_id_order_id_fkey	f	FOREIGN KEY (case_id, order_id) REFERENCES mall.cases(id, order_id)
+constraint	refunds.refunds_check	c	CHECK ((((goods + freight) + tax) > 0))
+constraint	refunds.refunds_freight_check	c	CHECK ((freight >= 0))
+constraint	refunds.refunds_goods_check	c	CHECK ((goods >= 0))
+constraint	refunds.refunds_order_id_fkey	f	FOREIGN KEY (order_id) REFERENCES mall.allocations(order_id)
+constraint	refunds.refunds_pkey	p	PRIMARY KEY (id)
+constraint	refunds.refunds_request_key_key	u	UNIQUE (request_key)
+constraint	refunds.refunds_state_check	c	CHECK ((state = ANY (ARRAY['pending'::text, 'unknown'::text, 'paid'::text, 'failed'::text])))
+constraint	refunds.refunds_tax_check	c	CHECK ((tax >= 0))
+constraint	reservations.reservations_order_id_sku_id_key	u	UNIQUE (order_id, sku_id)
+constraint	reservations.reservations_order_id_sku_id_qty_fkey	f	FOREIGN KEY (order_id, sku_id, qty) REFERENCES mall.order_lines(order_id, sku_id, qty)
+constraint	reservations.reservations_pkey	p	PRIMARY KEY (id)
+constraint	reservations.reservations_qty_check	c	CHECK ((qty > 0))
+constraint	reservations.reservations_state_check	c	CHECK ((state = ANY (ARRAY['active'::text, 'consumed'::text, 'released'::text])))
+constraint	return_checks.return_checks_case_id_order_id_fkey	f	FOREIGN KEY (case_id, order_id) REFERENCES mall.cases(id, order_id)
+constraint	return_checks.return_checks_evidence_check	c	CHECK (((jsonb_typeof(evidence) = 'object'::text) AND (evidence <> '{}'::jsonb)))
+constraint	return_checks.return_checks_inspected_by_fkey	f	FOREIGN KEY (inspected_by) REFERENCES mall.users(id)
+constraint	return_checks.return_checks_inspection_ref_sku_id_key	u	UNIQUE (inspection_ref, sku_id)
+constraint	return_checks.return_checks_order_id_sku_id_fkey	f	FOREIGN KEY (order_id, sku_id) REFERENCES mall.order_lines(order_id, sku_id)
+constraint	return_checks.return_checks_pkey	p	PRIMARY KEY (id)
+constraint	return_checks.return_checks_qty_check	c	CHECK ((qty > 0))
+constraint	returns_unmatched.returns_unmatched_pkey	p	PRIMARY KEY (id)
+constraint	returns_unmatched.returns_unmatched_receipt_id_fkey	f	FOREIGN KEY (receipt_id) REFERENCES mall.receipts(id)
+constraint	returns_unmatched.returns_unmatched_receipt_id_key	u	UNIQUE (receipt_id)
+constraint	returns_unmatched.returns_unmatched_request_key_key	u	UNIQUE (request_key)
+constraint	returns_unmatched.returns_unmatched_state_check	c	CHECK ((state = ANY (ARRAY['pending'::text, 'unknown'::text, 'paid'::text, 'failed'::text])))
+constraint	revisions.revisions_mode_check	c	CHECK ((mode = ANY (ARRAY['direct'::text, 'quote'::text, 'both'::text])))
+constraint	revisions.revisions_origin_check	c	CHECK (((origin)::text ~ '^[A-Z]{2}$'::text))
+constraint	revisions.revisions_pkey	p	PRIMARY KEY (id)
+constraint	revisions.revisions_product_id_fkey	f	FOREIGN KEY (product_id) REFERENCES mall.products(id)
+constraint	revisions.revisions_product_id_id_key	u	UNIQUE (product_id, id)
+constraint	revisions.revisions_product_id_version_key	u	UNIQUE (product_id, version)
+constraint	revisions.revisions_reviewer_id_fkey	f	FOREIGN KEY (reviewer_id) REFERENCES mall.users(id)
+constraint	revisions.revisions_state_check	c	CHECK ((state = ANY (ARRAY['draft'::text, 'pending'::text, 'approved'::text, 'rejected'::text])))
+constraint	revisions.revisions_version_check	c	CHECK ((version > 0))
+constraint	roles.roles_code_key	u	UNIQUE (code)
+constraint	roles.roles_pkey	p	PRIMARY KEY (id)
+constraint	routes.routes_destination_check	c	CHECK (((destination)::text ~ '^[A-Z]{2}$'::text))
+constraint	routes.routes_pkey	p	PRIMARY KEY (id)
+constraint	routes.routes_ship_from_check	c	CHECK (((ship_from)::text ~ '^[A-Z]{2}$'::text))
+constraint	routes.routes_ship_from_destination_version_key	u	UNIQUE (ship_from, destination, version)
+constraint	routes.routes_version_check	c	CHECK ((version > 0))
+constraint	sessions.sessions_audience_check	c	CHECK ((audience = ANY (ARRAY['buyer'::text, 'supplier'::text, 'admin'::text])))
+constraint	sessions.sessions_pkey	p	PRIMARY KEY (id)
+constraint	sessions.sessions_token_hash_key	u	UNIQUE (token_hash)
+constraint	sessions.sessions_user_id_fkey	f	FOREIGN KEY (user_id) REFERENCES mall.users(id)
+constraint	shipments.shipments_order_id_fkey	f	FOREIGN KEY (order_id) REFERENCES mall.orders(id)
+constraint	shipments.shipments_order_id_key	u	UNIQUE (order_id)
+constraint	shipments.shipments_pkey	p	PRIMARY KEY (id)
+constraint	skus.skus_merchant_id_code_key	u	UNIQUE (merchant_id, code)
+constraint	skus.skus_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	skus.skus_merchant_id_id_key	u	UNIQUE (merchant_id, id)
+constraint	skus.skus_merchant_id_product_id_fkey	f	FOREIGN KEY (merchant_id, product_id) REFERENCES mall.products(merchant_id, id)
+constraint	skus.skus_pkey	p	PRIMARY KEY (id)
+constraint	skus.skus_product_id_id_key	u	UNIQUE (product_id, id)
+constraint	snapshots.snapshots_order_id_fkey	f	FOREIGN KEY (order_id) REFERENCES mall.orders(id)
+constraint	snapshots.snapshots_order_id_key	u	UNIQUE (order_id)
+constraint	snapshots.snapshots_pkey	p	PRIMARY KEY (id)
+constraint	snapshots.snapshots_rate_bp_check	c	CHECK ((rate_bp >= 0))
+constraint	snapshots.snapshots_rate_bp_check1	c	CHECK ((rate_bp <= 10000))
+constraint	snapshots.snapshots_schema_version_check	c	CHECK ((schema_version > 0))
+constraint	statement_imports.statement_imports_account_id_batch_no_key	u	UNIQUE (account_id, batch_no)
+constraint	statement_imports.statement_imports_account_id_fkey	f	FOREIGN KEY (account_id) REFERENCES mall.accounts(id)
+constraint	statement_imports.statement_imports_check	c	CHECK (((reconciled_at IS NULL) OR ((status = 'done'::text) AND (unresolved = 0) AND (lines > 0))))
+constraint	statement_imports.statement_imports_file_id_fkey	f	FOREIGN KEY (file_id) REFERENCES mall.files(id)
+constraint	statement_imports.statement_imports_id_account_id_batch_no_key	u	UNIQUE (id, account_id, batch_no)
+constraint	statement_imports.statement_imports_id_account_id_key	u	UNIQUE (id, account_id)
+constraint	statement_imports.statement_imports_lines_check	c	CHECK ((lines >= 0))
+constraint	statement_imports.statement_imports_maker_id_fkey	f	FOREIGN KEY (maker_id) REFERENCES mall.users(id)
+constraint	statement_imports.statement_imports_pkey	p	PRIMARY KEY (id)
+constraint	statement_imports.statement_imports_status_check	c	CHECK ((status = ANY (ARRAY['queued'::text, 'processing'::text, 'done'::text, 'failed'::text])))
+constraint	statement_imports.statement_imports_unresolved_check	c	CHECK ((unresolved >= 0))
+constraint	statements.statements_account_id_batch_no_line_no_key	u	UNIQUE (account_id, batch_no, line_no)
+constraint	statements.statements_account_id_fkey	f	FOREIGN KEY (account_id) REFERENCES mall.accounts(id)
+constraint	statements.statements_currency_check	c	CHECK (((currency)::text ~ '^[A-Z]{3}$'::text))
+constraint	statements.statements_import_id_account_id_batch_no_fkey	f	FOREIGN KEY (import_id, account_id, batch_no) REFERENCES mall.statement_imports(id, account_id, batch_no)
+constraint	statements.statements_line_no_check	c	CHECK ((line_no > 0))
+constraint	statements.statements_pkey	p	PRIMARY KEY (id)
+constraint	stock.stock_check	c	CHECK ((reserved <= on_hand))
+constraint	stock.stock_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	stock.stock_merchant_id_sku_id_fkey	f	FOREIGN KEY (merchant_id, sku_id) REFERENCES mall.skus(merchant_id, id)
+constraint	stock.stock_merchant_id_sku_id_key	u	UNIQUE (merchant_id, sku_id)
+constraint	stock.stock_on_hand_check	c	CHECK ((on_hand >= 0))
+constraint	stock.stock_pkey	p	PRIMARY KEY (id)
+constraint	stock.stock_reserved_check	c	CHECK ((reserved >= 0))
+constraint	stock_moves.stock_moves_action_check	c	CHECK ((action = ANY (ARRAY['initial'::text, 'reserve'::text, 'release'::text, 'consume'::text, 'return'::text, 'adjust'::text])))
+constraint	stock_moves.stock_moves_check	c	CHECK (((delta_hand <> 0) OR (delta_reserved <> 0)))
+constraint	stock_moves.stock_moves_pkey	p	PRIMARY KEY (id)
+constraint	stock_moves.stock_moves_sku_id_fkey	f	FOREIGN KEY (sku_id) REFERENCES mall.skus(id)
+constraint	stock_moves.stock_moves_source_id_sku_id_action_key	u	UNIQUE (source_id, sku_id, action)
+constraint	stores.stores_merchant_id_fkey	f	FOREIGN KEY (merchant_id) REFERENCES mall.merchants(id)
+constraint	stores.stores_merchant_id_key	u	UNIQUE (merchant_id)
+constraint	stores.stores_pkey	p	PRIMARY KEY (id)
+constraint	stores.stores_slug_key	u	UNIQUE (slug)
+constraint	tiers.tiers_min_qty_check	c	CHECK ((min_qty > 0))
+constraint	tiers.tiers_offer_id_fkey	f	FOREIGN KEY (offer_id) REFERENCES mall.offers(id)
+constraint	tiers.tiers_offer_id_min_qty_key	u	UNIQUE (offer_id, min_qty)
+constraint	tiers.tiers_pkey	p	PRIMARY KEY (id)
+constraint	tiers.tiers_unit_price_check	c	CHECK (((unit_price > (0)::numeric) AND (unit_price <> 'NaN'::numeric)))
+constraint	tokens.tokens_pkey	p	PRIMARY KEY (id)
+constraint	tokens.tokens_purpose_check	c	CHECK ((purpose = ANY (ARRAY['verify'::text, 'reset'::text])))
+constraint	tokens.tokens_token_hash_key	u	UNIQUE (token_hash)
+constraint	tokens.tokens_user_id_fkey	f	FOREIGN KEY (user_id) REFERENCES mall.users(id)
+constraint	user_roles.user_roles_pkey	p	PRIMARY KEY (id)
+constraint	user_roles.user_roles_role_id_fkey	f	FOREIGN KEY (role_id) REFERENCES mall.roles(id)
+constraint	user_roles.user_roles_user_id_fkey	f	FOREIGN KEY (user_id) REFERENCES mall.users(id)
+constraint	user_roles.user_roles_user_id_role_id_key	u	UNIQUE (user_id, role_id)
+constraint	users.users_email_check	c	CHECK ((email = lower(TRIM(BOTH FROM email))))
+constraint	users.users_email_key	u	UNIQUE (email)
+constraint	users.users_pkey	p	PRIMARY KEY (id)
+constraint	users.users_state_check	c	CHECK ((state = ANY (ARRAY['active'::text, 'locked'::text, 'closed'::text])))
+constraint	verifications.verifications_check	c	CHECK ((maker_id <> checker_id))
+constraint	verifications.verifications_checker_id_fkey	f	FOREIGN KEY (checker_id) REFERENCES mall.users(id)
+constraint	verifications.verifications_decision_check	c	CHECK ((decision = ANY (ARRAY['approve'::text, 'reject'::text])))
+constraint	verifications.verifications_maker_id_fkey	f	FOREIGN KEY (maker_id) REFERENCES mall.users(id)
+constraint	verifications.verifications_pkey	p	PRIMARY KEY (id)
+constraint	verifications.verifications_receipt_id_fkey	f	FOREIGN KEY (receipt_id) REFERENCES mall.receipts(id)
+policy	accounts.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	accounts.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	addresses.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	addresses.own_address	PERMISSIVE	ALL	mall_buyer	(buyer_id IN ( SELECT buyers.id FROM mall.buyers))	(buyer_id IN ( SELECT buyers.id FROM mall.buyers))
+policy	allocations.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	allocations.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	applications.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	applications.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	approvals.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	approvals.finance_read	PERMISSIVE	SELECT	mall_finance	true	-
+policy	attempts.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	audit.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	bank_instructions.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	bank_instructions.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	buyers.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	buyers.self_buyer	PERMISSIVE	ALL	mall_buyer	((user_id = mall.actor('user_id'::text)) AND (id = mall.actor('buyer_id'::text)))	-
+policy	cart_lines.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	cart_lines.own_lines	PERMISSIVE	ALL	mall_buyer	(cart_id IN ( SELECT carts.id FROM mall.carts))	(cart_id IN ( SELECT carts.id FROM mall.carts))
+policy	carts.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	carts.own_cart	PERMISSIVE	ALL	mall_buyer	(buyer_id IN ( SELECT buyers.id FROM mall.buyers))	(buyer_id IN ( SELECT buyers.id FROM mall.buyers))
+policy	case_decisions.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	case_decisions.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	cases.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	cases.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	cases.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	categories.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	categories.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	checkout_previews.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	checkout_previews.scoped_preview	PERMISSIVE	SELECT	mall_buyer	(buyer_id IN ( SELECT buyers.id FROM mall.buyers))	-
+policy	collection_changes.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	collection_changes.finance_read	PERMISSIVE	SELECT	mall_finance	true	-
+policy	commissions.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	companies.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	content.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	content.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	delivery.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	delivery.mall_jobs	PERMISSIVE	ALL	mall_jobs	true	true
+policy	differences.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	differences.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	disputes.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	disputes.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	entries.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	entries.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	files.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	files.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	files.own_file	PERMISSIVE	ALL	mall_buyer,mall_supplier	(owner_id = mall.actor('user_id'::text))	-
+policy	freight.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	fund_attempts.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	fund_attempts.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	holds.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	holds.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	holds.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	idempotency.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	inbox.callback_new	RESTRICTIVE	INSERT	mall_callback	-	(state = 'new'::text)
+policy	inbox.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	inbox.mall_callback	PERMISSIVE	ALL	mall_callback	true	true
+policy	inbox.mall_jobs	PERMISSIVE	ALL	mall_jobs	true	true
+policy	inquiries.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	inquiries.mall_jobs	PERMISSIVE	ALL	mall_jobs	true	true
+policy	inquiries.mine	PERMISSIVE	ALL	mall_buyer	(buyer_id IN ( SELECT buyers.id FROM mall.buyers))	-
+policy	inquiries.store_read	PERMISSIVE	ALL	mall_supplier	(merchant_id IN ( SELECT members.merchant_id FROM mall.members))	-
+policy	inquiry_lines.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	inquiry_lines.visible	PERMISSIVE	ALL	mall_buyer,mall_supplier	(inquiry_id IN ( SELECT inquiries.id FROM mall.inquiries))	-
+policy	journals.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	journals.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	markets.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	markets.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	members.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	members.self_member	PERMISSIVE	ALL	mall_supplier	(enabled AND (user_id = mall.actor('user_id'::text)) AND (merchant_id = mall.actor('merchant_id'::text)))	-
+policy	merchants.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	merchants.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	messages.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	messages.visible	PERMISSIVE	ALL	mall_buyer,mall_supplier	(inquiry_id IN ( SELECT inquiries.id FROM mall.inquiries))	((author_id = mall.actor('user_id'::text)) AND (inquiry_id IN ( SELECT inquiries.id FROM mall.inquiries WHERE (inquiries.state = ANY (ARRAY['supplier'::text, 'buyer'::text])))) AND ((file_id IS NULL) OR (file_id IN ( SELECT files.id FROM mall.files WHERE (files.scan_state = 'clean'::text)))))
+policy	migration_review.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	migration_review.review_read	PERMISSIVE	ALL	mall_admin	true	true
+policy	notifications.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	notifications.mall_jobs	PERMISSIVE	ALL	mall_jobs	true	true
+policy	notifications.own_notice	PERMISSIVE	ALL	mall_buyer,mall_supplier	(user_id = mall.actor('user_id'::text))	(user_id = mall.actor('user_id'::text))
+policy	offers.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	order_events.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	order_lines.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	order_lines.visible	PERMISSIVE	ALL	mall_buyer,mall_supplier	(order_id IN ( SELECT orders.id FROM mall.orders))	-
+policy	orders.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	orders.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	orders.mall_jobs	PERMISSIVE	ALL	mall_jobs	true	true
+policy	orders.mine	PERMISSIVE	ALL	mall_buyer	(buyer_id IN ( SELECT buyers.id FROM mall.buyers))	-
+policy	orders.store_read	PERMISSIVE	ALL	mall_supplier	(merchant_id IN ( SELECT members.merchant_id FROM mall.members))	-
+policy	outbox.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	outbox.mall_jobs	PERMISSIVE	ALL	mall_jobs	true	true
+policy	payout_items.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	payout_items.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	payouts.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	payouts.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	products.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	products.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	products.own_products	PERMISSIVE	ALL	mall_supplier	(merchant_id IN ( SELECT members.merchant_id FROM mall.members))	-
+policy	quote_lines.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	quote_lines.visible	PERMISSIVE	ALL	mall_buyer,mall_supplier	(quote_id IN ( SELECT quote_versions.id FROM mall.quote_versions))	-
+policy	quote_versions.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	quote_versions.mine	PERMISSIVE	ALL	mall_buyer	(buyer_id IN ( SELECT buyers.id FROM mall.buyers))	-
+policy	quote_versions.store_read	PERMISSIVE	ALL	mall_supplier	(merchant_id IN ( SELECT members.merchant_id FROM mall.members))	-
+policy	receipts.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	receipts.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	refunds.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	refunds.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	reservations.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	return_checks.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	returns_unmatched.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	returns_unmatched.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	revisions.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	revisions.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	roles.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	routes.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	routes.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	sessions.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	shipments.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	shipments.visible	PERMISSIVE	ALL	mall_buyer,mall_supplier	(order_id IN ( SELECT orders.id FROM mall.orders))	-
+policy	skus.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	skus.own_skus	PERMISSIVE	ALL	mall_supplier	(merchant_id IN ( SELECT members.merchant_id FROM mall.members))	-
+policy	snapshots.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	statement_imports.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	statement_imports.finance_read	PERMISSIVE	SELECT	mall_finance	true	-
+policy	statements.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	statements.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+policy	stock.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	stock_moves.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	stores.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	stores.mall_admin	PERMISSIVE	ALL	mall_admin	true	true
+policy	stores.own_store	PERMISSIVE	ALL	mall_supplier	(merchant_id IN ( SELECT members.merchant_id FROM mall.members))	(merchant_id IN ( SELECT members.merchant_id FROM mall.members))
+policy	tiers.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	tokens.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	user_roles.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	users.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	verifications.coordinated	PERMISSIVE	ALL	mall_command	true	true
+policy	verifications.mall_finance	PERMISSIVE	ALL	mall_finance	true	true
+table_grant	accounts	mall_command	INSERT	false
+table_grant	accounts	mall_command	SELECT	false
+table_grant	accounts	mall_command	UPDATE	false
+table_grant	accounts	mall_finance	SELECT	false
+table_grant	addresses	mall_buyer	INSERT	false
+table_grant	addresses	mall_buyer	SELECT	false
+table_grant	addresses	mall_buyer	UPDATE	false
+table_grant	addresses	mall_command	INSERT	false
+table_grant	addresses	mall_command	SELECT	false
+table_grant	addresses	mall_command	UPDATE	false
+table_grant	allocations	mall_command	INSERT	false
+table_grant	allocations	mall_command	SELECT	false
+table_grant	allocations	mall_finance	SELECT	false
+table_grant	applications	mall_admin	SELECT	false
+table_grant	applications	mall_command	INSERT	false
+table_grant	applications	mall_command	SELECT	false
+table_grant	applications	mall_command	UPDATE	false
+table_grant	approvals	mall_command	INSERT	false
+table_grant	approvals	mall_command	SELECT	false
+table_grant	approvals	mall_command	UPDATE	false
+table_grant	approvals	mall_finance	SELECT	false
+table_grant	attempts	mall_command	INSERT	false
+table_grant	attempts	mall_command	SELECT	false
+table_grant	attempts	mall_command	UPDATE	false
+table_grant	audit	mall_command	INSERT	false
+table_grant	audit	mall_command	SELECT	false
+table_grant	bank_instructions	mall_command	INSERT	false
+table_grant	bank_instructions	mall_command	SELECT	false
+table_grant	bank_instructions	mall_command	UPDATE	false
+table_grant	bank_instructions	mall_finance	SELECT	false
+table_grant	buyers	mall_buyer	SELECT	false
+table_grant	buyers	mall_command	INSERT	false
+table_grant	buyers	mall_command	SELECT	false
+table_grant	buyers	mall_command	UPDATE	false
+table_grant	cart_lines	mall_buyer	DELETE	false
+table_grant	cart_lines	mall_buyer	INSERT	false
+table_grant	cart_lines	mall_buyer	SELECT	false
+table_grant	cart_lines	mall_buyer	UPDATE	false
+table_grant	cart_lines	mall_command	DELETE	false
+table_grant	cart_lines	mall_command	INSERT	false
+table_grant	cart_lines	mall_command	SELECT	false
+table_grant	cart_lines	mall_command	UPDATE	false
+table_grant	carts	mall_buyer	INSERT	false
+table_grant	carts	mall_buyer	SELECT	false
+table_grant	carts	mall_buyer	UPDATE	false
+table_grant	carts	mall_command	INSERT	false
+table_grant	carts	mall_command	SELECT	false
+table_grant	carts	mall_command	UPDATE	false
+table_grant	case_decisions	mall_admin	SELECT	false
+table_grant	case_decisions	mall_command	INSERT	false
+table_grant	case_decisions	mall_command	SELECT	false
+table_grant	cases	mall_admin	SELECT	false
+table_grant	cases	mall_command	INSERT	false
+table_grant	cases	mall_command	SELECT	false
+table_grant	cases	mall_command	UPDATE	false
+table_grant	cases	mall_finance	SELECT	false
+table_grant	categories	mall_admin	INSERT	false
+table_grant	categories	mall_admin	SELECT	false
+table_grant	categories	mall_admin	UPDATE	false
+table_grant	categories	mall_command	INSERT	false
+table_grant	categories	mall_command	SELECT	false
+table_grant	categories	mall_command	UPDATE	false
+table_grant	checkout_previews	mall_buyer	SELECT	false
+table_grant	checkout_previews	mall_command	INSERT	false
+table_grant	checkout_previews	mall_command	SELECT	false
+table_grant	collection_changes	mall_command	INSERT	false
+table_grant	collection_changes	mall_command	SELECT	false
+table_grant	collection_changes	mall_command	UPDATE	false
+table_grant	collection_changes	mall_finance	SELECT	false
+table_grant	commissions	mall_command	INSERT	false
+table_grant	commissions	mall_command	SELECT	false
+table_grant	commissions	mall_command	UPDATE	false
+table_grant	companies	mall_command	INSERT	false
+table_grant	companies	mall_command	SELECT	false
+table_grant	companies	mall_command	UPDATE	false
+table_grant	content	mall_admin	INSERT	false
+table_grant	content	mall_admin	SELECT	false
+table_grant	content	mall_admin	UPDATE	false
+table_grant	content	mall_command	INSERT	false
+table_grant	content	mall_command	SELECT	false
+table_grant	content	mall_command	UPDATE	false
+table_grant	delivery	mall_command	INSERT	false
+table_grant	delivery	mall_command	SELECT	false
+table_grant	delivery	mall_command	UPDATE	false
+table_grant	delivery	mall_jobs	INSERT	false
+table_grant	delivery	mall_jobs	SELECT	false
+table_grant	delivery	mall_jobs	UPDATE	false
+table_grant	differences	mall_command	INSERT	false
+table_grant	differences	mall_command	SELECT	false
+table_grant	differences	mall_command	UPDATE	false
+table_grant	differences	mall_finance	INSERT	false
+table_grant	differences	mall_finance	SELECT	false
+table_grant	differences	mall_finance	UPDATE	false
+table_grant	disputes	mall_command	INSERT	false
+table_grant	disputes	mall_command	SELECT	false
+table_grant	disputes	mall_command	UPDATE	false
+table_grant	disputes	mall_finance	INSERT	false
+table_grant	disputes	mall_finance	SELECT	false
+table_grant	disputes	mall_finance	UPDATE	false
+table_grant	entries	mall_command	INSERT	false
+table_grant	entries	mall_command	SELECT	false
+table_grant	entries	mall_finance	SELECT	false
+table_grant	files	mall_admin	SELECT	false
+table_grant	files	mall_buyer	SELECT	false
+table_grant	files	mall_command	INSERT	false
+table_grant	files	mall_command	SELECT	false
+table_grant	files	mall_command	UPDATE	false
+table_grant	files	mall_supplier	SELECT	false
+table_grant	freight	mall_command	INSERT	false
+table_grant	freight	mall_command	SELECT	false
+table_grant	freight	mall_command	UPDATE	false
+table_grant	fund_attempts	mall_command	INSERT	false
+table_grant	fund_attempts	mall_command	SELECT	false
+table_grant	fund_attempts	mall_command	UPDATE	false
+table_grant	fund_attempts	mall_finance	SELECT	false
+table_grant	holds	mall_admin	SELECT	false
+table_grant	holds	mall_command	INSERT	false
+table_grant	holds	mall_command	SELECT	false
+table_grant	holds	mall_command	UPDATE	false
+table_grant	holds	mall_finance	SELECT	false
+table_grant	idempotency	mall_command	INSERT	false
+table_grant	idempotency	mall_command	SELECT	false
+table_grant	idempotency	mall_command	UPDATE	false
+table_grant	inbox	mall_callback	INSERT	false
+table_grant	inbox	mall_command	INSERT	false
+table_grant	inbox	mall_command	SELECT	false
+table_grant	inbox	mall_command	UPDATE	false
+table_grant	inbox	mall_jobs	SELECT	false
+table_grant	inbox	mall_jobs	UPDATE	false
+table_grant	inquiries	mall_buyer	SELECT	false
+table_grant	inquiries	mall_command	INSERT	false
+table_grant	inquiries	mall_command	SELECT	false
+table_grant	inquiries	mall_command	UPDATE	false
+table_grant	inquiries	mall_jobs	SELECT	false
+table_grant	inquiries	mall_supplier	SELECT	false
+table_grant	inquiry_lines	mall_buyer	SELECT	false
+table_grant	inquiry_lines	mall_command	INSERT	false
+table_grant	inquiry_lines	mall_command	SELECT	false
+table_grant	inquiry_lines	mall_supplier	SELECT	false
+table_grant	journals	mall_command	INSERT	false
+table_grant	journals	mall_command	SELECT	false
+table_grant	journals	mall_finance	SELECT	false
+table_grant	markets	mall_admin	INSERT	false
+table_grant	markets	mall_admin	SELECT	false
+table_grant	markets	mall_command	INSERT	false
+table_grant	markets	mall_command	SELECT	false
+table_grant	markets	mall_command	UPDATE	false
+table_grant	members	mall_command	INSERT	false
+table_grant	members	mall_command	SELECT	false
+table_grant	members	mall_command	UPDATE	false
+table_grant	members	mall_supplier	SELECT	false
+table_grant	merchants	mall_admin	SELECT	false
+table_grant	merchants	mall_command	INSERT	false
+table_grant	merchants	mall_command	SELECT	false
+table_grant	merchants	mall_command	UPDATE	false
+table_grant	messages	mall_buyer	INSERT	false
+table_grant	messages	mall_buyer	SELECT	false
+table_grant	messages	mall_command	INSERT	false
+table_grant	messages	mall_command	SELECT	false
+table_grant	messages	mall_command	UPDATE	false
+table_grant	messages	mall_supplier	INSERT	false
+table_grant	messages	mall_supplier	SELECT	false
+table_grant	migration_review	mall_admin	SELECT	false
+table_grant	migration_review	mall_command	SELECT	false
+table_grant	notifications	mall_buyer	SELECT	false
+table_grant	notifications	mall_command	INSERT	false
+table_grant	notifications	mall_command	SELECT	false
+table_grant	notifications	mall_command	UPDATE	false
+table_grant	notifications	mall_jobs	INSERT	false
+table_grant	notifications	mall_jobs	SELECT	false
+table_grant	notifications	mall_supplier	SELECT	false
+table_grant	offers	mall_command	INSERT	false
+table_grant	offers	mall_command	SELECT	false
+table_grant	offers	mall_command	UPDATE	false
+table_grant	order_events	mall_command	INSERT	false
+table_grant	order_events	mall_command	SELECT	false
+table_grant	order_lines	mall_buyer	SELECT	false
+table_grant	order_lines	mall_command	INSERT	false
+table_grant	order_lines	mall_command	SELECT	false
+table_grant	order_lines	mall_supplier	SELECT	false
+table_grant	orders	mall_buyer	SELECT	false
+table_grant	orders	mall_command	INSERT	false
+table_grant	orders	mall_command	SELECT	false
+table_grant	orders	mall_command	UPDATE	false
+table_grant	orders	mall_finance	SELECT	false
+table_grant	orders	mall_jobs	SELECT	false
+table_grant	orders	mall_supplier	SELECT	false
+table_grant	outbox	mall_command	INSERT	false
+table_grant	outbox	mall_command	SELECT	false
+table_grant	outbox	mall_command	UPDATE	false
+table_grant	outbox	mall_jobs	SELECT	false
+table_grant	payout_items	mall_command	INSERT	false
+table_grant	payout_items	mall_command	SELECT	false
+table_grant	payout_items	mall_command	UPDATE	false
+table_grant	payout_items	mall_finance	SELECT	false
+table_grant	payouts	mall_command	INSERT	false
+table_grant	payouts	mall_command	SELECT	false
+table_grant	payouts	mall_command	UPDATE	false
+table_grant	payouts	mall_finance	SELECT	false
+table_grant	products	mall_admin	SELECT	false
+table_grant	products	mall_command	INSERT	false
+table_grant	products	mall_command	SELECT	false
+table_grant	products	mall_command	UPDATE	false
+table_grant	products	mall_supplier	SELECT	false
+table_grant	quote_lines	mall_buyer	SELECT	false
+table_grant	quote_lines	mall_command	INSERT	false
+table_grant	quote_lines	mall_command	SELECT	false
+table_grant	quote_lines	mall_supplier	SELECT	false
+table_grant	quote_versions	mall_buyer	SELECT	false
+table_grant	quote_versions	mall_command	INSERT	false
+table_grant	quote_versions	mall_command	SELECT	false
+table_grant	quote_versions	mall_supplier	SELECT	false
+table_grant	receipts	mall_command	INSERT	false
+table_grant	receipts	mall_command	SELECT	false
+table_grant	receipts	mall_command	UPDATE	false
+table_grant	receipts	mall_finance	SELECT	false
+table_grant	refunds	mall_command	INSERT	false
+table_grant	refunds	mall_command	SELECT	false
+table_grant	refunds	mall_command	UPDATE	false
+table_grant	refunds	mall_finance	SELECT	false
+table_grant	reservations	mall_command	INSERT	false
+table_grant	reservations	mall_command	SELECT	false
+table_grant	reservations	mall_command	UPDATE	false
+table_grant	return_checks	mall_command	INSERT	false
+table_grant	return_checks	mall_command	SELECT	false
+table_grant	returns_unmatched	mall_command	INSERT	false
+table_grant	returns_unmatched	mall_command	SELECT	false
+table_grant	returns_unmatched	mall_command	UPDATE	false
+table_grant	returns_unmatched	mall_finance	SELECT	false
+table_grant	revisions	mall_admin	SELECT	false
+table_grant	revisions	mall_command	INSERT	false
+table_grant	revisions	mall_command	SELECT	false
+table_grant	revisions	mall_command	UPDATE	false
+table_grant	roles	mall_command	INSERT	false
+table_grant	roles	mall_command	SELECT	false
+table_grant	roles	mall_command	UPDATE	false
+table_grant	routes	mall_admin	INSERT	false
+table_grant	routes	mall_admin	SELECT	false
+table_grant	routes	mall_command	INSERT	false
+table_grant	routes	mall_command	SELECT	false
+table_grant	routes	mall_command	UPDATE	false
+table_grant	sessions	mall_command	INSERT	false
+table_grant	sessions	mall_command	SELECT	false
+table_grant	sessions	mall_command	UPDATE	false
+table_grant	shipments	mall_buyer	SELECT	false
+table_grant	shipments	mall_command	INSERT	false
+table_grant	shipments	mall_command	SELECT	false
+table_grant	shipments	mall_command	UPDATE	false
+table_grant	shipments	mall_supplier	SELECT	false
+table_grant	skus	mall_command	INSERT	false
+table_grant	skus	mall_command	SELECT	false
+table_grant	skus	mall_command	UPDATE	false
+table_grant	skus	mall_supplier	SELECT	false
+table_grant	snapshots	mall_command	INSERT	false
+table_grant	snapshots	mall_command	SELECT	false
+table_grant	statement_imports	mall_command	INSERT	false
+table_grant	statement_imports	mall_command	SELECT	false
+table_grant	statement_imports	mall_command	UPDATE	false
+table_grant	statement_imports	mall_finance	SELECT	false
+table_grant	statements	mall_command	INSERT	false
+table_grant	statements	mall_command	SELECT	false
+table_grant	statements	mall_command	UPDATE	false
+table_grant	statements	mall_finance	INSERT	false
+table_grant	statements	mall_finance	SELECT	false
+table_grant	stock	mall_command	INSERT	false
+table_grant	stock	mall_command	SELECT	false
+table_grant	stock	mall_command	UPDATE	false
+table_grant	stock_moves	mall_command	INSERT	false
+table_grant	stock_moves	mall_command	SELECT	false
+table_grant	stores	mall_admin	SELECT	false
+table_grant	stores	mall_command	INSERT	false
+table_grant	stores	mall_command	SELECT	false
+table_grant	stores	mall_command	UPDATE	false
+table_grant	stores	mall_supplier	SELECT	false
+table_grant	tiers	mall_command	INSERT	false
+table_grant	tiers	mall_command	SELECT	false
+table_grant	tiers	mall_command	UPDATE	false
+table_grant	tokens	mall_command	INSERT	false
+table_grant	tokens	mall_command	SELECT	false
+table_grant	tokens	mall_command	UPDATE	false
+table_grant	user_roles	mall_command	INSERT	false
+table_grant	user_roles	mall_command	SELECT	false
+table_grant	user_roles	mall_command	UPDATE	false
+table_grant	users	mall_command	INSERT	false
+table_grant	users	mall_command	SELECT	false
+table_grant	users	mall_command	UPDATE	false
+table_grant	verifications	mall_command	INSERT	false
+table_grant	verifications	mall_command	SELECT	false
+table_grant	verifications	mall_command	UPDATE	false
+table_grant	verifications	mall_finance	INSERT	false
+table_grant	verifications	mall_finance	SELECT	false
+column_grant	applications	reason	mall_admin	UPDATE	false
+column_grant	applications	reviewer_id	mall_admin	UPDATE	false
+column_grant	applications	state	mall_admin	UPDATE	false
+column_grant	files	scan_state	mall_admin	UPDATE	false
+column_grant	migration_review	resolution	mall_admin	UPDATE	false
+column_grant	migration_review	reviewed_at	mall_admin	UPDATE	false
+column_grant	migration_review	reviewed_by	mall_admin	UPDATE	false
+column_grant	notifications	read_at	mall_buyer	UPDATE	false
+column_grant	notifications	read_at	mall_supplier	UPDATE	false
+column_grant	revisions	reason	mall_admin	UPDATE	false
+column_grant	revisions	reviewer_id	mall_admin	UPDATE	false
+column_grant	revisions	state	mall_admin	UPDATE	false
+column_grant	stores	profile	mall_supplier	UPDATE	false
+column_grant	stores	title	mall_supplier	UPDATE	false

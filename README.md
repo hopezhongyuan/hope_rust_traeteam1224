@@ -9,7 +9,7 @@
 |---|---|---|
 | Rust | `1.85.1` | `rust-toolchain.toml` 固定，含 `clippy`、`rustfmt` |
 | Node.js | `22.23.4` | `web/package.json` 的 `engines.node` |
-| pnpm | `10.12.4` | `packageManager` 固定，仓库根 `.npmrc` 固定 `https://registry.npmjs.org/` |
+| pnpm | `10.12.4` | `packageManager` 固定，`web/.npmrc` 固定 `https://registry.npmjs.org/` |
 | PostgreSQL | `17.x`（基线 `17.12`） | `mall migrate` / `mall verify`、集成测试与 CI 均要求主版本 17 |
 
 - 本仓库无 `setup.sh`；依赖按冻结版本自备（或按团队 H27 预检脚本加载私有工具链）。
@@ -21,11 +21,18 @@ node --version && pnpm --version
 initdb --version && psql --version
 ```
 
-- 前端依赖安装（在仓库根目录执行 `pnpm` 命令前请确认未被外部 `NPM_CONFIG_REGISTRY` 覆盖）：
+- 前端依赖安装：
 
 ```bash
 cd web && pnpm install --frozen-lockfile
 ```
+
+> **registry 优先级结论（实测）**：`web/.npmrc` 固定 `registry=https://registry.npmjs.org/`，
+> 在 `web/` 下未设置环境变量时 `pnpm config get registry` 返回官方源；但环境变量
+> `NPM_CONFIG_REGISTRY` 的优先级**高于**项目 `.npmrc`——把 `NPM_CONFIG_REGISTRY` 指向
+> `https://invalid.invalid` 时 `pnpm config get registry` 会返回该无效域名。因此 CI 在安装前
+> 校验官方源生效，开发者本地执行 pnpm 前也应确认 `NPM_CONFIG_REGISTRY` 未被外部环境覆盖
+> （见 `web/tests/npmrc-registry.test.ts`）。
 
 ## 2. 启动
 
@@ -65,9 +72,10 @@ cargo run -p mall -- migrate
 cargo run -p mall -- verify
 ```
 
-`mall verify` 退出码：`0` 通过（70 表 / 571 字段 / 7 角色 / 70 表 RLS+FORCE）；`1` Verify 脚本执行失败；
+`mall verify` 退出码：`0` 通过（70 表 / 571 字段 / 451 约束 / 135 策略 / 7 角色 / 70 表 RLS+FORCE /
+291 表级授权 / 14 列级授权，含列类型、策略全量表达式与表级/列级 ACL）；`1` Verify 脚本执行失败；
 `2` 配置错误（缺 `PGHOST` 等，或传入非 Unix socket 主机）；`3` 目录不一致（脚本通过但目录与冻结清单
-`db/verify/expected_catalog.txt` 不符）。**禁止**在预发/生产执行 `mall verify`。
+`db/verify/expected_catalog.txt` 不符，会精确列出策略、授权、列类型或约束差异；该清单格式已扩展，**待 DBA-01 独立复核**）。**禁止**在预发/生产执行 `mall verify`。
 
 > 注意：`0001_baseline_v1_3.sql` 会 `CREATE ROLE` 7 个集群级角色且无 `IF NOT EXISTS`；
 > 同一 PostgreSQL 集群内第二次建 mall 库必然失败，请为每个环境/每个测试用例启动独立临时集群。
@@ -120,7 +128,7 @@ bash ops/ci/check-embedded.sh target/debug/mall web/dist
 | `initdb: command not found` / 测试报缺 `initdb`、`pg_ctl`、`psql` | PostgreSQL 17 客户端/服务端不在 `PATH`；Debian 包通常在 `/usr/lib/postgresql/17/bin`，将其加入 `PATH` 后重试（缺库测试按失败处理）。 |
 | 同集群建第二个 mall 库报 `role "mall_buyer" already exists` | `0001` 的 7 个角色是集群级对象且无 `IF NOT EXISTS`；停止复用旧集群，启动全新临时集群。 |
 | `cargo test` 报 `solution ... requires the locked` / 依赖变更 | 不要放宽 `--locked`；本仓库依赖由 `Cargo.lock` 冻结，新增生产依赖需先评审。 |
-| `pnpm install` 用了非预期镜像源 | 检查环境变量 `NPM_CONFIG_REGISTRY` 是否覆盖了仓库根 `.npmrc`；`pnpm config get registry` 应为 `https://registry.npmjs.org/`。 |
+| `pnpm install` 用了非预期镜像源 | 环境变量 `NPM_CONFIG_REGISTRY` 优先级高于 `web/.npmrc`，会覆盖项目固定源；取消该环境变量后 `cd web && pnpm config get registry` 应为 `https://registry.npmjs.org/`（`web/tests/npmrc-registry.test.ts` 已覆盖两种行为）。 |
 | 构建后静态资源 404 / 测试提示 `EMBEDDED=false` | 先 `cd web && pnpm build` 生成 `web/dist`，再重新 `cargo build -p mall`（`build.rs` 会重新嵌入）。 |
 | `mall verify` 退出码 3（catalog mismatch） | 目标库不是 0001 基线建出的 70 表 / 571 字段 / 7 角色 / RLS+FORCE 目录；对比 stderr 的 `missing/unexpected` 清单，确认是否改过字段名或用了旧库。 |
 | `mall verify` 退出码 1 且提示 `B2B-Verify.sql script failed` | 目标库为空库或未完成 `mall migrate`；先迁移基线，再在隔离空测试库执行 verify。 |

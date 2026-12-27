@@ -201,7 +201,10 @@ fn verify_passes_on_migrated_database_and_script_rolls_back() {
         "stdout: {stdout}"
     );
     assert!(
-        stdout.contains("OK (70 tables, 571 columns, 7 roles, 70 RLS enabled+forced)"),
+        stdout.contains(
+            "OK (70 tables, 571 columns, 451 constraints, 135 policies, 7 roles, \
+             70 RLS enabled+forced, 291 table grants, 14 column grants)"
+        ),
         "stdout: {stdout}"
     );
 
@@ -245,6 +248,106 @@ fn verify_reports_catalog_mismatch_when_column_is_renamed() {
     );
     assert!(
         stderr.contains("unexpected column: mall.applications.business_profile_broken"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_policy_condition_is_rewritten() {
+    let cluster = Cluster::start("policy-rewrite");
+    cluster.migrate_baseline();
+    cluster.psql(
+        DB,
+        "ALTER POLICY own_lines ON mall.cart_lines USING (true) WITH CHECK (true)",
+    );
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("policy changed: mall.cart_lines.own_lines"),
+        "stderr: {stderr}"
+    );
+    assert!(stderr.contains("using: expected"), "stderr: {stderr}");
+    assert!(stderr.contains("found true"), "stderr: {stderr}");
+}
+
+#[test]
+fn verify_reports_mismatch_when_merchant_policies_are_dropped() {
+    let cluster = Cluster::start("policy-drop");
+    cluster.migrate_baseline();
+    cluster.psql(
+        DB,
+        "DO $$ DECLARE p record; BEGIN \
+         FOR p IN SELECT policyname FROM pg_policies \
+                  WHERE schemaname = 'mall' AND tablename = 'merchants' LOOP \
+             EXECUTE format('DROP POLICY %I ON mall.merchants', p.policyname); \
+         END LOOP; END $$",
+    );
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("missing policy: mall.merchants.coordinated"),
+        "stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("missing policy: mall.merchants.mall_admin"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_table_grant_is_revoked() {
+    let cluster = Cluster::start("grant-revoke");
+    cluster.migrate_baseline();
+    // 基线中 mall.audit 对 mall_command 有 SELECT 授权；收回后必须被 ACL 清单检出。
+    cluster.psql(DB, "REVOKE SELECT ON mall.audit FROM mall_command");
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("missing table grant: mall.audit SELECT to mall_command"),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_column_type_is_narrowed() {
+    let cluster = Cluster::start("type-narrow");
+    cluster.migrate_baseline();
+    cluster.psql(
+        DB,
+        "ALTER TABLE mall.audit ALTER COLUMN action TYPE varchar(4)",
+    );
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains(
+            "column type changed: mall.audit.action: expected text, found character varying(4)"
+        ),
+        "stderr: {stderr}"
+    );
+}
+
+#[test]
+fn verify_reports_mismatch_when_check_constraint_is_dropped() {
+    let cluster = Cluster::start("constraint-drop");
+    cluster.migrate_baseline();
+    cluster.psql(
+        DB,
+        "ALTER TABLE mall.attempts DROP CONSTRAINT attempts_attempt_no_check",
+    );
+
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("missing constraint: mall.attempts.attempts_attempt_no_check"),
         "stderr: {stderr}"
     );
 }
