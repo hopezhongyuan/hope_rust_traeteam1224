@@ -1,0 +1,41 @@
+[
+  {
+    "name": "generator_ast_only_stdlib_select_no_network",
+    "passed": true,
+    "imports": [
+      "__future__",
+      "csv",
+      "io",
+      "os",
+      "subprocess",
+      "sys"
+    ],
+    "query_call_literals": 8,
+    "non_select_literals": []
+  },
+  {
+    "name": "check_embedded_fail_closed_negative_and_positive",
+    "passed": true,
+    "empty_dir_rc": 1,
+    "empty_dir_stderr": "check-embedded: no files under /tmp/v4pg-gen-56951/empty-dist",
+    "zero_byte_rc": 1,
+    "zero_byte_stderr": "check-embedded: empty asset files are not accepted: zero.txt",
+    "valid_rc": 0,
+    "valid_stdout": "check-embedded: OK (1 web/dist files embedded in /tmp/v4pg-gen-56951/mall.bin)",
+    "missing_bin_rc": 1
+  },
+  {
+    "name": "generator_readonly_tx_byte_identical_and_repeatable",
+    "passed": true,
+    "rc": 0,
+    "rc_second": 0,
+    "bytes_generated": 181113,
+    "bytes_expected": 181113,
+    "sha256_generated": "40c9dbebf96f6a086bf708b05c899b744241826c5618b3abea7705380a588248",
+    "sha256_expected": "40c9dbebf96f6a086bf708b05c899b744241826c5618b3abea7705380a588248",
+    "byte_identical": true,
+    "mall_tables_before": "70",
+    "migration_rows_after": "1",
+    "stderr_tail": ""
+  }
+]

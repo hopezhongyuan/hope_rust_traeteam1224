@@ -1,0 +1,321 @@
+[
+  {
+    "group": "baseline_security",
+    "name": "include_str_runtime_decoy_env_cwd_and_extra_arg",
+    "passed": true,
+    "detail": {
+      "rc_with_decoy_files_and_env": 0,
+      "rc_extra_arg": 2,
+      "rc_tcp_PGHOST": 2
+    }
+  },
+  {
+    "group": "forms",
+    "name": "lowpriv_createrole_owner_and_superuser_verify",
+    "passed": true,
+    "detail": {
+      "owners_distinct": "1:lowpriv",
+      "auto_memberships_count": 7,
+      "sample_membership": "mall_admin|lowpriv|trae|t|f|f",
+      "superuser_verify": {
+        "rc": 0,
+        "dt": 0.279,
+        "stdout_tail": [
+          "mall verify: B2B-Verify.sql passed and rolled back",
+          "mall verify: OK (70 tables, 571 columns, 451 constraints, 135 policies, 8 roles, 70 RLS enabled+forced, 851 table grants, 14 column grants, 201 indexes, 43 triggers, 20 functions, 27 function grants, 9 schema grants, 0 default ACLs, 0 role memberships)"
+        ],
+        "stderr_tail": [],
+        "residue_counts": "0,0,0"
+      }
+    }
+  },
+  {
+    "group": "forms",
+    "name": "lowpriv_same_user_verify_exit1_B3_contract",
+    "passed": true,
+    "detail": {
+      "rc": 1,
+      "expected": 1,
+      "b3_quote": "I0-冻结包.md B.3 L192: 在隔离空测试库用测试超级用户执行 B2B-Verify.sql",
+      "stderr_lines": [
+        "mall verify: B2B-Verify.sql script failed: error returned from database: new row violates row-level security policy for table \"users\""
+      ]
+    }
+  },
+  {
+    "group": "forms",
+    "name": "non_superuser_different_verify_user_exit1",
+    "passed": true,
+    "detail": {
+      "verify_user": "verifier_np",
+      "rc": 1,
+      "stderr_tail": [
+        "mall verify: B2B-Verify.sql script failed: error returned from database: relation \"users\" does not exist"
+      ]
+    }
+  },
+  {
+    "group": "forms",
+    "name": "superuser_migrate_and_verify",
+    "passed": true,
+    "detail": {
+      "rc": 0,
+      "dt": 0.246,
+      "stdout_tail": [
+        "mall verify: B2B-Verify.sql passed and rolled back",
+        "mall verify: OK (70 tables, 571 columns, 451 constraints, 135 policies, 8 roles, 70 RLS enabled+forced, 851 table grants, 14 column grants, 201 indexes, 43 triggers, 20 functions, 27 function grants, 9 schema grants, 0 default ACLs, 0 role memberships)"
+      ],
+      "stderr_tail": [],
+      "residue_counts": "0,0,0"
+    }
+  },
+  {
+    "group": "forms",
+    "name": "verify_user_differs_from_owner_superuser_exit0",
+    "passed": true,
+    "detail": {
+      "verify_user": "verifier",
+      "rc": 0,
+      "dt": 0.282,
+      "stdout_tail": [
+        "mall verify: B2B-Verify.sql passed and rolled back",
+        "mall verify: OK (70 tables, 571 columns, 451 constraints, 135 policies, 8 roles, 70 RLS enabled+forced, 851 table grants, 14 column grants, 201 indexes, 43 triggers, 20 functions, 27 function grants, 9 schema grants, 0 default ACLs, 0 role memberships)"
+      ],
+      "stderr_tail": [],
+      "residue_counts": "0,0,0"
+    }
+  },
+  {
+    "group": "search_path",
+    "name": "search_path_db_role_and_PGOPTIONS_pollution",
+    "passed": true,
+    "detail": {
+      "effective_search_path": "mall, public",
+      "rc_db_role_guc": 0,
+      "rc_with_PGOPTIONS": 0,
+      "ok_stdout": true
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "R1_policy_condition_rewrite",
+    "passed": true,
+    "detail": {
+      "baseline_rc": 0,
+      "qual_before": "(cart_id IN ( SELECT carts.id\n   FROM mall.carts))",
+      "qual_after": "true",
+      "rc": 3,
+      "evidence": [
+        "- policy changed: mall.cart_lines.own_lines (using: expected (cart_id IN ( SELECT carts.id FROM mall.carts)), found true; with_check: expected (cart_id IN ( SELECT carts.id FROM mall.carts)), found true)"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "R2_drop_merchants_policies",
+    "passed": true,
+    "detail": {
+      "policies_before": 2,
+      "policies_after": 0,
+      "rc": 3,
+      "evidence": [
+        "- missing policy: mall.merchants.coordinated",
+        "- missing policy: mall.merchants.mall_admin"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "count_neutral_revoke_trae_grant_verifier_851",
+    "passed": true,
+    "detail": {
+      "table_grant_count_before_after": [
+        "851",
+        "851"
+      ],
+      "trae_select_after": "0",
+      "verifier_select_before_after": [
+        "0",
+        "1"
+      ],
+      "rc": 3,
+      "evidence": [
+        "- missing table grant: mall.audit SELECT to trae",
+        "- unexpected table grant: mall.audit SELECT to verifier"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "create_zz_plain_non_superuser",
+    "passed": true,
+    "detail": {
+      "exists": "1",
+      "rc": 3
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "create_zz_shadow_login_superuser",
+    "passed": true,
+    "detail": {
+      "role_attrs": "true,true",
+      "rc": 3,
+      "evidence": [
+        "- role count: expected 8, found 9",
+        "- unexpected role: zz_shadow"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "grant_pg_monitor_to_mall_buyer",
+    "passed": true,
+    "detail": {
+      "membership_before_after": [
+        "0",
+        "1"
+      ],
+      "rc": 3,
+      "evidence": [
+        "- unexpected role membership: pg_monitor -> mall_buyer (grantor trae, admin_option=false, inherit_option=true, set_option=true)"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "grant_pg_read_all_data_to_mall_buyer",
+    "passed": true,
+    "detail": {
+      "membership_before_after": [
+        "0",
+        "1"
+      ],
+      "rc": 3,
+      "evidence": [
+        "- unexpected role membership: pg_read_all_data -> mall_buyer (grantor trae, admin_option=false, inherit_option=true, set_option=true)"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "lowpriv_auto_membership_inherit_option_changed",
+    "passed": true,
+    "detail": {
+      "inherit_option_after": "t",
+      "rc": 3,
+      "evidence": [
+        "- role membership count: expected 0, found 7",
+        "- unexpected role membership: mall_admin -> lowpriv (grantor trae, admin_option=true, inherit_option=false, set_option=false)",
+        "- unexpected role membership: mall_buyer -> lowpriv (grantor trae, admin_option=true, inherit_option=false, set_option=false)",
+        "- unexpected role membership: mall_callback -> lowpriv (grantor trae, admin_option=true, inherit_option=false, set_option=false)",
+        "- unexpected role membership: mall_command -> lowpriv (grantor trae, admin_option=true, inherit_option=false, set_option=false)"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "lowpriv_revoke_1_of_7_auto_membership",
+    "passed": true,
+    "detail": {
+      "auto_members_before_after": [
+        "7",
+        "6"
+      ],
+      "rc": 3,
+      "evidence": [
+        "- role membership count: expected 0, found 6",
+        "- unexpected role membership: mall_admin -> lowpriv (grantor trae, admin_option=true, inherit_option=false, set_option=false)",
+        "- unexpected role membership: mall_buyer -> lowpriv (grantor trae, admin_option=true, inherit_option=false, set_option=false)",
+        "- unexpected role membership: mall_callback -> lowpriv (grantor trae, admin_option=true, inherit_option=false, set_option=false)",
+        "- unexpected role membership: mall_command -> lowpriv (grantor trae, admin_option=true, inherit_option=false, set_option=false)"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "mall_buyer_attribute_NOLOGIN_to_LOGIN",
+    "passed": true,
+    "detail": {
+      "canlogin_before_after": [
+        "f",
+        "t"
+      ],
+      "rc": 3,
+      "evidence": [
+        "- role mall_buyer attributes changed: login: expected false, found true"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "revoke_real_column_grant_applications_reason",
+    "passed": true,
+    "detail": {
+      "acl_before": "1",
+      "acl_after": "0",
+      "rc": 3,
+      "evidence": [
+        "- missing column grant: mall.applications.reason UPDATE to mall_admin"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "revoke_real_table_grant_audit_mall_command",
+    "passed": true,
+    "detail": {
+      "acl_before": "1",
+      "acl_after": "0",
+      "rc": 3,
+      "evidence": [
+        "- missing table grant: mall.audit SELECT to mall_command"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "single_function_owner_to_verify_user",
+    "passed": true,
+    "detail": {
+      "owner_before": "trae",
+      "owner_after": "verifier",
+      "verify_rc_pre": 0,
+      "rc": 3,
+      "matched_error": true,
+      "evidence": [
+        "- function owner changed: mall.actor(scope text): expected trae, found verifier"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "single_schema_owner_to_verify_user",
+    "passed": true,
+    "detail": {
+      "owner_before": "trae",
+      "owner_after": "verifier",
+      "verify_rc_pre": 0,
+      "rc": 3,
+      "matched_error": true,
+      "evidence": [
+        "- schema owner changed: mall: expected trae, found verifier"
+      ]
+    }
+  },
+  {
+    "group": "tamper",
+    "name": "single_table_owner_to_verify_user",
+    "passed": true,
+    "detail": {
+      "owner_before": "trae",
+      "owner_after": "verifier",
+      "verify_rc_pre": 0,
+      "rc": 3,
+      "matched_error": true,
+      "evidence": [
+        "- table owner changed: mall.audit: expected trae, found verifier"
+      ]
+    }
+  }
+]

@@ -1,0 +1,7 @@
+{
+  "rc_verify_as_trae": 3,
+  "rc_verify_as_zz_shadow_current_user": 0,
+  "stdout_as_zz_shadow_tail": [
+    "mall verify: OK (70 tables, 571 columns, 451 constraints, 135 policies, 8 roles, 70 RLS enabled+forced, 851 table grants, 14 column grants, 201 indexes, 43 triggers, 20 functions, 27 function grants, 9 schema grants, 0 default ACLs, 0 role memberships)"
+  ]
+}

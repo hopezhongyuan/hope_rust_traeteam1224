@@ -1,0 +1,112 @@
+[
+  {
+    "name": "raw_NUL_in_role_name",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 30: role name contains a NUL byte"
+  },
+  {
+    "name": "escaped_backslash0_sentinel_attempt",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 1335: table_grant grantee has invalid escape \\0"
+  },
+  {
+    "name": "escaped_u0000_attempt",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 1335: table_grant grantee has invalid escape \\u"
+  },
+  {
+    "name": "raw_NUL_in_grantee",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 1335: table_grant grantee contains a NUL byte"
+  },
+  {
+    "name": "role_wrong_field_count_10",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 30: role expects 11 fields, got 10"
+  },
+  {
+    "name": "role_membership_wrong_field_count_6",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 2500: role_membership expects 7 fields, got 6"
+  },
+  {
+    "name": "role_invalid_bool_yes",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 30: role can_login must be true/false, got \"yes\""
+  },
+  {
+    "name": "role_invalid_conn_limit",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 30: role conn_limit expects an integer, got \"notanint\""
+  },
+  {
+    "name": "duplicate_role_row",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 31: duplicate role \"mall_buyer\""
+  },
+  {
+    "name": "duplicate_role_membership",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 2501: duplicate role_membership"
+  },
+  {
+    "name": "role_membership_header_count_mismatch",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: role_memberships header 0 does not match 1 role membership entries"
+  },
+  {
+    "name": "unknown_top_level_key",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 2500: unknown key \"rogue_section\""
+  },
+  {
+    "name": "roles_header_count_mismatch",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: roles header 9 does not match 8 role entries"
+  },
+  {
+    "name": "missing_table_owner_for_table",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: table_owners header 70 does not match 69 owner entries"
+  },
+  {
+    "name": "raw_NUL_in_schema_owner",
+    "passed": true,
+    "rc": 1,
+    "expected_rc": 1,
+    "error": "mall verify: embedded expected catalog is invalid: line 177: schema owner contains a NUL byte"
+  },
+  {
+    "name": "restored_original_catalog_rebuild_verify_exit0",
+    "passed": true,
+    "rc": 0
+  }
+]

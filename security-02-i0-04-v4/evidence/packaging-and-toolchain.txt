@@ -1,0 +1,18 @@
+BUNDLE_SHA256: baff4afae4243c6f64f2b73b0e8f93d4d1a7fc4fc1f8cf506269b5fb33cd5e24  /home/trae/b2b/patches/i0-04-v4/i0-04-ci-full-v4.bundle
+MANIFEST_SHA256: 825c44f0de7712f7808448c2b744e53b27a2038503663e1903e0c7f5243d7828  /home/trae/b2b/patches/i0-04-v4/MANIFEST.txt
+PATCH_SHA256: 56f94a0a73ab2e88ffe8cdc176c0a62640eee577c81f2fdaa0153b3b4699f7a3  /home/trae/b2b/patches/i0-04-v4/0004-fix-i0-04-dba-v4.patch
+CANDIDATE: 3bacb13b7dae9376852223ee7248f29b73a987ec
+PARENT: ee2d7bf96c315cb81e5d061c87f41db6aaef9730
+TREE: c4f21c928ceb0b296ca3947657d4becf19d3fbdc
+COMMIT_COUNT: 15
+ROOT_COMMIT: e37bdc1c6fe3c429cc184b0955e5d40df0461eba
+/home/trae/b2b/patches/i0-04-v4/i0-04-ci-full-v4.bundle 可以
+这个归档包中含有这个引用：
+3bacb13b7dae9376852223ee7248f29b73a987ec refs/heads/feat/i0-04-ci
+这个归档包记录一个完整历史。
+该归档包使用的哈希算法：sha1
+actionlint exit 0 on .github/workflows/ci.yml (13 uses all 40-hex SHA)
+rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+pg_ctl (PostgreSQL) 17.12 (Debian 17.12-0+deb13u1)
+v22.23.4
+10.12.4
