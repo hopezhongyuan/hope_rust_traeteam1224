@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import {
+  formatLabel,
   resolveLabelSurface,
   resolveLabels,
   type LabelSurface,
@@ -129,6 +130,12 @@ export function DataTable<T>({
     resetKey: skeletonResetKey,
   });
 
+  const effectiveTimeoutMs = skeletonTimeoutMs ?? SKELETON_TIMING_DEFAULTS.timeoutMs;
+  const timeoutSeconds =
+    effectiveTimeoutMs % 1000 === 0
+      ? effectiveTimeoutMs / 1000
+      : Number((effectiveTimeoutMs / 1000).toFixed(3));
+
   const handleTimeoutRetry = () => {
     restartSkeleton();
     onTimeoutRetry?.();
@@ -202,7 +209,9 @@ export function DataTable<T>({
                     scope="panel"
                     severity="timeout"
                     title={timeoutTitle ?? resolved.timeoutTitle}
-                    description={timeoutDescription ?? resolved.timeoutDescription}
+                    description={formatLabel(timeoutDescription ?? resolved.timeoutDescription, {
+                      seconds: timeoutSeconds,
+                    })}
                     surface={resolvedSurface}
                     {...(labels !== undefined ? { labels } : {})}
                     {...(timeoutRequestId !== undefined ? { requestId: timeoutRequestId } : {})}

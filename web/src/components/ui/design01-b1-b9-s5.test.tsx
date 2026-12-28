@@ -353,7 +353,7 @@ describe('Design-01 B-2：Toast 退出动画 .anim-toast（toast-in 200ms / toas
 });
 
 describe('Design-01 B-3：Toast 标题与正文长文本断词与关闭钮避让', () => {
-  it('ToastTitle/ToastDescription 均有 break-words 与 [overflow-wrap:anywhere]，文本容器 pr-10 max-compact:pr-12', () => {
+  it('ToastTitle/ToastDescription 只保留单一断词类 [overflow-wrap:anywhere]（计算值 anywhere 无互斥死类），避让关闭钮', () => {
     render(<Toaster />);
     const longUrl = `https://example.com/orders/${'abcdef0123456789'.repeat(20)}`;
     const longRequestId = `req_${'0123456789abcdef'.repeat(12)}`;
@@ -362,15 +362,17 @@ describe('Design-01 B-3：Toast 标题与正文长文本断词与关闭钮避让
     });
     const titleEl = screen.getByText(longUrl);
     const descEl = screen.getByText(longRequestId);
-    expect(titleEl.className).toContain('break-words');
+    expect(titleEl.className).not.toContain('break-words');
     expect(titleEl.className).toContain('[overflow-wrap:anywhere]');
-    expect(descEl.className).toContain('break-words');
+    expect(descEl.className).not.toContain('break-words');
     expect(descEl.className).toContain('[overflow-wrap:anywhere]');
     const textContainer = titleEl.parentElement as HTMLElement;
     expect(textContainer.className).toContain('min-w-0');
     expect(textContainer.className).toContain('pr-10');
     expect(textContainer.className).toContain('max-compact:pr-12');
-    expect(getComputedStyle(descEl).overflowWrap).not.toBe('normal');
+    // 几何不溢出与不与关闭钮重叠在真 Chrome 用 Range 墨迹坐标 + close rect 验证；jsdom 验证计算值与避让 padding。
+    expect(getComputedStyle(titleEl).overflowWrap).toBe('anywhere');
+    expect(getComputedStyle(descEl).overflowWrap).toBe('anywhere');
   });
 });
 

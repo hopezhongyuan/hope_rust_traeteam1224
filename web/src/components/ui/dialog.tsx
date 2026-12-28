@@ -3,13 +3,9 @@ import {
   Children,
   Fragment,
   cloneElement,
-  createContext,
   forwardRef,
   isValidElement,
   useContext,
-  useLayoutEffect,
-  useMemo,
-  useRef,
   type ComponentProps,
   type ReactElement,
   type ReactNode,
@@ -17,6 +13,12 @@ import {
 
 import { Icon } from '@/components/ui/icon';
 import { resolveLabels, type LabelSurface, type PrimitiveLabels } from '@/components/ui/labels';
+import {
+  OverlayFocusContext,
+  applyOverlayCloseAutoFocus,
+  applyOverlayOpenAutoFocus,
+  useOverlayFocusRoot,
+} from '@/lib/use-overlay-focus';
 import { cn } from '@/lib/utils';
 
 /**
@@ -27,65 +29,23 @@ import { cn } from '@/lib/utils';
  * B-6 默认初始焦点：内容区第一个非关闭钮表单控件，无表单控件则聚焦标题（tabIndex=-1）；
  * 打开前记录 activeElement，关闭时 Radix 无有效 trigger 目标则回退聚焦该元素。
  */
-interface DialogFocusContextValue {
-  originRef: { current: HTMLElement | null };
-  triggerRef: { current: HTMLElement | null };
-}
-
-const DialogFocusContext = createContext<DialogFocusContextValue>({
-  originRef: { current: null },
-  triggerRef: { current: null },
-});
-
 function Dialog({
   onOpenChange,
   children,
   ...rootProps
 }: ComponentProps<typeof DialogPrimitive.Root>) {
-  const originRef = useRef<HTMLElement | null>(null);
-  const triggerRef = useRef<HTMLElement | null>(null);
-  const openStateRef = useRef(Boolean(rootProps.open ?? rootProps.defaultOpen ?? false));
-  const prevOpenRef = useRef(Boolean(rootProps.open ?? rootProps.defaultOpen ?? false));
-
-  const recordActiveOutside = () => {
-    if (typeof document === 'undefined') return;
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement &&
-      active !== document.body &&
-      active.isConnected &&
-      !active.closest('[role="dialog"]')
-    ) {
-      originRef.current = active;
-    }
-  };
-
-  // 父级 useLayoutEffect 早于子级 FocusScope 被动 effect 执行，打开提交时 document.activeElement 仍是打开前焦点。
-  useLayoutEffect(() => {
-    const currentOpen = rootProps.open !== undefined ? rootProps.open : openStateRef.current;
-    if (!currentOpen || !prevOpenRef.current) {
-      recordActiveOutside();
-    }
-    prevOpenRef.current = currentOpen;
-    openStateRef.current = currentOpen;
+  const { contextValue, handleOpenChange } = useOverlayFocusRoot({
+    open: rootProps.open,
+    defaultOpen: rootProps.defaultOpen,
+    onOpenChange,
   });
 
-  const contextValue = useMemo(() => ({ originRef, triggerRef }), []);
-
   return (
-    <DialogFocusContext.Provider value={contextValue}>
-      <DialogPrimitive.Root
-        {...rootProps}
-        onOpenChange={(nextOpen) => {
-          if (nextOpen) recordActiveOutside();
-          openStateRef.current = nextOpen;
-          prevOpenRef.current = nextOpen;
-          onOpenChange?.(nextOpen);
-        }}
-      >
+    <OverlayFocusContext.Provider value={contextValue}>
+      <DialogPrimitive.Root {...rootProps} onOpenChange={handleOpenChange}>
         {children}
       </DialogPrimitive.Root>
-    </DialogFocusContext.Provider>
+    </OverlayFocusContext.Provider>
   );
 }
 Dialog.displayName = 'Dialog';
@@ -94,7 +54,7 @@ const DialogTrigger = forwardRef<
   HTMLButtonElement,
   ComponentProps<typeof DialogPrimitive.Trigger>
 >(({ ...props }, ref) => {
-  const { triggerRef } = useContext(DialogFocusContext);
+  const { triggerRef } = useContext(OverlayFocusContext);
   return (
     <DialogPrimitive.Trigger
       ref={(node) => {
@@ -123,9 +83,16 @@ const DialogOverlay = forwardRef<
 ));
 DialogOverlay.displayName = 'DialogOverlay';
 
+/**
+ * DialogBody（B-5 / B-6 滚动槽位约束）：本组件必须是 `<form>` 或 `DialogContent` 的直接 JSX 子节点（可经 Fragment）。
+ * 不要把 DialogHeader / DialogBody / DialogFooter 封装进自定义子组件再传给 DialogContent ——
+ * arrangeDialogSlots 只在直接 JSX 子节点（含 Fragment 展开）层级识别槽位，封装进自定义子组件会导致识别不到 DialogBody、
+ * 进而把子组件整体当作正文卷进自动生成的滚动区（头脚随之滚走）。外层 DialogContent 亦同此约束。
+ */
 const DialogBody = ({ className, ...props }: ComponentProps<'div'>) => (
   <div
     data-slot="dialog-body"
+    data-overlay-body=""
     className={cn('min-h-0 flex-1 overflow-y-auto p-6', className)}
     {...props}
   />
@@ -220,6 +187,11 @@ function arrangeDialogSlots(children: ReactNode): ReactNode {
   return groupHeaderBodyFooter(items);
 }
 
+/**
+ * DialogContent（B-5 槽位约束）：DialogHeader / DialogBody / DialogFooter 必须是 `<form>` 或 `DialogContent` 的
+ * 直接 JSX 子节点（可经 Fragment），不要封装进自定义子组件。否则 arrangeDialogSlots 无法识别 header/footer/body，
+ * 头脚会被卷进自动生成的滚动区而随正文一起滚动，破坏固定头脚与唯一滚动区约束。
+ */
 const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(
   (
     {
@@ -235,8 +207,8 @@ const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(
     ref,
   ) => {
     const ariaClose = closeLabel ?? resolveLabels(surface, labels).close;
-    const panelRef = useRef<HTMLDivElement>(null);
-    const focusContext = useContext(DialogFocusContext);
+    const focusContext = useContext(OverlayFocusContext);
+    const { panelRef } = focusContext;
 
     return (
       <DialogPortal>
@@ -244,39 +216,10 @@ const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(
         <DialogPrimitive.Content
           ref={ref}
           onOpenAutoFocus={(event) => {
-            onOpenAutoFocus?.(event);
-            if (event.defaultPrevented) return;
-            const panel = panelRef.current;
-            if (!panel) return;
-            const body = panel.querySelector<HTMLElement>('[data-slot="dialog-body"]') ?? panel;
-            const formControl = body.querySelector<HTMLElement>(
-              'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])',
-            );
-            if (formControl) {
-              event.preventDefault();
-              formControl.focus();
-              return;
-            }
-            const title = panel.querySelector<HTMLElement>('[data-slot="dialog-title"]');
-            if (title) {
-              event.preventDefault();
-              title.focus();
-            }
+            applyOverlayOpenAutoFocus(event, panelRef.current, onOpenAutoFocus);
           }}
           onCloseAutoFocus={(event) => {
-            onCloseAutoFocus?.(event);
-            if (event.defaultPrevented) return;
-            const trigger = focusContext.triggerRef.current;
-            const origin = focusContext.originRef.current;
-            const target =
-              trigger && trigger.isConnected
-                ? trigger
-                : origin && origin.isConnected
-                  ? origin
-                  : null;
-            if (!target) return;
-            event.preventDefault();
-            target.focus();
+            applyOverlayCloseAutoFocus(event, focusContext, onCloseAutoFocus);
           }}
           className={cn(
             'anim-pop pointer-events-none fixed inset-0 z-dialog flex items-center justify-center p-4 outline-none',
@@ -285,7 +228,9 @@ const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(
           {...props}
         >
           <div
-            ref={panelRef}
+            ref={(node) => {
+              panelRef.current = node;
+            }}
             className="pointer-events-auto relative flex max-h-[min(85dvh,calc(100dvh-32px))] w-full max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-overlay border border-line bg-surface shadow-dialog sm:w-layout-dialog [&>form]:flex [&>form]:min-h-0 [&>form]:flex-1 [&>form]:flex-col [&>form]:overflow-hidden"
           >
             <DialogPrimitive.Close
@@ -311,6 +256,7 @@ const DialogTitle = forwardRef<
   <DialogPrimitive.Title
     ref={ref}
     data-slot="dialog-title"
+    data-overlay-title=""
     tabIndex={-1}
     className={cn('type-section text-ink', className)}
     {...props}

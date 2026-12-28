@@ -64,7 +64,7 @@ const EN_LABELS: PrimitiveLabels = {
   toastLabel: 'Notification',
   toastViewportLabel: 'Notifications ({hotkey})',
   timeoutTitle: 'Request timed out',
-  timeoutDescription: 'The request took longer than 15 seconds. Retry to load again.',
+  timeoutDescription: 'The request took longer than {seconds} seconds. Retry to load again.',
 };
 
 const ZH_LABELS: PrimitiveLabels = {
@@ -91,7 +91,7 @@ const ZH_LABELS: PrimitiveLabels = {
   toastLabel: '通知',
   toastViewportLabel: '通知（{hotkey}）',
   timeoutTitle: '加载超时',
-  timeoutDescription: '请求超过 15 秒未完成，请重试读取。',
+  timeoutDescription: '请求超过 {seconds} 秒未完成，请重试读取。',
 };
 
 export const LABELS_BY_SURFACE: Record<LabelSurface, PrimitiveLabels> = {

@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils';
  * - 被淘汰/关闭的项只把 open 置 false 并在短暂退出窗口后从 store 清除；Toaster 渲染 store 返回的 items（含刚置 open=false 的项），
  *   open 交给 Radix Root 驱动 data-state="closed"（.anim-toast 退出 toast-out 纯 opacity 140ms，进入 toast-in 200ms）。
  * - 相同文案 + 相同 options.dedupeKey（对象 key）去重；每条保留项各挂自己的 duration（不设 duration=Infinity）。
- * - 标题与正文 break-words + [overflow-wrap:anywhere]，文字容器 pr-10 max-compact:pr-12 避让右上角关闭钮（H5 44px）。
+ * - 标题与正文统一 [overflow-wrap:anywhere]（去掉互斥的 break-words 死类，长 ID/URL 更稳），文字容器 pr-10 max-compact:pr-12 避让右上角关闭钮（H5 44px）。
  * - 播报前缀经 ToastProvider label 本地化（labels.toastLabel：buyer Notification / supplier、admin 通知）。
  */
 const toastVariants = cva(
@@ -225,7 +225,7 @@ const ToastTitle = forwardRef<
 >(({ className, ...props }, ref) => (
   <ToastPrimitive.Title
     ref={ref}
-    className={cn('type-button break-words text-ink [overflow-wrap:anywhere]', className)}
+    className={cn('type-button text-ink [overflow-wrap:anywhere]', className)}
     {...props}
   />
 ));
@@ -238,7 +238,7 @@ const ToastDescription = forwardRef<
   <ToastPrimitive.Description
     ref={ref}
     className={cn(
-      'type-body-dense break-words font-normal text-muted [overflow-wrap:anywhere]',
+      'type-body-dense font-normal text-muted [overflow-wrap:anywhere]',
       className,
     )}
     {...props}
@@ -348,7 +348,6 @@ export function useToastApiError() {
       title,
       description,
       variant: 'danger',
-      durationMs: 7000,
     };
     if (action) options.action = action;
     toast(options);

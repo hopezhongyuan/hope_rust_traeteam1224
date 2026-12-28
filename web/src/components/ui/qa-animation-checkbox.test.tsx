@@ -296,7 +296,7 @@ describe('B-2：Dialog / AlertDialog 的 anim-pop 落在带 data-state 的 Radix
 });
 
 function firstVisibleSvg(root: HTMLElement): SVGElement {
-  const visible = Array.from(root.querySelectorAll('svg')).find((svg) => {
+  const visibles = Array.from(root.querySelectorAll('svg')).filter((svg) => {
     let el: HTMLElement | null = svg as unknown as HTMLElement;
     while (el && el !== root) {
       if (getComputedStyle(el).display === 'none') return false;
@@ -304,8 +304,8 @@ function firstVisibleSvg(root: HTMLElement): SVGElement {
     }
     return true;
   });
-  expect(visible, 'Checkbox 当前 state 应恰好有一个可见图标').toBeDefined();
-  return visible!;
+  expect(visibles, 'Checkbox 当前 state 可见 svg 数量必须恰好为 1').toHaveLength(1);
+  return visibles[0]!;
 }
 
 describe('Checkbox 非受控 defaultChecked="indeterminate" 渲染横杠而非勾选（S-5 state 驱动）', () => {
