@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { resetToasts, toast, Toaster, useToasts } from '@/components/ui/toast';
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { resetToasts, toast, Toaster } from '@/components/ui/toast';
 
 describe('Dialog（04 规范 §8）', () => {
-  it('打开时渲染标题/描述，关闭按钮为 SVG X 且 aria-label 可读', () => {
+  it('打开时渲染标题/描述，关闭按钮为 SVG X 且 aria-label 可读（默认英文可配中文）', () => {
     render(
       <Dialog open>
         <DialogContent>
@@ -16,9 +16,19 @@ describe('Dialog（04 规范 §8）', () => {
     );
     expect(screen.getByRole('dialog')).toBeDefined();
     expect(screen.getByText('新增地址')).toBeDefined();
-    const close = screen.getByRole('button', { name: '关闭' });
+    const close = screen.getByRole('button', { name: 'Close' });
     expect(close.querySelector('svg')).toBeDefined();
-    expect(close.textContent?.includes('✕')).toBe(false);
+    cleanup();
+
+    render(
+      <Dialog open>
+        <DialogContent closeLabel="关闭">
+          <DialogTitle>新增地址</DialogTitle>
+          <DialogBody>正文</DialogBody>
+        </DialogContent>
+      </Dialog>,
+    );
+    expect(screen.getByRole('button', { name: '关闭' }).querySelector('svg')).toBeDefined();
   });
 
   it('Esc 关闭并触发 onOpenChange(false)', () => {
@@ -35,19 +45,6 @@ describe('Dialog（04 规范 §8）', () => {
   });
 });
 
-function ToastProbe() {
-  const items = useToasts();
-  return (
-    <div>
-      {items.map((item) => (
-        <span key={item.id} data-testid="probe">
-          {item.title}
-        </span>
-      ))}
-    </div>
-  );
-}
-
 describe('Toast（04 规范 §7.2）', () => {
   afterEach(cleanup);
 
@@ -55,24 +52,22 @@ describe('Toast（04 规范 §7.2）', () => {
     resetToasts();
   });
 
-  it('同屏最多 3 条，超出挤掉最旧的非 danger', () => {
-    render(
-      <>
-        <Toaster />
-        <ToastProbe />
-      </>,
-    );
+  it('同屏渲染恒 <=3 条 Root，超出折叠汇总且保护带 action 项', () => {
+    render(<Toaster />);
     act(() => {
       toast({ title: '第一条', variant: 'info' });
-      toast({ title: '第二条', variant: 'info' });
+      toast({
+        title: '带动作',
+        variant: 'info',
+        action: { label: '查看', onClick: () => {} },
+      });
       toast({ title: '第三条', variant: 'info' });
       toast({ title: '第四条', variant: 'danger' });
+      toast({ title: '第五条', variant: 'danger' });
     });
-    const probes = screen.getAllByTestId('probe');
-    expect(probes).toHaveLength(3);
-    const titles = probes.map((node) => node.textContent);
-    expect(titles.includes('第一条')).toBe(false);
-    expect(titles.includes('第四条')).toBe(true);
+    expect(document.querySelectorAll('li[data-slot="toast"]').length).toBeLessThanOrEqual(3);
+    expect(screen.getByRole('button', { name: '查看' })).toBeDefined();
+    expect(document.querySelector('[data-toast-summary="true"]')).not.toBeNull();
   });
 
   it('相同文案去重不重复堆叠', () => {
@@ -84,14 +79,14 @@ describe('Toast（04 规范 §7.2）', () => {
     expect(screen.getAllByText('重复')).toHaveLength(1);
   });
 
-  it('关闭按钮为 SVG（非字面 ✕）并带可读 aria-label；描述不包 <strong>', () => {
+  it('关闭按钮为 SVG 并带可读 aria-label（默认 Dismiss notification，可配中文）；描述不包 <strong>', () => {
     render(<Toaster />);
     act(() => {
       toast({ title: '保存成功', description: '已写入服务器', variant: 'success' });
     });
-    const close = screen.getByRole('button', { name: '关闭通知' });
+    const close = screen.getByRole('button', { name: 'Dismiss notification' });
     expect(close.querySelector('svg')).toBeDefined();
-    expect(close.textContent?.includes('✕')).toBe(false);
+    expect(close.textContent).not.toContain('✕');
     const description = screen.getByText('已写入服务器');
     expect(description.closest('strong')).toBeNull();
   });
@@ -110,7 +105,7 @@ describe('Toast（04 规范 §7.2）', () => {
     act(() => {
       toast({ title: '待关闭', variant: 'info' });
     });
-    fireEvent.click(screen.getByRole('button', { name: '关闭通知' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
     await waitFor(() => expect(screen.queryByText('待关闭')).toBeNull(), { timeout: 1000 });
   });
 });

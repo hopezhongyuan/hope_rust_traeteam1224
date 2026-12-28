@@ -14,7 +14,8 @@
     "gen:check": "node scripts/generate-api.mjs --check && node scripts/generate-tokens.mjs --check",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run",
+    "test": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage",
     "build": "vite build",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },

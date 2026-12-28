@@ -7,16 +7,26 @@ import {
   useEffect,
   useMemo,
   useState,
+  type CSSProperties,
   type ComponentProps,
 } from 'react';
 
 import { Icon, type IconName } from '@/components/ui/icon';
+import {
+  formatLabel,
+  resolveLabels,
+  type LabelSurface,
+  type PrimitiveLabels,
+} from '@/components/ui/labels';
 import { cn } from '@/lib/utils';
 
 /**
- * Toast（04 规范 §7.2）：短促辅助确认，不承载唯一关键结果。
- * 同屏最多 3 条、同文案去重；白底不透明 + 发丝边框 + popover 阴影；
- * 左侧状态线性图标，关闭按钮为 SVG（不用字面乘号字符伪图标）；进出场用集中 data-state 动画。
+ * Toast（04 规范 §7.2 / M3 / M7）：
+ * - 同屏渲染的 open Toast Root 恒 <=3：超过 3 条时前 2 条独立展示（优先带 action 与 danger），
+ *   其余折叠进第 3 个位置的汇总卡（不并排渲染第 4 条，全 danger 也折叠）。
+ * - 淘汰/收纳保护带 action 的项：带 action 项优先占独立展示位，普通入队绝不因溢出静默删除带 action 项。
+ * - 底部偏移 CSS 变量（--toast-bottom-offset / --toast-compact-bottom-offset）避开 z-bottom-bar 固定底栏与移动导航底栏。
+ * - 白底不透明 + 发丝边框 + popover 阴影，关闭按钮 H5 >=44px，aria-label 按端可配置。
  */
 const toastVariants = cva(
   'anim-pop pointer-events-auto relative flex w-full items-start gap-3 rounded-panel border border-line bg-surface p-4 shadow-popover',
@@ -60,6 +70,7 @@ const TOAST_DURATION_MS: Record<NonNullable<VariantProps<typeof toastVariants>['
 };
 
 const MAX_VISIBLE_TOASTS = 3;
+const MAX_STORED_NON_ACTION_TOASTS = 50;
 
 export interface ToastActionOptions {
   label: string;
@@ -74,7 +85,7 @@ export interface ToastOptions {
   durationMs?: number;
 }
 
-interface ToastItem extends ToastOptions {
+export interface ToastItem extends ToastOptions {
   id: string;
   key: string;
   open: boolean;
@@ -90,20 +101,41 @@ function emit() {
   for (const listener of listeners) listener([...toasts]);
 }
 
+/**
+ * 可见选择：open 条数 <=3 时原样输出；>3 时按 action > danger > 其他 的稳定优先级取前 2 条独立展示，
+ * 其余全部放入第 3 个位置的汇总卡 overflow（渲染的 Root 数恒 <=3）。
+ */
+export function selectVisibleToasts(items: readonly ToastItem[]): {
+  individuals: ToastItem[];
+  overflow: ToastItem[];
+} {
+  const active = items.filter((item) => item.open);
+  if (active.length <= MAX_VISIBLE_TOASTS) {
+    return { individuals: active, overflow: [] };
+  }
+  const rank = (item: ToastItem) => (item.action ? 0 : item.variant === 'danger' ? 1 : 2);
+  const sorted = [...active].sort((a, b) => rank(a) - rank(b));
+  return { individuals: sorted.slice(0, 2), overflow: sorted.slice(2) };
+}
+
 /** 模块级 toast 总线：非组件代码（如请求封装）也能触发统一展示。 */
 export function toast(options: ToastOptions): void {
   const key = `${options.variant ?? 'default'}|${options.title}|${options.description ?? ''}`;
-  // 相同文案+对象的去重：不重复堆叠（已有时不再新增）。
   if (toasts.some((item) => item.key === key && item.open)) return;
   toastCounter += 1;
   const item: ToastItem = { ...options, id: `toast-${toastCounter}`, key, open: true };
-  // 超过 3 条挤掉最旧的非 danger（错误需要用户处理，优先保留）。
-  const overflow = toasts.filter((existing) => existing.open);
-  if (overflow.length >= MAX_VISIBLE_TOASTS) {
-    const evict = overflow.find((existing) => existing.variant !== 'danger');
-    if (evict) toasts = toasts.filter((existing) => existing.id !== evict.id);
+  let next = [...toasts, item];
+  // 内存保护上限只清理最旧的无 action 普通消息；带 action 的项绝不因入队淘汰丢失。
+  const nonActionOpen = next.filter((existing) => existing.open && !existing.action);
+  if (nonActionOpen.length > MAX_STORED_NON_ACTION_TOASTS) {
+    const evictIds = new Set(
+      nonActionOpen
+        .slice(0, nonActionOpen.length - MAX_STORED_NON_ACTION_TOASTS)
+        .map((existing) => existing.id),
+    );
+    next = next.filter((existing) => !evictIds.has(existing.id));
   }
-  toasts = [...toasts, item];
+  toasts = next;
   emit();
 }
 
@@ -112,6 +144,16 @@ export function dismissToast(id: string): void {
   emit();
   window.setTimeout(() => {
     toasts = toasts.filter((item) => item.id !== id);
+    emit();
+  }, 200);
+}
+
+function dismissMany(ids: readonly string[]): void {
+  const idSet = new Set(ids);
+  toasts = toasts.map((item) => (idSet.has(item.id) ? { ...item, open: false } : item));
+  emit();
+  window.setTimeout(() => {
+    toasts = toasts.filter((item) => !idSet.has(item.id));
     emit();
   }, 200);
 }
@@ -137,36 +179,38 @@ export function useToasts(): ToastItem[] {
 
 const ToastProvider = ToastPrimitive.Provider;
 
+const TOAST_VIEWPORT_CLASSES =
+  'fixed bottom-[calc(24px_+_var(--toast-bottom-offset,0px))] right-6 z-toast flex max-h-dvh w-[360px] max-w-[calc(100vw-32px)] flex-col-reverse gap-2 outline-none max-compact:-translate-x-1/2 max-compact:bottom-[calc(16px_+_env(safe-area-inset-bottom)_+_var(--toast-compact-bottom-offset,0px))] max-compact:left-1/2 max-compact:right-auto';
+
 const ToastViewport = forwardRef<
   HTMLOListElement,
   ComponentProps<typeof ToastPrimitive.Viewport>
->(({ className, ...props }, ref) => (
+>(({ className, style, ...props }, ref) => (
   <ToastPrimitive.Viewport
     ref={ref}
-    className={cn(
-      'fixed bottom-6 right-6 z-toast flex max-h-dvh w-[360px] max-w-[calc(100vw-32px)] flex-col-reverse gap-2 outline-none',
-      'max-compact:-translate-x-1/2 max-compact:bottom-[calc(16px+env(safe-area-inset-bottom))] max-compact:left-1/2 max-compact:right-auto',
-      className,
-    )}
+    className={cn(TOAST_VIEWPORT_CLASSES, className)}
+    style={style}
     {...props}
   />
 ));
 ToastViewport.displayName = 'ToastViewport';
 
-const Toast = forwardRef<HTMLLIElement, ComponentProps<typeof ToastPrimitive.Root> & { item: ToastItem }>(
-  ({ className, item, ...props }, ref) => (
-    <ToastPrimitive.Root
-      ref={ref}
-      open={item.open}
-      onOpenChange={(open) => {
-        if (!open) dismissToast(item.id);
-      }}
-      duration={item.durationMs ?? TOAST_DURATION_MS[item.variant ?? 'default']}
-      className={cn(toastVariants({ variant: item.variant }), className)}
-      {...props}
-    />
-  ),
-);
+const Toast = forwardRef<
+  HTMLLIElement,
+  ComponentProps<typeof ToastPrimitive.Root> & { item: ToastItem }
+>(({ className, item, ...props }, ref) => (
+  <ToastPrimitive.Root
+    ref={ref}
+    data-slot="toast"
+    open={item.open}
+    onOpenChange={(open) => {
+      if (!open) dismissToast(item.id);
+    }}
+    duration={item.durationMs ?? TOAST_DURATION_MS[item.variant ?? 'default']}
+    className={cn(toastVariants({ variant: item.variant }), className)}
+    {...props}
+  />
+));
 Toast.displayName = 'Toast';
 
 const ToastTitle = forwardRef<
@@ -183,68 +227,136 @@ const ToastDescription = forwardRef<
 >(({ className, ...props }, ref) => (
   <ToastPrimitive.Description
     ref={ref}
-    // 描述为普通字重 muted（修掉旧版整段 <strong> 的写法）。
     className={cn('type-body-dense font-normal text-muted', className)}
     {...props}
   />
 ));
 ToastDescription.displayName = 'ToastDescription';
 
-function ToastAction({ item }: { item: ToastItem }) {
+function ToastAction({ item, touch = true }: { item: ToastItem; touch?: boolean }) {
   if (!item.action) return null;
   return (
     <ToastPrimitive.Action
       altText={item.action.label}
       onClick={item.action.onClick}
-      className="inline-flex h-control-backend shrink-0 items-center rounded-control border border-control bg-surface px-3 type-button text-ink transition-colors duration-feedback hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      className={cn(
+        'mt-1 inline-flex h-control-backend shrink-0 items-center rounded-control border border-control bg-surface px-3 type-button text-ink transition-colors duration-feedback hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+        touch && 'max-compact:min-h-11',
+      )}
     >
       {item.action.label}
     </ToastPrimitive.Action>
   );
 }
 
-function ToastClose() {
+function ToastClose({ closeLabel, className }: { closeLabel?: string; className?: string }) {
   return (
     <ToastPrimitive.Close
-      aria-label="关闭通知"
-      className="absolute right-1.5 top-1.5 flex size-8 items-center justify-center rounded-control text-muted transition-colors duration-feedback hover:bg-fill hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      aria-label={closeLabel ?? resolveLabels('buyer').closeNotification}
+      className={cn(
+        'absolute right-2 top-2 flex size-8 max-compact:size-11 items-center justify-center rounded-control text-muted transition-colors duration-feedback hover:bg-fill hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+        className,
+      )}
     >
       <Icon name="close" size="sm" />
     </ToastPrimitive.Close>
   );
 }
 
-/** 应用根挂载一次；视口样式由 context 提供以便单测覆盖。 */
-export function Toaster() {
+function toCssLength(value: number | string): string {
+  return typeof value === 'number' ? `${value}px` : value;
+}
+
+export interface ToasterProps {
+  surface?: LabelSurface;
+  labels?: Partial<PrimitiveLabels>;
+  closeLabel?: string;
+  /** 桌面底部额外偏移（px 或 CSS 长度），用于避开 z-30 固定底栏。 */
+  bottomOffset?: number | string;
+  /** 窄屏/移动底栏额外偏移（未传跟随 bottomOffset）；64px 移动导航栏建议传 80px 留出 16px 间距。 */
+  compactBottomOffset?: number | string;
+}
+
+/** 应用根挂载一次。 */
+export function Toaster({
+  surface = 'buyer',
+  labels,
+  closeLabel,
+  bottomOffset = 0,
+  compactBottomOffset,
+}: ToasterProps) {
   const items = useToasts();
-  const viewport = useMemo(() => ({ viewport: 'toast-viewport' }), []);
+  const resolved = resolveLabels(surface, labels);
+  const ariaClose = closeLabel ?? resolved.closeNotification;
+  const { individuals, overflow } = selectVisibleToasts(items);
+  const viewportContext = useMemo(() => ({ viewport: 'toast-viewport' }), []);
+  const viewportStyle = {
+    '--toast-bottom-offset': toCssLength(bottomOffset),
+    '--toast-compact-bottom-offset': toCssLength(compactBottomOffset ?? bottomOffset),
+  } as CSSProperties;
+
   return (
-    <ToastViewportContext.Provider value={viewport}>
+    <ToastViewportContext.Provider value={viewportContext}>
       <ToastProvider>
-        {items.map((item) => (
+        {individuals.map((item) => (
           <Toast key={item.id} item={item}>
             <Icon
               name={TOAST_ICON[item.variant ?? 'default']}
               size="md"
-              className={cn('mt-0.5', TOAST_ICON_CLASS[item.variant ?? 'default'])}
+              className={cn('shrink-0', TOAST_ICON_CLASS[item.variant ?? 'default'])}
             />
-            <div className="flex min-w-0 flex-1 flex-col gap-1 pr-8">
+            <div className="flex min-w-0 flex-1 flex-col gap-1 pr-10">
               <ToastTitle>{item.title}</ToastTitle>
               {item.description ? (
                 <ToastDescription>{item.description}</ToastDescription>
               ) : null}
               <ToastAction item={item} />
             </div>
-            <ToastClose />
+            <ToastClose closeLabel={ariaClose} />
           </Toast>
         ))}
-        <ToastViewport />
+        {overflow.length > 0 ? (
+          <ToastPrimitive.Root
+            data-slot="toast"
+            data-toast-summary="true"
+            open
+            duration={Infinity}
+            onOpenChange={(open) => {
+              if (!open) dismissMany(overflow.map((item) => item.id));
+            }}
+            className={cn(toastVariants({ variant: 'default' }))}
+          >
+            <Icon name="info" size="md" className="shrink-0 text-focus" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1 pr-10">
+              <ToastTitle>
+                {formatLabel(resolved.toastOverflow, { count: overflow.length })}
+              </ToastTitle>
+              <ToastDescription>
+                {overflow
+                  .slice(0, 3)
+                  .map((item) => item.title)
+                  .join(' · ')}
+              </ToastDescription>
+            </div>
+            <ToastClose closeLabel={ariaClose} />
+          </ToastPrimitive.Root>
+        ) : null}
+        <ToastViewport style={viewportStyle} />
       </ToastProvider>
     </ToastViewportContext.Provider>
   );
 }
 
-export { Toast, ToastAction as ToastActionPrimitive, ToastClose, ToastDescription, ToastProvider, ToastTitle, ToastViewport, toastVariants };
+export {
+  Toast,
+  ToastAction as ToastActionPrimitive,
+  ToastClose,
+  ToastDescription,
+  ToastProvider,
+  ToastTitle,
+  ToastViewport,
+  toastVariants,
+};
 
 /** 便捷封装：展示 ApiError 的统一文案（配合 presentApiError 使用）。 */
 export function useToastApiError() {

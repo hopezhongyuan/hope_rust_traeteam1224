@@ -133,7 +133,7 @@ const FormMessage = forwardRef<HTMLParagraphElement, ComponentProps<'p'>>(
         className={cn('flex items-start gap-1 type-caption text-danger', className)}
         {...props}
       >
-        <Icon name="alert-circle" size="sm" className="mt-0.5" />
+        <Icon name="alert-circle" size="sm" />
         <span>{body}</span>
       </p>
     );

@@ -66,7 +66,7 @@ export const Alert = forwardRef<HTMLDivElement, AlertProps>(
         <Icon
           name={ALERT_ICON[tone]}
           size="md"
-          className={cn('mt-0.5 shrink-0', ALERT_ICON_CLASS[tone])}
+          className={cn('shrink-0', ALERT_ICON_CLASS[tone])}
         />
         <div className="min-w-0 flex-1">
           <p className={cn('type-card', ALERT_TITLE_CLASS[tone])}>{title}</p>

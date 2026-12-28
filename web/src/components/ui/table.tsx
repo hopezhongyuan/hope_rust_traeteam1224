@@ -1,13 +1,18 @@
-import { forwardRef, type ComponentProps, type ThHTMLAttributes, type TdHTMLAttributes } from 'react';
+import { forwardRef, type ComponentProps, type ReactNode, type ThHTMLAttributes, type TdHTMLAttributes } from 'react';
 
 import { cn } from '@/lib/utils';
 
 /**
- * Table（04 规范 §5）：外层白底 panel + 发丝边框 + 内部横滚；表头 scope="col"；
+ * Table（04 规范 §5 / M6）：外层白底 panel + 发丝边框 + 内部横滚；表头 scope="col"；
  * 行高用 min-h（内容可增长不裁切），hover 用不透明浅底。I1 无排序/多选。
+ * 可选 footer 插槽渲染在同一圆角边框容器内底部（border-t 分隔），供分页栏与表格底框整合。
  */
-const Table = forwardRef<HTMLTableElement, ComponentProps<'table'>>(
-  ({ className, ...props }, ref) => (
+export interface TableProps extends ComponentProps<'table'> {
+  footer?: ReactNode;
+}
+
+const Table = forwardRef<HTMLTableElement, TableProps>(
+  ({ className, footer, ...props }, ref) => (
     <div className="w-full max-w-full overflow-hidden rounded-panel border border-line bg-surface">
       <div className="max-w-full overflow-x-auto">
         <table
@@ -16,6 +21,7 @@ const Table = forwardRef<HTMLTableElement, ComponentProps<'table'>>(
           {...props}
         />
       </div>
+      {footer ? <div className="border-t border-line bg-surface">{footer}</div> : null}
     </div>
   ),
 );

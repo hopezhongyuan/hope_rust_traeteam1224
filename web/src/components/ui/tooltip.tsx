@@ -22,7 +22,7 @@ const TooltipContent = forwardRef<
       sideOffset={sideOffset}
       collisionPadding={collisionPadding}
       className={cn(
-        'anim-pop z-tooltip max-w-60 rounded-control border border-line bg-surface px-3 py-2 type-caption text-ink shadow-popover',
+        'anim-fade z-tooltip max-w-60 rounded-control border border-line bg-surface px-3 py-2 type-caption text-ink shadow-popover',
         className,
       )}
       {...props}

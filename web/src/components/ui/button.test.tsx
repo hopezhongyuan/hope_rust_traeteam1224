@@ -14,8 +14,9 @@ describe('Button（04 规范 §2）', () => {
     }
   });
 
-  it('尺寸收敛为规范命名：sm 用 rounded-control 高度 36，不再用 rounded-badge 胶囊按钮', () => {
+  it('尺寸收敛为规范命名：sm 用 rounded-control，不再用 rounded-badge 胶囊按钮，H5 最小高 44', () => {
     expect(buttonVariants({ size: 'sm' }).includes('h-control-backend')).toBe(true);
+    expect(buttonVariants({ size: 'sm' }).includes('max-compact:min-h-11')).toBe(true);
     expect(buttonVariants({ size: 'sm' }).includes('rounded-badge')).toBe(false);
     expect(buttonVariants({ size: 'default' }).includes('h-(--token-height-button)')).toBe(true);
     expect(buttonVariants({ size: 'icon' }).includes('size-(--token-height-button)')).toBe(true);
@@ -29,14 +30,14 @@ describe('Button（04 规范 §2）', () => {
     expect(className.includes('disabled:pointer-events-none')).toBe(false);
   });
 
-  it('loading：aria-busy、禁用拦截重复点击、保宽占位与 spinner 存在', () => {
+  it('loading：aria-busy、禁用拦截重复点击、保宽占位与 spinner 存在，读屏名称保留原文本', () => {
     const onClick = vi.fn();
     render(
       <Button loading loadingLabel="保存中…" onClick={onClick}>
         保存
       </Button>,
     );
-    const button = screen.getByRole('button', { name: /保存/ });
+    const button = screen.getByRole('button', { name: '保存' });
     expect(button.getAttribute('aria-busy')).toBe('true');
     expect((button as HTMLButtonElement).disabled).toBe(true);
     // 保宽：默认文案以 invisible 占位存在，spinner 图标渲染。

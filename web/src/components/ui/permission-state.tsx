@@ -4,8 +4,10 @@ import { Icon, type IconName } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
 
 /**
- * PermissionState（04 规范 §10）：权限不足 / 邮箱未验证 / 无工作区资格 / 入驻待批。
- * 不给“申请权限”假链接（契约无自助申请权限接口）；越权动作不渲染，只解释原因。
+ * PermissionState（04 规范 §10 / 补遗 §4.4）：
+ * title、description、primaryAction 均必填（primaryAction 为当前权限/资格状态下的主要下一步出路）；
+ * 不给“申请权限”假链接；四 reasonCode 固定映射 lock/mail/building/file-text；
+ * page 档白底面板 min-h-72，panel 档 min-h-60；动作窄屏纵向全宽。
  */
 export type PermissionReasonCode =
   | 'no-permission'
@@ -25,7 +27,8 @@ export interface PermissionStateProps {
   reasonCode?: PermissionReasonCode;
   title: string;
   description: string;
-  homeAction?: ReactNode;
+  /** 必填主下一步动作（原 homeAction 更名）；特殊页面无主动作须先经 Design-01 豁免。 */
+  primaryAction: ReactNode;
   secondaryAction?: ReactNode;
   className?: string;
 }
@@ -35,7 +38,7 @@ export function PermissionState({
   reasonCode = 'no-permission',
   title,
   description,
-  homeAction,
+  primaryAction,
   secondaryAction,
   className,
 }: PermissionStateProps) {
@@ -44,7 +47,7 @@ export function PermissionState({
       role="status"
       className={cn(
         'flex flex-col items-center justify-center gap-3 px-6 py-8 text-center',
-        scope === 'page' && 'min-h-72 rounded-panel border border-line bg-surface',
+        scope === 'page' ? 'min-h-72 rounded-panel border border-line bg-surface' : 'min-h-60',
         className,
       )}
     >
@@ -56,12 +59,10 @@ export function PermissionState({
       </div>
       <p className="type-card text-ink text-balance">{title}</p>
       <p className="max-w-[360px] type-body-dense text-muted text-pretty">{description}</p>
-      {homeAction || secondaryAction ? (
-        <div className="mt-1 flex flex-col items-center justify-center gap-2 sm:flex-row">
-          {homeAction}
-          {secondaryAction}
-        </div>
-      ) : null}
+      <div className="mt-1 flex w-full flex-col items-stretch justify-center gap-2 [&>*]:w-full sm:w-auto sm:flex-row sm:[&>*]:w-auto">
+        {primaryAction}
+        {secondaryAction}
+      </div>
     </div>
   );
 }

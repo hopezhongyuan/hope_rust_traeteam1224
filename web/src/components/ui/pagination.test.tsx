@@ -49,25 +49,26 @@ function PagerDemo(props: Partial<Parameters<typeof CursorPagination>[0]>) {
 
 describe('CursorPagination 组件（04 规范 §6.2）', () => {
   afterEach(cleanup);
-  it('首段禁用上一页并显示可见原因', () => {
-    render(<PagerDemo />);
-    const prev = screen.getByRole('button', { name: /上一页/ }) as HTMLButtonElement;
+  it('首段禁用上一页并显示首段说明（只表达一次首段语义）', () => {
+    const { container } = render(<PagerDemo />);
+    const prev = screen.getByRole('button', { name: /Previous/ }) as HTMLButtonElement;
     expect(prev.disabled).toBe(true);
-    expect(screen.getByText(/当前为结果首段/)).toBeDefined();
-    expect(screen.getByText(/本页 20 条/)).toBeDefined();
+    const summary = container.querySelector('p')?.textContent ?? '';
+    expect(summary).toContain('20');
+    expect(summary.split('First segment').length - 1).toBe(1);
   });
 
-  it('末段禁用下一页并显示“已到当前结果末尾”', () => {
+  it('末段禁用下一页并显示末尾说明', () => {
     render(<PagerDemo isFirstSegment={false} hasPrev hasNext={false} />);
-    expect((screen.getByRole('button', { name: /下一页/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/已到当前结果末尾/)).toBeDefined();
+    expect((screen.getByRole('button', { name: /Next/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/End of current results/)).toBeDefined();
   });
 
   it('加载中两侧禁用并提示正在翻页', () => {
     render(<PagerDemo hasPrev loading />);
-    expect((screen.getByRole('button', { name: /上一页/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: /下一页/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/正在翻页/)).toBeDefined();
+    expect((screen.getByRole('button', { name: /Previous/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /Next/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Loading page/)).toBeDefined();
   });
 
   it('点击上一页/下一页触发回调；页长选择触发 onLimitChange', () => {
@@ -85,11 +86,11 @@ describe('CursorPagination 组件（04 规范 §6.2）', () => {
         onLimitChange={onLimitChange}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /下一页/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
     expect(onNext).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: /上一页/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Previous/ }));
     expect(onPrev).toHaveBeenCalledTimes(1);
-    fireEvent.change(screen.getByLabelText(/每页条数/), { target: { value: '50' } });
+    fireEvent.change(screen.getByLabelText(/Rows per page/), { target: { value: '50' } });
     expect(onLimitChange).toHaveBeenCalledWith(50);
   });
 

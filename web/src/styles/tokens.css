@@ -50,6 +50,7 @@
   --token-spacing-64: 64px;
   --token-spacing-80: 80px;
   --token-spacing-96: 96px;
+  --token-radius-check: 4px;
   --token-radius-control: 10px;
   --token-radius-media: 12px;
   --token-radius-panel: 16px;
@@ -196,6 +197,7 @@
   --spacing-16: 64px;
   --spacing-20: 80px;
   --spacing-24: 96px;
+  --radius-check: var(--token-radius-check);
   --radius-control: var(--token-radius-control);
   --radius-media: var(--token-radius-media);
   --radius-panel: var(--token-radius-panel);
@@ -306,68 +308,74 @@
   font-size: var(--token-text-h1);
   line-height: var(--token-leading-h1);
   font-weight: var(--token-weight-heading);
-  letter-spacing: var(--token-tracking-tight);
+  letter-spacing: var(--token-tracking-normal);
   text-wrap: balance;
 }
 @utility type-page {
   font-size: var(--token-text-h1-compact);
   line-height: var(--token-leading-h1-compact);
   font-weight: var(--token-weight-heading);
-  letter-spacing: var(--token-tracking-snug);
+  letter-spacing: var(--token-tracking-normal);
   text-wrap: balance;
 }
 @utility type-section {
   font-size: var(--token-text-h2);
   line-height: var(--token-leading-h2);
   font-weight: var(--token-weight-semibold);
-  letter-spacing: var(--token-tracking-snug);
+  letter-spacing: var(--token-tracking-normal);
   text-wrap: balance;
 }
 @utility type-card {
   font-size: var(--token-text-h3);
   line-height: var(--token-leading-h3);
   font-weight: var(--token-weight-semibold);
+  letter-spacing: var(--token-tracking-normal);
   text-wrap: pretty;
 }
 @utility type-body {
   font-size: var(--token-text-body);
   line-height: var(--token-leading-body);
   font-weight: var(--token-weight-regular);
+  letter-spacing: var(--token-tracking-normal);
   text-wrap: pretty;
 }
 @utility type-body-dense {
   font-size: var(--token-text-backend);
   line-height: var(--token-leading-backend);
   font-weight: var(--token-weight-regular);
+  letter-spacing: var(--token-tracking-normal);
   text-wrap: pretty;
 }
 @utility type-button {
   font-size: var(--token-text-backend);
   line-height: var(--token-leading-backend);
   font-weight: var(--token-weight-medium);
+  letter-spacing: var(--token-tracking-normal);
 }
 @utility type-label {
   font-size: var(--token-text-label);
   line-height: var(--token-leading-label);
   font-weight: var(--token-weight-medium);
-  letter-spacing: var(--token-tracking-label);
+  letter-spacing: var(--token-tracking-normal);
 }
 @utility type-caption {
   font-size: var(--token-text-caption);
   line-height: var(--token-leading-caption);
   font-weight: var(--token-weight-regular);
+  letter-spacing: var(--token-tracking-normal);
   text-wrap: pretty;
 }
 @utility type-micro {
   font-size: var(--token-text-micro);
   line-height: var(--token-leading-micro);
   font-weight: var(--token-weight-medium);
+  letter-spacing: var(--token-tracking-normal);
 }
 @utility type-metric {
   font-size: var(--token-text-metric);
   line-height: var(--token-leading-metric);
   font-weight: var(--token-weight-heading);
-  letter-spacing: var(--token-tracking-snug);
+  letter-spacing: var(--token-tracking-normal);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -375,5 +383,6 @@
   font-family: var(--token-font-mono);
   font-size: var(--token-text-backend);
   line-height: var(--token-leading-backend);
+  letter-spacing: var(--token-tracking-normal);
   overflow-wrap: anywhere;
 }

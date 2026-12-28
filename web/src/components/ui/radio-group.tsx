@@ -25,17 +25,18 @@ const RadioGroupItem = forwardRef<
   <RadioGroupPrimitive.Item
     ref={ref}
     className={cn(
-      'size-4 shrink-0 rounded-full border border-control bg-surface transition-colors duration-feedback',
+      'group size-4 shrink-0 rounded-full border border-control bg-surface transition-colors duration-feedback',
       'hover:not-disabled:bg-fill',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
       'disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-secondary',
       'data-[state=checked]:border-primary',
+      'disabled:data-[state=checked]:border-line disabled:data-[state=checked]:bg-surface-secondary',
       className,
     )}
     {...props}
   >
     <RadioGroupPrimitive.Indicator className="flex items-center justify-center">
-      <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
+      <span className="size-2 rounded-full bg-primary group-disabled:bg-disabled-text" aria-hidden="true" />
     </RadioGroupPrimitive.Indicator>
   </RadioGroupPrimitive.Item>
 ));

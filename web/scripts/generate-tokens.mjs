@@ -227,14 +227,15 @@ const TYPE_UTILITIES = [
 ];
 
 function renderTypeUtilities() {
-  const blocks = TYPE_UTILITIES.map(({ name, size, leading, weight, tracking, textWrap, extra }) => {
+  // 12 个 type-* 全部显式声明 letter-spacing: var(--token-tracking-normal)，避免继承父级非零字距（本轮硬要求）。
+  const blocks = TYPE_UTILITIES.map(({ name, size, leading, weight, textWrap, extra }) => {
     const lines = [
       `@utility ${name} {`,
       `  font-size: var(${size});`,
       `  line-height: var(${leading});`,
       `  font-weight: var(${weight});`,
+      '  letter-spacing: var(--token-tracking-normal);',
     ];
-    if (tracking) lines.push(`  letter-spacing: var(${tracking});`);
     if (textWrap) lines.push(`  text-wrap: ${textWrap};`);
     if (extra) lines.push(...extra.map((line) => `  ${line}`));
     lines.push('}');
@@ -246,6 +247,7 @@ function renderTypeUtilities() {
       '  font-family: var(--token-font-mono);',
       '  font-size: var(--token-text-backend);',
       '  line-height: var(--token-leading-backend);',
+      '  letter-spacing: var(--token-tracking-normal);',
       '  overflow-wrap: anywhere;',
       '}',
     ].join('\n'),
@@ -278,7 +280,7 @@ export function tokensToCss(tokens) {
     theme.push(`  --spacing-${px / tokens.baseUnitPx}: ${px}px;`);
   }
 
-  // 圆角：--radius-* → rounded-control / rounded-media / rounded-panel / rounded-overlay / rounded-badge。
+  // 圆角：--radius-* → rounded-check / rounded-control / rounded-media / rounded-panel / rounded-overlay / rounded-badge。
   for (const [name, px] of entriesOf(tokens, 'radiusPx')) {
     root.push(`  --token-radius-${kebab(name)}: ${px}px;`);
     theme.push(`  --radius-${kebab(name)}: var(--token-radius-${kebab(name)});`);

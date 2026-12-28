@@ -1,46 +1,57 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
-/* 端主色与表面密度：组件统一引用 bg-primary / bg-primary-soft / --token-height-*，
-   由入口 <html data-surface="..."> 决定实际取值（tokens 转换产物提供映射与默认 buyer 值）。
-   三端必须同时覆盖 primary / primary-hover / primary-soft，防止软底色串端。 */
-@layer base {
-  [data-surface='buyer'] {
-    --token-color-primary: var(--token-color-buyer);
-    --token-color-primary-hover: var(--token-color-buyer-hover);
-    --token-color-primary-soft: var(--token-color-buyer-soft);
-    --token-height-button: var(--token-height-buyer);
-    --token-height-field: var(--token-height-buyer);
+/* 端主色与表面密度覆写（M11 / 补遗 §3.4）：必须为非分层规则（不放进任何 @layer），
+   且顺序位于 @import "./tokens.css" 与非分层 :root 默认兜底之后。
+   tokens.css 的非分层 :root 优先级高于一切 @layer 分层声明，放进 @layer base 会被压回 buyer 色。 */
+:root {
+  /* 无 data-surface 时的安全兜底（高度与字段字号补默认 buyer 值） */
+  --token-height-button: var(--token-height-buyer);
+  --token-height-field: var(--token-height-buyer);
+  --token-field-text: var(--token-text-body);
+}
+
+html[data-surface='buyer'],
+[data-surface='buyer'] {
+  --token-color-primary: var(--token-color-buyer);
+  --token-color-primary-hover: var(--token-color-buyer-hover);
+  --token-color-primary-soft: var(--token-color-buyer-soft);
+  --token-height-button: var(--token-height-buyer);
+  --token-height-field: var(--token-height-buyer);
+  --token-field-text: var(--token-text-body);
+}
+
+html[data-surface='supplier'],
+[data-surface='supplier'] {
+  --token-color-primary: var(--token-color-supplier);
+  --token-color-primary-hover: var(--token-color-supplier-hover);
+  --token-color-primary-soft: var(--token-color-supplier-soft);
+  --token-height-button: var(--token-height-backend);
+  --token-height-field: var(--token-height-backend);
+  --token-field-text: var(--token-text-backend);
+}
+
+html[data-surface='admin'],
+[data-surface='admin'] {
+  --token-color-primary: var(--token-color-admin);
+  --token-color-primary-hover: var(--token-color-admin-hover);
+  --token-color-primary-soft: var(--token-color-admin-soft);
+  --token-height-button: var(--token-height-backend);
+  --token-height-field: var(--token-height-backend);
+  --token-field-text: var(--token-text-backend);
+}
+
+/* H5（<600px，compact: 起为桌面密度）：按钮/输入 48px，原生 input/select/textarea 字号 16px 防 iOS 聚焦缩放。 */
+@media (max-width: 599.98px) {
+  html[data-surface],
+  [data-surface] {
+    --token-height-button: var(--token-height-h5);
+    --token-height-field: var(--token-height-h5);
     --token-field-text: var(--token-text-body);
   }
+}
 
-  [data-surface='supplier'] {
-    --token-color-primary: var(--token-color-supplier);
-    --token-color-primary-hover: var(--token-color-supplier-hover);
-    --token-color-primary-soft: var(--token-color-supplier-soft);
-    --token-height-button: var(--token-height-backend);
-    --token-height-field: var(--token-height-backend);
-    --token-field-text: var(--token-text-backend);
-  }
-
-  [data-surface='admin'] {
-    --token-color-primary: var(--token-color-admin);
-    --token-color-primary-hover: var(--token-color-admin-hover);
-    --token-color-primary-soft: var(--token-color-admin-soft);
-    --token-height-button: var(--token-height-backend);
-    --token-height-field: var(--token-height-backend);
-    --token-field-text: var(--token-text-backend);
-  }
-
-  /* H5（<600px，compact: 起为桌面密度）：按钮/输入 48px，输入字号 16px 防 iOS 聚焦缩放。 */
-  @media (max-width: 599.98px) {
-    [data-surface] {
-      --token-height-button: var(--token-height-h5);
-      --token-height-field: var(--token-height-h5);
-      --token-field-text: var(--token-text-body);
-    }
-  }
-
+@layer base {
   /* 根字号恒为令牌 16px：紧凑后台靠组件字号语义类实现，绝不缩小根字号破坏 4px 网格。 */
   html {
     color: var(--token-color-ink);
@@ -55,7 +66,7 @@
     background-color: var(--token-color-canvas);
   }
 
-  /* 令牌 motionMs.reduced = 0：系统开启减少动效时全部过渡/动画时长归零、位移取消。 */
+  /* 令牌 motionMs.reduced = 0：系统开启减少动效时全部过渡/动画时长归零、位移与初态取消。 */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -65,11 +76,25 @@
       transition-delay: 0ms !important;
       animation-delay: 0ms !important;
     }
+
+    .anim-overlay[data-state],
+    .anim-pop[data-state],
+    .anim-enter[data-state],
+    .anim-fade[data-state],
+    .anim-slide-right[data-state] {
+      animation: none !important;
+      transform: none !important;
+    }
+
+    .animate-spinner,
+    .animate-skeleton {
+      animation: none !important;
+    }
   }
 }
 
 /* 弹层进出场：集中 keyframes 动画（Radix Presence 依赖 animationend 收尾），
-   彻底替代依赖 tailwindcss-animate 插件的进出场类。位移 ≤8px。 */
+   彻底替代依赖 tailwindcss-animate 插件的进出场类（集中动画类名定义在此）。 */
 @layer components {
   .anim-overlay[data-state='open'] {
     animation: overlay-fade-in var(--token-duration-dialog) var(--token-ease-standard);
@@ -85,11 +110,32 @@
     animation: pop-out var(--token-duration-exit) var(--token-ease-exit);
   }
 
+  .anim-enter[data-state='open'] {
+    animation: enter-in var(--token-duration-enter) var(--token-ease-standard) both;
+  }
+  .anim-enter[data-state='closed'] {
+    animation: enter-out var(--token-duration-exit) var(--token-ease-exit) both;
+  }
+
+  .anim-fade[data-state='open'] {
+    animation: tooltip-fade-in var(--token-duration-feedback) var(--token-ease-standard) both;
+  }
+  .anim-fade[data-state='closed'] {
+    animation: tooltip-fade-out var(--token-duration-exit) var(--token-ease-exit) both;
+  }
+
   .anim-slide-right[data-state='open'] {
     animation: slide-in-right var(--token-duration-drawer) var(--token-ease-standard);
   }
   .anim-slide-right[data-state='closed'] {
     animation: slide-out-right var(--token-duration-exit) var(--token-ease-exit);
+  }
+
+  /* 16x16 Checkbox 框内唯一 12px 指示器类（补遗 §2.2），由 icon.tsx 受控 indicator 参数输出。 */
+  .icon-indicator {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
   }
 }
 
@@ -130,6 +176,46 @@
   to {
     opacity: 0;
     transform: translateY(8px) scale(0.985);
+  }
+}
+
+@keyframes enter-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes enter-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tooltip-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tooltip-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
