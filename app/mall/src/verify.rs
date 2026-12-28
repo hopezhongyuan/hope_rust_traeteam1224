@@ -91,10 +91,12 @@ pub enum VerifyError {
     ConnectTimeout {
         secs: u64,
     },
+    PgOptionsRejected,
     SessionIdentity {
         session_user: String,
         current_user: String,
         role: String,
+        authenticated_user: Option<String>,
     },
     Database {
         context: String,
@@ -114,7 +116,10 @@ pub enum VerifyError {
 impl VerifyError {
     pub fn exit_code(&self) -> i32 {
         match self {
-            Self::Config(_) | Self::NonSocketHost { .. } | Self::SessionIdentity { .. } => 2,
+            Self::Config(_)
+            | Self::NonSocketHost { .. }
+            | Self::PgOptionsRejected
+            | Self::SessionIdentity { .. } => 2,
             Self::ServerVersion { .. }
             | Self::ConnectTimeout { .. }
             | Self::Database { .. }
@@ -141,15 +146,28 @@ impl fmt::Display for VerifyError {
             Self::ConnectTimeout { secs } => {
                 write!(formatter, "connect timed out after {secs}s")
             }
+            Self::PgOptionsRejected => write!(
+                formatter,
+                "refusing to verify: the process environment sets PGOPTIONS; migrations and \
+                 verification do not accept PGOPTIONS (startup options such as -c role=… or \
+                 -c statement_timeout=… would silently change the authenticated identity or session \
+                 GUCs), so no connection is opened and B2B-Verify.sql is not executed; use the \
+                 tool's own MALL_*_CONNECT_TIMEOUT_SECS (MALL_MIGRATE_CONNECT_TIMEOUT_SECS / \
+                 MALL_VERIFY_CONNECT_TIMEOUT_SECS) for timeouts and similar parameters instead \
+                 (迁移与校验不接受 PGOPTIONS，超时等参数请用工具自带的 MALL_*_CONNECT_TIMEOUT_SECS)"
+            ),
             Self::SessionIdentity {
                 session_user,
                 current_user,
                 role,
+                authenticated_user,
             } => write!(
                 formatter,
                 "refusing to verify: session identity is not the authenticated role \
-                 (session_user={session_user}, current_user={current_user}, role={role}); \
-                 role switching via PGOPTIONS / SET ROLE / SET SESSION AUTHORIZATION is not allowed"
+                 (session_user={session_user}, current_user={current_user}, role={role}, \
+                 pg_stat_activity.usename={authenticated}); \
+                 role switching via PGOPTIONS / SET ROLE / SET SESSION AUTHORIZATION is not allowed",
+                authenticated = authenticated_user.as_deref().unwrap_or("NULL")
             ),
             Self::Database { context, source } => write!(formatter, "{context}: {source}"),
             Self::ScriptFailed { source } => {
@@ -359,6 +377,8 @@ struct Settings {
 }
 
 pub async fn run() -> Result<(), VerifyError> {
+    // 必须在读取任何配置、打开任何连接、执行 B2B-Verify.sql 之前拒绝。
+    reject_pgoptions()?;
     let settings = settings_from_env()?;
     let expected = parse_expected_catalog(EXPECTED_CATALOG)
         .map_err(|reason| VerifyError::CatalogFixture { reason })?;
@@ -427,11 +447,8 @@ fn database(context: &str, source: sqlx::Error) -> VerifyError {
 }
 
 async fn connect(settings: &Settings) -> Result<PgConnection, VerifyError> {
-    // sqlx 0.8.6 的 `PgConnectOptions::new()` 会把环境变量 PGOPTIONS 原样写进启动 options，且
-    // `.options()` 只能追加、不能清空；`-c role=…` 会让 current_user 变成外部主体，使目录读取与 owner
-    // 归一都落到错误身份上（Security-01 实测）。因此在构造连接参数之前显式移除该变量；建连后再用
-    // `ensure_session_identity` 复核一次（fail-closed）。
-    std::env::remove_var("PGOPTIONS");
+    // 兜底复核：任何建连路径都必须先确认进程环境没有 PGOPTIONS（run() 已在最前面拒绝过一次）。
+    reject_pgoptions()?;
     let mut options = PgConnectOptions::new()
         .username(&settings.user)
         .database(&settings.database)
@@ -461,22 +478,47 @@ async fn connect(settings: &Settings) -> Result<PgConnection, VerifyError> {
     Ok(connection)
 }
 
-/// 会话身份判据（纯函数，便于单测）：必须 `current_user = session_user`，且 `role` 未切到其它角色
-/// （`none` 或等于认证角色本身）。SET ROLE / SET SESSION AUTHORIZATION / 启动参数 `-c role=…` 都会
-/// 让 `current_user` 偏离认证者，必须拒绝。
-fn session_identity_ok(session_user: &str, current_user: &str, role: &str) -> bool {
-    current_user == session_user && (role == "none" || role == session_user)
+/// 进程环境**存在** `PGOPTIONS`（空串也算存在）即拒绝，且在建立任何连接之前拒绝。
+///
+/// sqlx 0.8.6 的 `PgConnectOptions::new()` 会把 `PGOPTIONS` 原样写进启动 options，而 `.options()`
+/// 只能追加、不能清空；`-c role=…` 会让目录读取与 owner 归一落到错误身份上（Security-01 实测）。
+/// 这里不采用"删掉该环境变量后继续执行"的做法：`#[tokio::main]` 入口已拉起多线程运行时，多线程下改
+/// 环境变量违反 std 契约（2024 edition 已标 `unsafe`），且会静默吞掉操作者通过 `PGOPTIONS` 传入的合法参数。
+fn reject_pgoptions() -> Result<(), VerifyError> {
+    if std::env::var_os("PGOPTIONS").is_some() {
+        return Err(VerifyError::PgOptionsRejected);
+    }
+    Ok(())
 }
 
-/// 建连后立即校验会话身份：必须 `current_user = session_user` 且未通过 role 切换身份，
-/// 否则 fail-closed（退出码 2；verify 只读，不产生任何变更）。
+/// 会话身份判据（纯函数，便于单测）：必须 `current_user = session_user`、`role` 未切到其它角色
+/// （`none` 或等于认证角色本身），且连接认证用户 `pg_stat_activity.usename` 等于 `session_user`。
+/// `SET ROLE` / 启动参数 `-c role=…` 会让 `current_user` 偏离认证者；`SET SESSION AUTHORIZATION`
+/// 会同时改写 `session_user` 与 `current_user`（三者一致），只有 `usename` 仍记录真实连接认证用户。
+fn session_identity_ok(
+    session_user: &str,
+    current_user: &str,
+    role: &str,
+    authenticated_user: Option<&str>,
+) -> bool {
+    current_user == session_user
+        && (role == "none" || role == session_user)
+        && authenticated_user == Some(session_user)
+}
+
+const SESSION_IDENTITY_SQL: &str = "SELECT session_user::text, current_user::text, \
+     pg_catalog.current_setting('role'), \
+     (SELECT usename::text FROM pg_catalog.pg_stat_activity \
+       WHERE pid = pg_catalog.pg_backend_pid())";
+
+/// 建连后立即校验会话身份：必须 `current_user = session_user`、未通过 role 切换身份，且连接认证用户
+/// 等于 `session_user`，否则 fail-closed（退出码 2；verify 只读，不产生任何变更）。
+/// 非超级用户读取自己这一行 `pg_stat_activity` 不需要额外权限。
 async fn ensure_session_identity(connection: &mut PgConnection) -> Result<(), VerifyError> {
-    let row = sqlx::query(
-        "SELECT session_user::text, current_user::text, pg_catalog.current_setting('role')",
-    )
-    .fetch_one(&mut *connection)
-    .await
-    .map_err(|source| database("read session identity", source))?;
+    let row = sqlx::query(SESSION_IDENTITY_SQL)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(|source| database("read session identity", source))?;
     let session_user = row
         .try_get::<String, _>(0)
         .map_err(|source| database("read session identity", source))?;
@@ -486,11 +528,20 @@ async fn ensure_session_identity(connection: &mut PgConnection) -> Result<(), Ve
     let role = row
         .try_get::<String, _>(2)
         .map_err(|source| database("read session identity", source))?;
-    if !session_identity_ok(&session_user, &current_user, &role) {
+    let authenticated_user = row
+        .try_get::<Option<String>, _>(3)
+        .map_err(|source| database("read session identity", source))?;
+    if !session_identity_ok(
+        &session_user,
+        &current_user,
+        &role,
+        authenticated_user.as_deref(),
+    ) {
         return Err(VerifyError::SessionIdentity {
             session_user,
             current_user,
             role,
+            authenticated_user,
         });
     }
     Ok(())
@@ -502,17 +553,62 @@ mod session_identity_tests {
 
     #[test]
     fn accepts_authenticated_session() {
-        assert!(session_identity_ok("trae", "trae", "none"));
-        assert!(session_identity_ok("trae", "trae", "trae"));
-        assert!(session_identity_ok("verifier", "verifier", "none"));
+        assert!(session_identity_ok("trae", "trae", "none", Some("trae")));
+        assert!(session_identity_ok("trae", "trae", "trae", Some("trae")));
+        assert!(session_identity_ok(
+            "verifier",
+            "verifier",
+            "none",
+            Some("verifier")
+        ));
     }
 
     #[test]
     fn rejects_role_switch() {
-        assert!(!session_identity_ok("trae", "lowpriv", "lowpriv"));
-        assert!(!session_identity_ok("trae", "lowpriv", "none"));
-        assert!(!session_identity_ok("lowpriv", "trae", "trae"));
-        assert!(!session_identity_ok("trae", "trae", "lowpriv"));
+        assert!(!session_identity_ok(
+            "trae",
+            "lowpriv",
+            "lowpriv",
+            Some("trae")
+        ));
+        assert!(!session_identity_ok(
+            "trae",
+            "lowpriv",
+            "none",
+            Some("trae")
+        ));
+        assert!(!session_identity_ok(
+            "lowpriv",
+            "trae",
+            "trae",
+            Some("lowpriv")
+        ));
+        assert!(!session_identity_ok(
+            "trae",
+            "trae",
+            "lowpriv",
+            Some("trae")
+        ));
+    }
+
+    #[test]
+    fn rejects_session_authorization_switch() {
+        // SET SESSION AUTHORIZATION 同时改写 session_user 与 current_user，三者一致；
+        // 只有 pg_stat_activity.usename 仍记录真实连接认证用户。
+        assert!(!session_identity_ok(
+            "other_super",
+            "other_super",
+            "none",
+            Some("trae")
+        ));
+        assert!(!session_identity_ok(
+            "other_super",
+            "other_super",
+            "other_super",
+            Some("trae")
+        ));
+        // 读不到自己这一行（NULL）同样 fail-closed。
+        assert!(!session_identity_ok("trae", "trae", "none", None));
     }
 }
 
@@ -4021,6 +4117,17 @@ mod tests {
             .exit_code(),
             2
         );
+        assert_eq!(VerifyError::PgOptionsRejected.exit_code(), 2);
+        assert_eq!(
+            VerifyError::SessionIdentity {
+                session_user: "trae".to_owned(),
+                current_user: "lowpriv".to_owned(),
+                role: "lowpriv".to_owned(),
+                authenticated_user: Some("trae".to_owned()),
+            }
+            .exit_code(),
+            2
+        );
         assert_eq!(VerifyError::ConnectTimeout { secs: 1 }.exit_code(), 1);
         assert_eq!(
             VerifyError::ServerVersion {
@@ -4047,6 +4154,20 @@ mod tests {
         let text = VerifyError::CatalogMismatch { issues }.to_string();
         assert!(text.contains("catalog mismatch (52 issue(s))"));
         assert!(text.contains("... 2 more issue(s)"));
+    }
+
+    #[test]
+    fn pgoptions_rejection_exits_non_zero_and_names_the_replacement() {
+        let error = VerifyError::PgOptionsRejected;
+        assert_eq!(error.exit_code(), 2);
+        let text = error.to_string();
+        assert!(text.contains("PGOPTIONS"), "text: {text}");
+        assert!(text.contains("MALL_*_CONNECT_TIMEOUT_SECS"), "text: {text}");
+        assert!(text.contains("迁移与校验不接受 PGOPTIONS"), "text: {text}");
+        assert!(
+            text.contains("B2B-Verify.sql is not executed"),
+            "text: {text}"
+        );
     }
 
     fn encode_field(value: &str) -> String {

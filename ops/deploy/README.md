@@ -69,8 +69,9 @@
    密钥轮换失败会被当成成功。
 3. **`standard_conforming_strings` 反斜杠**：`off` 时反斜杠结尾的口令会吞掉引号并在 stderr 回显明文；
    两个反斜杠还会折叠成一个，造成**静默口令损坏**。
-4. **预检权限表达式非法**：`pg_has_role('mall_app', 'ADMIN')` 在 PG 17.12 只认 `USAGE` / `MEMBER` / `SET`；
-   `WITH ... OPTION` 组合形式（如 `'MEMBER WITH ADMIN OPTION'`）实测可用，**只有裸 `'ADMIN'` 非法**；
+4. **预检权限表达式非法**：`pg_has_role('mall_app', 'ADMIN')` 在 PG 17.12 **仅接受 `USAGE` / `MEMBER` / `SET`
+   加可选 `WITH ADMIN OPTION`**（如 `'MEMBER WITH ADMIN OPTION'`）；`'ADMIN OPTION'`、`'MEMBER WITH SET OPTION'`
+   等形式同样报 22023（非法）；
    且 `SET log_min_error_statement` 是超级用户专属 GUC，非超级用户分支根本走不通。
 5. **`read -r -s` 在 `set -e` 下静默失败**（Security-02 L-R3-2）：密钥命令输出无尾换行时 `read` 返回 1，
    脚本在 `set -e` 下提前退出——口令未发送（零泄露），但注入会被静默跳过且不留失败信号。

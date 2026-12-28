@@ -163,6 +163,8 @@ impl Cluster {
             .env("PGDATABASE", DB)
             .env("MALL_MIGRATIONS_DIR", migrations)
             .env_remove("PGPASSWORD")
+            // 「未设置 PGOPTIONS」这一态必须确定：默认清掉继承值，extra_env 里显式给出的才算设置。
+            .env_remove("PGOPTIONS")
             .current_dir(repo_root())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -238,11 +240,11 @@ fn stderr_of(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
 }
 
-/// Security-01 实测攻击链的 verify 侧：`PGOPTIONS='-c role=…'` 会让目录读取落到错误身份上，
-/// 异常状态可能因 owner 别名归一而漏检。迁移器与校验器都必须显式清空启动 options，
-/// 使 verify 始终以认证身份读取目录。
+/// 修订五 A：`mall verify` 在建立任何连接之前检测进程环境是否存在 PGOPTIONS，存在即拒绝
+/// （空串也拒绝）——非零退出、不建连、不执行 `B2B-Verify.sql`、零变更；
+/// 异常状态仍由未设置 PGOPTIONS 的正常环境检出（exit 3）。
 #[test]
-fn verify_ignores_pgoptions_role_switch() {
+fn verify_rejects_pgoptions_before_connecting() {
     let cluster = Cluster::start("pgoptions");
     cluster.migrate_baseline();
 
@@ -274,16 +276,72 @@ fn verify_ignores_pgoptions_role_switch() {
         stderr_of(&detected)
     );
 
-    let switched = cluster.mall_with_env(
+    let snapshot = "SELECT (SELECT count(*) FROM mall.users) || '|' || \
+        (SELECT count(*) FROM mall.orders) || '|' || \
+        (SELECT count(*) FROM mall.receipts) || '|' || \
+        (SELECT count(*) FROM pg_roles) || '|' || \
+        (SELECT count(*) FROM pg_auth_members)";
+    let before = cluster.scalar(snapshot);
+
+    for (label, value) in [
+        ("-c role=lowpriv", "-c role=lowpriv"),
+        ("-c statement_timeout=1", "-c statement_timeout=1"),
+        ("空串", ""),
+    ] {
+        let out = cluster.mall_with_env(&cluster.user, &["verify"], &[("PGOPTIONS", value)]);
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "{label}: 必须以环境拒绝退出码 2 拒绝，stderr: {}",
+            stderr_of(&out)
+        );
+        let err = stderr_of(&out);
+        assert!(err.contains("PGOPTIONS"), "{label}: stderr: {err}");
+        assert!(
+            err.contains("MALL_*_CONNECT_TIMEOUT_SECS"),
+            "{label}: stderr: {err}"
+        );
+        let stdout = stdout_of(&out);
+        assert!(
+            !stdout.contains("B2B-Verify.sql"),
+            "{label}: 不得执行 B2B-Verify.sql: {stdout}"
+        );
+        assert_eq!(cluster.scalar(snapshot), before, "{label}: 状态必须零变化");
+    }
+
+    // 不建连证据：PGHOST 指向不存在的 socket 目录时仍报 PGOPTIONS 拒绝，而不是连接失败。
+    let no_socket = cluster.mall_with_env(
         &cluster.user,
         &["verify"],
-        &[("PGOPTIONS", "-c role=lowpriv")],
+        &[
+            ("PGOPTIONS", "-c role=lowpriv"),
+            ("PGHOST", "/nonexistent-mall-socket-dir"),
+        ],
     );
     assert_eq!(
-        switched.status.code(),
+        no_socket.status.code(),
+        Some(2),
+        "必须 exit 2，stderr: {}",
+        stderr_of(&no_socket)
+    );
+    assert!(
+        stderr_of(&no_socket).contains("PGOPTIONS"),
+        "必须仍是 PGOPTIONS 拒绝: {}",
+        stderr_of(&no_socket)
+    );
+    assert!(
+        !stderr_of(&no_socket).contains("connect:"),
+        "不得尝试建连: {}",
+        stderr_of(&no_socket)
+    );
+
+    // 未设置 PGOPTIONS 时异常状态照旧检出。
+    let again = cluster.mall(&["verify"]);
+    assert_eq!(
+        again.status.code(),
         Some(3),
-        "PGOPTIONS 角色切换不得让异常漏检: {}",
-        stderr_of(&switched)
+        "未设置 PGOPTIONS 时必须仍检出多余持有者行: {}",
+        stderr_of(&again)
     );
 }
 

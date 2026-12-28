@@ -212,6 +212,8 @@ impl Cluster {
             .env("PGDATABASE", DB)
             .env("MALL_MIGRATIONS_DIR", migrations_dir)
             .env_remove("PGPASSWORD")
+            // 「未设置 PGOPTIONS」这一态必须确定：默认清掉继承值，extra_env 里显式给出的才算设置。
+            .env_remove("PGOPTIONS")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         for (key, value) in extra_env {
@@ -229,6 +231,7 @@ impl Cluster {
             .env("PGDATABASE", DB)
             .env("MALL_MIGRATIONS_DIR", migrations_dir)
             .env_remove("PGPASSWORD")
+            .env_remove("PGOPTIONS")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         cmd.spawn().expect("spawn mall")
@@ -884,8 +887,8 @@ const SIX_DIM_SNAPSHOT: &str = "SELECT \
 
 /// Security-01 实测攻击链：`PGOPTIONS='-c role=lowpriv'` 让 current_user 变成外部预建者，
 /// 其自动持有行被当成"执行者自动行"放行、版本行 applied_by 记成 lowpriv。
-/// 修复后：迁移器显式清空启动 options + 建连后校验会话身份 + 0002 以 session_user 为准，
-/// 必须 exit 1、无版本行、六维快照零变化；正常环境同样必须拒绝该持有者行。
+/// 修订五后：进程环境**存在** PGOPTIONS 即在建立任何连接之前拒绝（exit 1、不建连、无版本行、
+/// 六维快照零变化）；正常环境（无 PGOPTIONS）同样必须拒绝该持有者行。
 #[test]
 fn migration_0002_rejects_role_switch_via_pgoptions() {
     let cluster = Cluster::start("0002-pgoptions");
@@ -926,8 +929,22 @@ fn migration_0002_rejects_role_switch_via_pgoptions() {
     assert_eq!(
         out.status.code(),
         Some(1),
-        "角色切换必须 exit 1，stderr: {}",
+        "检测到 PGOPTIONS 必须 exit 1，stderr: {}",
         stderr_of(&out)
+    );
+    let err = stderr_of(&out);
+    assert!(
+        err.contains("PGOPTIONS"),
+        "stderr 必须点名 PGOPTIONS: {err}"
+    );
+    assert!(
+        err.contains("MALL_*_CONNECT_TIMEOUT_SECS"),
+        "stderr 必须给出替代参数: {err}"
+    );
+    assert!(
+        !stdout_of(&out).contains("target host="),
+        "不得建立任何连接（未打印探测结果）: {}",
+        stdout_of(&out)
     );
     assert_eq!(
         cluster.scalar(
@@ -943,6 +960,38 @@ fn migration_0002_rejects_role_switch_via_pgoptions() {
         "六维快照必须零变化（尤其 applied_by 不得记成 lowpriv）"
     );
 
+    // 不建连证据：PGHOST 指向不存在的 socket 目录时仍报 PGOPTIONS 拒绝，而不是连接失败。
+    let no_socket = cluster.mall_with_env(
+        &cluster.user,
+        &["migrate"],
+        &repo_root().join("db/migrations"),
+        &[
+            ("PGOPTIONS", "-c role=lowpriv"),
+            ("PGHOST", "/nonexistent-mall-socket-dir"),
+        ],
+    );
+    assert_eq!(
+        no_socket.status.code(),
+        Some(1),
+        "必须 exit 1，stderr: {}",
+        stderr_of(&no_socket)
+    );
+    assert!(
+        stderr_of(&no_socket).contains("PGOPTIONS"),
+        "必须仍是 PGOPTIONS 拒绝: {}",
+        stderr_of(&no_socket)
+    );
+    assert!(
+        !stderr_of(&no_socket).contains("connect:"),
+        "不得尝试建连: {}",
+        stderr_of(&no_socket)
+    );
+    assert_eq!(
+        cluster.scalar(SIX_DIM_SNAPSHOT),
+        before,
+        "六维快照必须零变化"
+    );
+
     // 正常环境（无 PGOPTIONS）同样必须拒绝：持有者行 member=lowpriv ≠ 认证执行者。
     let out = cluster.mall(&["migrate"], &repo_root().join("db/migrations"));
     assert_eq!(
@@ -955,6 +1004,103 @@ fn migration_0002_rejects_role_switch_via_pgoptions() {
         cluster.scalar(SIX_DIM_SNAPSHOT),
         before,
         "六维快照必须零变化"
+    );
+}
+
+/// 修订五 A：`mall migrate` 在建立任何连接之前检测进程环境是否存在 PGOPTIONS，
+/// 存在即拒绝（空串也拒绝）——非零退出、不建连、零变更；未设置时正向路径照旧 exit 0。
+#[test]
+fn migration_rejects_pgoptions_in_every_state_before_connecting() {
+    let cluster = Cluster::start("pgoptions-states");
+    let baseline_only = baseline_only_migrations("pgoptions-states");
+    let applied = cluster.mall(&["migrate"], &baseline_only);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "0001 必须先落地: {}",
+        stderr_of(&applied)
+    );
+
+    let before = cluster.scalar(SIX_DIM_SNAPSHOT);
+    for (label, value) in [
+        ("-c role=lowpriv", "-c role=lowpriv"),
+        ("-c statement_timeout=1", "-c statement_timeout=1"),
+        ("空串", ""),
+    ] {
+        let out = cluster.mall_with_env(
+            &cluster.user,
+            &["migrate"],
+            &repo_root().join("db/migrations"),
+            &[("PGOPTIONS", value)],
+        );
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{label}: 必须 exit 1，stderr: {}",
+            stderr_of(&out)
+        );
+        let err = stderr_of(&out);
+        assert!(err.contains("PGOPTIONS"), "{label}: stderr: {err}");
+        assert!(
+            err.contains("MALL_*_CONNECT_TIMEOUT_SECS"),
+            "{label}: stderr: {err}"
+        );
+        assert!(
+            !stdout_of(&out).contains("target host="),
+            "{label}: 不得建立任何连接: {}",
+            stdout_of(&out)
+        );
+        assert_eq!(
+            cluster.scalar(SIX_DIM_SNAPSHOT),
+            before,
+            "{label}: 六维快照必须零变化"
+        );
+        assert_eq!(
+            cluster.scalar("SELECT count(*) FROM mall_meta.schema_migrations"),
+            "1",
+            "{label}: 不得写 0002 版本行"
+        );
+
+        // 只读模式同样必须在建连前拒绝。
+        let status = cluster.mall_with_env(
+            &cluster.user,
+            &["migrate", "--status"],
+            &repo_root().join("db/migrations"),
+            &[("PGOPTIONS", value)],
+        );
+        assert_eq!(
+            status.status.code(),
+            Some(1),
+            "{label}: --status 也必须 exit 1，stderr: {}",
+            stderr_of(&status)
+        );
+        assert!(
+            stderr_of(&status).contains("PGOPTIONS"),
+            "{label}: --status stderr: {}",
+            stderr_of(&status)
+        );
+    }
+
+    // 未设置 PGOPTIONS 时正向路径照旧 exit 0。
+    let ok = cluster.mall(&["migrate"], &repo_root().join("db/migrations"));
+    assert_eq!(
+        ok.status.code(),
+        Some(0),
+        "未设置 PGOPTIONS 时正向路径必须 exit 0: {}",
+        stderr_of(&ok)
+    );
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM mall_meta.schema_migrations"),
+        "2",
+        "必须登记 0001 + 0002"
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am JOIN pg_roles mr ON mr.oid = am.member \
+             WHERE mr.rolname = 'mall_app'"
+        ),
+        "7",
+        "必须建立 7 条成员关系"
     );
 }
 
@@ -1014,6 +1160,80 @@ fn migration_0002_rejects_in_session_role_switch() {
             );
         }
     }
+}
+
+/// 修订五 B：超管会话 `SET SESSION AUTHORIZATION <另一超管>` 后重放 0002 必须失败、零变更。
+/// 依据：SA 切换同时改写 `session_user` 与 `current_user`，`current_user` / `role` 守卫无法发现
+/// （旧行为 rc=0、落地 7 条成员关系行）；`pg_stat_activity.usename` 记录连接认证用户，不随 SA 变化。
+#[test]
+fn migration_0002_rejects_session_authorization_to_another_superuser() {
+    let cluster = Cluster::start("0002-sa-superuser");
+    let baseline_only = baseline_only_migrations("sa-superuser");
+    let applied = cluster.mall(&["migrate"], &baseline_only);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "0001 必须先落地: {}",
+        stderr_of(&applied)
+    );
+
+    cluster.psql(DB, "CREATE ROLE sa_target SUPERUSER LOGIN");
+    let before = cluster.scalar(SIX_DIM_SNAPSHOT);
+    let body = fs::read_to_string(repo_root().join("db/migrations/0002_app_role_memberships.sql"))
+        .expect("read 0002");
+    let path = std::env::temp_dir().join("mall-i1-02-sa-superuser.sql");
+    fs::write(
+        &path,
+        format!("SET SESSION AUTHORIZATION sa_target;\n{body}"),
+    )
+    .expect("write sa script");
+
+    let out = cluster.psql_file(&path);
+    assert_ne!(
+        out.status.code(),
+        Some(0),
+        "SA 切换后重放必须失败: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("SET SESSION AUTHORIZATION is not allowed"),
+        "必须被 usename 判据拒绝: {err}"
+    );
+    assert_eq!(
+        cluster.scalar(SIX_DIM_SNAPSHOT),
+        before,
+        "六维快照必须零变化（不得落地 7 条成员关系行）"
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am JOIN pg_roles mr ON mr.oid = am.member \
+             WHERE mr.rolname = 'mall_app'"
+        ),
+        "0",
+        "不得落地任何 mall_app 成员关系行"
+    );
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM pg_roles WHERE rolname = 'mall_app'"),
+        "0",
+        "不得创建 mall_app"
+    );
+
+    // 反向对照：不切换身份时同一脚本必须成功（证明拒绝来自 SA 切换而不是脚本本身）。
+    let plain = cluster.psql_file(&repo_root().join("db/migrations/0002_app_role_memberships.sql"));
+    assert!(
+        plain.status.success(),
+        "不切换身份时重放必须成功: {}",
+        String::from_utf8_lossy(&plain.stderr)
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am JOIN pg_roles mr ON mr.oid = am.member \
+             WHERE mr.rolname = 'mall_app'"
+        ),
+        "7",
+        "正向重放必须建立 7 条成员关系"
+    );
 }
 
 #[test]

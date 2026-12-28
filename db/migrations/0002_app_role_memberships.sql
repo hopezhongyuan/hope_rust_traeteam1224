@@ -33,9 +33,12 @@
 --    rolpassword IS NULL。口令只有 pg_authid 可读，因此预存在角色必须由能读取 pg_authid 的
 --    执行者（超级用户）校验，否则直接失败——绝不向无法证明干净的角色发放业务角色。
 -- 0) 会话身份必须与真实认证者绑定（Security-01 实测）：执行者身份一律以 `session_user` 为准；
---    `current_user <> session_user`（SET ROLE / SET SESSION AUTHORIZATION / 启动参数 `-c role=…`）的会话
---    一律拒绝；`current_setting('role')` 必须为 `none`（或等于认证角色）。迁移器侧同时显式清空
---    PGOPTIONS 并在建连后校验同一条件，版本行 `applied_by` 取 `session_user`。
+--    `current_user <> session_user`（SET ROLE / 启动参数 `-c role=…`）的会话一律拒绝；
+--    `current_setting('role')` 必须为 `none`（或等于认证角色）；并且 `pg_stat_activity.usename`
+--    （连接认证用户，不随 `SET SESSION AUTHORIZATION` 变化）必须等于 `session_user`——SA 切换会同时
+--    改写 `session_user` 与 `current_user`，只有该列仍记录真实认证者。迁移器侧在建立任何连接之前
+--    检测到环境变量 `PGOPTIONS` 即拒绝（不建连、零变更），并在建连后校验同一条件；
+--    版本行 `applied_by` 取 `session_user`。
 -- B) 以 mall_app 为 roleid 的成员关系（谁持有 mall_app）：只允许 PostgreSQL 在 CREATE ROLE 时自动授予
 --    创建者的那一行，且必须精确为 member=本次迁移的认证执行者（session_user）、grantor=初始超级用户（OID 10）、
 --    admin_option=true、inherit_option=false、set_option=false，并且**认证执行者不得是初始超级用户**
@@ -58,13 +61,26 @@ DECLARE
   v_bootstrap oid := 10; -- PostgreSQL 初始超级用户固定 OID 10
   v_created boolean := false;
   v_can_read_authid boolean;
+  v_authenticated text;
   v_bad text;
   v_row record;
   v_total bigint;
   v_expected bigint;
 BEGIN
+  -- 连接认证用户必须等于 session_user：`SET SESSION AUTHORIZATION` 会同时改写 session_user 与
+  -- current_user（下方的 current_user / role 守卫因此无法发现），而 pg_stat_activity.usename
+  -- 记录的是连接认证用户，不随 SA 切换变化；非超级用户读取自己这一行不需要额外权限。
+  SELECT usename::text INTO v_authenticated
+    FROM pg_catalog.pg_stat_activity
+   WHERE pid = pg_catalog.pg_backend_pid();
+  IF v_authenticated IS DISTINCT FROM session_user::text THEN
+    RAISE EXCEPTION 'refusing to run 0002: connection authenticated as % but session_user is %; '
+                    'SET SESSION AUTHORIZATION is not allowed',
+                    coalesce(v_authenticated, '<null>'), session_user;
+  END IF;
+
   -- 会话身份必须与真实认证者绑定（Security-01 实测：PGOPTIONS='-c role=lowpriv' 会让 current_user
-  -- 变成外部预建者，从而把它的自动行当成"执行者自动行"放行；SET ROLE / SET SESSION AUTHORIZATION 同理）。
+  -- 变成外部预建者，从而把它的自动行当成"执行者自动行"放行；SET ROLE 同理）。
   IF current_user <> session_user THEN
     RAISE EXCEPTION 'refusing to run 0002: current_user (%) differs from session_user (%); role '
                     'switching (SET ROLE / SET SESSION AUTHORIZATION / startup options -c role=…) '

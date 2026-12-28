@@ -312,16 +312,21 @@
 - 修复：
   1) `0002` 执行者身份改为以 `session_user` 为准；`current_user <> session_user` 的会话一律拒绝；`current_setting('role')`
      必须为 `none`（或等于认证角色）；D-01 的“执行者不是初始超管”也按 `session_user` 判断。
-  2) `mall migrate` 与 `mall verify` 在构造连接参数前显式 `std::env::remove_var("PGOPTIONS")`（使启动 options 为空），
-     并在建连后立即校验 `session_user = current_user` 且 `role` 未切换，不满足即 fail-closed、非零退出、不产生任何变更；
+  2) `mall migrate` 与 `mall verify` 对 `PGOPTIONS` 的处理：**检测到即拒绝**——进程环境存在该变量（空串也算存在）就在
+     **建立任何连接之前**非零退出、不建连、不执行 `B2B-Verify.sql`、零变更；错误信息写明「迁移与校验不接受 `PGOPTIONS`，
+     超时等参数请用工具自带的 `MALL_*_CONNECT_TIMEOUT_SECS`」。建连后仍立即校验 `session_user = current_user`、
+     `role` 未切换且 `pg_stat_activity.usename = session_user`，不满足即 fail-closed、非零退出、不产生任何变更；
      版本行 `applied_by` 改为取 `session_user`；判据抽为纯函数 `session_identity_ok` 并附单元测试。
+     （修订四当时的实现是「删除进程环境里的 `PGOPTIONS` 后继续执行」；该做法已于修订五作废并从代码中彻底删除，仅作留痕。）
   3) `app/mall/src/verify.rs` 只改连接构造与新增拒绝校验（`SessionIdentity` 变体，退出码 2），目录比对逻辑（计数、成员关系多重集、
      ACL 比对）一字未动。
   4) 其它建连点：本轮核查 `app/mall/src` 仅 `migrate.rs` 与 `verify.rs` 两处构造 `PgConnectOptions`（无 `mall serve` 建连），
      已在本轮一并修复；后续新增连接点必须复用同一判据（记为后续任务）。
-- 回归用例：新增 `migration_0002_rejects_role_switch_via_pgoptions`（攻击链必须 exit 1、无版本行、六维快照零变化，且正常环境同样拒绝）、
+- 回归用例：新增 `migration_0002_rejects_role_switch_via_pgoptions`（攻击链必须 exit 1、无版本行、六维快照零变化，且正常环境同样拒绝；
+  修订五补充：带 `PGOPTIONS` 时改为在建连之前拒绝）、
   `migration_0002_rejects_in_session_role_switch`（会话内 `SET ROLE` / `SET SESSION AUTHORIZATION` 重放均失败且快照零变化）、
-  `verify_ignores_pgoptions_role_switch`（注入多余持有者行后，带 PGOPTIONS 的 verify 仍 exit 3，不因身份切换漏检）；
+  `verify_rejects_pgoptions_before_connecting`（原名 `verify_ignores_pgoptions_role_switch`；修订五改写为"存在即拒绝"：
+  注入多余持有者行后，未设置 `PGOPTIONS` 仍 exit 3 检出，带 `PGOPTIONS` 则在建连前以 exit 2 拒绝、不执行 `B2B-Verify.sql`）；
   D-01 四形态、正向三条路径、幂等与篡改重放全部保持。
 - 文档：根 README 与 `db/migrations/README.md` 的交叉引用改为「口令注入属后续部署阶段任务，本阶段不提供脚本；后续方案须满足
   `ops/deploy/README.md` §7 前置条件」，权限前提指向 §3、重放口径指向 §6，删除指向已删除脚本内容的表述；
@@ -334,6 +339,53 @@
 - 门禁：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings` 通过；
   `cargo test --workspace --locked` exit 0（144 通过 = mall 单元 80 + migrate 23 + skeleton 9 + verify 29 + 三个 crate 各 1）；
   `bash ops/ci/web-check.sh` exit 0；`bash ops/ci/check-baseline.sh` exit 0；`check-embedded` OK。
-- 未验证项与风险：`SET SESSION AUTHORIZATION` 会同时改写 `session_user` 与 `current_user`（仅超级用户可执行），服务端无法与“以该角色真实登录”
-  区分，故 SQL 侧守卫只拒绝 `SET ROLE` 与非 `none` 的 `role`；应用侧由“移除 PGOPTIONS + 建连后校验”保证。GitHub Actions 未在沙箱真跑。
+- 未验证项与风险（**修订五更正两处事实错误**）：
+  1) 「仅超级用户可执行 `SET SESSION AUTHORIZATION`」不准确——非超级用户可对自己执行，或对已 SA 切换后的会话执行；
+  2) 「服务端无法区分」是错误结论：`SET SESSION AUTHORIZATION` 虽同时改写 `session_user` 与 `current_user`，但
+     `SELECT usename FROM pg_stat_activity WHERE pid = pg_backend_pid()` 取的是**连接认证用户**，不随 SA 切换变化
+     （真实登录时等于 `session_user`，SA 切换后不等；非超管读自己这一行不需要额外权限），因此服务端可区分；
+     修订五已把该判据加进 `ensure_session_identity` 与 `0002` 的 SQL 守卫（建连后、脚本开头各查一次），不满足即拒绝。
+  GitHub Actions 未在沙箱真跑。
+- 待签核：独立 DBA 复核 + Security-01/Security-02 + QA 对新 SHA 重新四方签核（本人不自签）。
+
+## I1-02 修订五：PGOPTIONS 检测到即拒绝 + `pg_stat_activity.usename` 判据（2026-12-28，DBA-01）
+
+- 候选 `c61f176` 收到第六轮 BLOCKED 意见（A 阻塞：`PGOPTIONS` 被"删掉继续跑"；B：`SET SESSION AUTHORIZATION` 判据不足；
+  C：`ops/deploy` 措辞；D：交付）。本轮在同一分支追加提交整改，未改写历史、未 rebase、未合并 main、未推送。
+- **A（阻塞）`PGOPTIONS` 由"删除后继续"改为"检测到即拒绝"**：
+  1) `mall migrate` 与 `mall verify` 在**建立任何连接之前**检测进程环境是否存在 `PGOPTIONS`（`std::env::var_os`，
+     **空串也算存在**），存在即拒绝：非零退出（migrate 1 / verify 2）、不建连、不执行 `B2B-Verify.sql`、零变更；
+     错误信息写明「迁移与校验不接受 `PGOPTIONS`，超时等参数请用工具自带的 `MALL_*_CONNECT_TIMEOUT_SECS`」。
+     判据在 `run()` 最前面与 `connect()` 开头各查一次（任何建连路径都 fail-closed）。
+  2) **彻底删除代码中删除环境变量的调用**（`#[tokio::main]` 入口已拉起 worker 线程，实测 `async main` 入口 5 线程；
+     多线程下改环境变量违反 std 契约、2024 edition 已标 `unsafe`，且会静默吞掉操作者通过 `PGOPTIONS` 传入的合法参数）。
+  3) 回归改写：`migration_0002_rejects_role_switch_via_pgoptions`（攻击链 `PGUSER=trae PGOPTIONS='-c role=lowpriv'` +
+     `lowpriv` 预建 `mall_app` 仍 exit 1、无版本行、六维快照零变化，并补"无效 socket 目录仍报 PGOPTIONS 拒绝"的不建连证据）；
+     新增 `migration_rejects_pgoptions_in_every_state_before_connecting`（`-c role=x` / `-c statement_timeout=1` / 空串 ×
+     `migrate` 与 `migrate --status`）；`verify_ignores_pgoptions_role_switch` 改写为 `verify_rejects_pgoptions_before_connecting`
+     （三态均 exit 2、不建连、不执行 `B2B-Verify.sql`、状态零变化；未设置时仍 exit 3 检出多余持有者行）。
+- **B（中低危）`pg_stat_activity.usename = session_user` 判据**：
+  1) `ensure_session_identity`（migrate / verify 建连后）与 `0002` 的 SQL 守卫（脚本开头）各查一次
+     `SELECT usename FROM pg_catalog.pg_stat_activity WHERE pid = pg_catalog.pg_backend_pid()`，与 `session_user`
+     不等（含 NULL）即拒绝；实测非超级用户读取自己这一行不需要额外权限，低权限 `CREATEROLE` 正向路径不受影响。
+  2) 新增回归 `migration_0002_rejects_session_authorization_to_another_superuser`：超管会话
+     `SET SESSION AUTHORIZATION <另一超管>` 后重放 0002 必须失败、零变更（旧行为 rc=0 落地 7 条成员关系行），
+     并附"不切换身份时同一脚本仍成功"的反向对照。
+  3) 更正修订四两处事实错误（见上）：「仅超级用户可执行 `SET SESSION AUTHORIZATION`」不准确（实测非超管可对自己执行、
+     已 SA 切换后的会话可再次执行）；「服务端无法区分」是错误结论（`usename` 记录连接认证用户，不随 SA 变化）。
+- **C（措辞）**：`ops/deploy/README.md` §7 第 4 项由「只有裸 `'ADMIN'` 非法」改为「仅接受 `USAGE` / `MEMBER` / `SET`
+  加可选 `WITH ADMIN OPTION`」；实测 `'ADMIN OPTION'`、`'MEMBER WITH SET OPTION'`、`'MEMBER WITH INHERIT OPTION'`、
+  `'USAGE WITH SET OPTION'`、`'WITH ADMIN OPTION'` 同样报 22023。
+- 未动：`app/mall/src/verify.rs` 的目录比对逻辑（计数、成员关系多重集、ACL 比对、grantor 归一）、
+  `db/verify/expected_catalog.txt`、`Cargo.toml` / `Cargo.lock`、`.github/workflows/ci.yml`、`ops/ci`。
+- 真库复验（隔离 PG 17.12，私有 socket、关闭 TCP、合成数据、两个独立集群）：**51 项全通过** —— `PGOPTIONS` 三态 ×
+  {migrate, verify} 拒绝且不建连 / 不跑脚本 / 零变更、未设置时正向 exit 0、`ALTER ROLE ... SET role` 仍 migrate exit 1 /
+  verify exit 2、超管 SA 重放失败且零变更 + 不切换身份正向对照；`cargo test` 中 migrate 25 / verify 29 / skeleton 9 用例
+  （含 D-01 四形态、正向三路径、幂等、篡改重放）全部通过。
+- 门禁：`cargo fmt --all --check` exit 0；`cargo clippy --workspace --all-targets --locked -- -D warnings` exit 0；
+  `cargo test --workspace --locked` exit 0（**150 通过** = mall 单元 84 + migrate 25 + skeleton 9 + verify 29 + 三个 crate 各 1）；
+  `bash ops/ci/check-baseline.sh` exit 0（37 文件）；`bash ops/ci/web-check.sh` exit 0（`web-check: ALL GATES PASSED`，
+  Vitest 10 文件 / 106 用例，`check-embedded: OK (11 web/dist files embedded)`）。
+- 未验证项与风险：GitHub Actions 未在沙箱真跑；`PGOPTIONS` 现按"存在即拒绝"处理，运维侧若确需启动参数须改用工具自带
+  `MALL_*_CONNECT_TIMEOUT_SECS` 或后续新增显式受控开关（不在本轮范围）；口令注入流程仍属后续部署任务。
 - 待签核：独立 DBA 复核 + Security-01/Security-02 + QA 对新 SHA 重新四方签核（本人不自签）。
