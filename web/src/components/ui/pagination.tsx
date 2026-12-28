@@ -1,12 +1,19 @@
 import { forwardRef, type SelectHTMLAttributes } from 'react';
 
 import { Icon } from '@/components/ui/icon';
+import {
+  formatLabel,
+  resolveLabels,
+  type LabelSurface,
+  type PrimitiveLabels,
+} from '@/components/ui/labels';
 import { cn } from '@/lib/utils';
 
 /**
- * CursorPagination（04 规范 §6）：契约只有 items + 可选 next_cursor，无 total/prev。
+ * CursorPagination（04 规范 §6 / M6 / M7）：契约只有 items + 可选 next_cursor，无 total/prev。
  * 上一页用内存游标栈，不提供跳页/总数；查询变化必须重置栈（reset）。
- * 禁用一律附可见原因；本页条数用 tabular-nums。
+ * 标签全部可配置且按端给默认值（buyer 英文），首段文案只表达一次首段语义不重复。
+ * 所有交互控件 H5（<600px）触控 >=44px。
  */
 export interface CursorPager {
   /** 由 limit + 全部非空查询参数序列化生成（不含幂等键），变化即重置栈。 */
@@ -45,7 +52,10 @@ export function pagerCursor(pager: CursorPager): string | undefined {
 export const LIMIT_OPTIONS = [20, 50, 100] as const;
 
 const navButtonClass =
-  'inline-flex h-control-backend items-center justify-center gap-1 whitespace-nowrap rounded-control border border-control bg-surface px-3 type-button text-ink transition-colors duration-feedback hover:not-disabled:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-secondary disabled:text-disabled-text';
+  'inline-flex h-control-backend max-compact:min-h-11 items-center justify-center gap-1 whitespace-nowrap rounded-control border border-control bg-surface px-3 type-button text-ink transition-colors duration-feedback hover:not-disabled:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-secondary disabled:text-disabled-text';
+
+const selectClass =
+  'h-control-backend max-compact:min-h-11 max-compact:min-w-11 rounded-control border border-control bg-surface px-2 type-button text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-secondary disabled:text-disabled-text';
 
 export interface CursorPaginationProps {
   /** 当前页条数（本页 N 条）。 */
@@ -60,11 +70,10 @@ export interface CursorPaginationProps {
   limit?: number;
   onLimitChange?: (limit: number) => void;
   limitOptions?: readonly number[];
+  surface?: LabelSurface;
+  labels?: Partial<PrimitiveLabels>;
   className?: string;
 }
-
-const selectClass =
-  'h-control-backend rounded-control border border-control bg-surface px-2 type-button text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-secondary disabled:text-disabled-text';
 
 const CursorPagination = forwardRef<HTMLDivElement, CursorPaginationProps>(
   (
@@ -79,40 +88,45 @@ const CursorPagination = forwardRef<HTMLDivElement, CursorPaginationProps>(
       limit,
       onLimitChange,
       limitOptions = LIMIT_OPTIONS,
+      surface = 'buyer',
+      labels,
       className,
     },
     ref,
   ) => {
+    const resolved = resolveLabels(surface, labels);
+    const summary = isFirstSegment
+      ? formatLabel(count === 0 ? resolved.firstSegmentEmpty : resolved.firstSegmentSummary, { count })
+      : formatLabel(resolved.pageSummary, { count });
     const hint = loading
-      ? '正在翻页…'
-      : isFirstSegment
-        ? '当前为结果首段'
-        : hasNext
-          ? undefined
-          : '已到当前结果末尾';
+      ? resolved.pageLoading
+      : !isFirstSegment && !hasNext
+        ? resolved.endOfResults
+        : undefined;
+
     return (
       <div
         ref={ref}
         className={cn(
-          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3',
+          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-surface px-4 py-3',
           className,
         )}
         aria-busy={loading || undefined}
       >
         <p className="type-body-dense tabular-nums text-muted">
-          {isFirstSegment ? '当前显示首段结果 · ' : ''}
-          本页 {count} 条
-          {hint ? <span className="ml-2 text-muted">（{hint}）</span> : null}
+          {summary}
+          {hint ? <span className="ml-2 text-muted">{hint}</span> : null}
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {limit !== undefined && onLimitChange ? (
             <label className="flex items-center gap-2 type-caption text-muted">
-              <span>每页条数</span>
+              <span>{resolved.perPage}</span>
               <NativeLimitSelect
                 value={limit}
                 options={limitOptions}
                 disabled={loading}
                 onChange={onLimitChange}
+                aria-label={resolved.perPage}
                 className={selectClass}
               />
             </label>
@@ -124,7 +138,7 @@ const CursorPagination = forwardRef<HTMLDivElement, CursorPaginationProps>(
             onClick={onPrev}
           >
             <Icon name="chevron-left" size="sm" />
-            上一页
+            {resolved.prevPage}
           </button>
           <button
             type="button"
@@ -132,7 +146,7 @@ const CursorPagination = forwardRef<HTMLDivElement, CursorPaginationProps>(
             disabled={!hasNext || loading}
             onClick={onNext}
           >
-            下一页
+            {resolved.nextPage}
             <Icon name="chevron-right" size="sm" />
           </button>
         </div>
@@ -146,7 +160,6 @@ interface NativeLimitSelectProps extends Omit<SelectHTMLAttributes<HTMLSelectEle
   value: number;
   options: readonly number[];
   onChange: (limit: number) => void;
-  className?: string;
 }
 
 function NativeLimitSelect({ value, options, onChange, className, ...props }: NativeLimitSelectProps) {

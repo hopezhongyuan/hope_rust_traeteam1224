@@ -86,6 +86,11 @@ export default defineConfig(({ mode }) => {
           '**/*.css',
         ],
         reporter: ['text', 'json-summary'],
+        // M10：行覆盖 >=80% 作硬门禁；分支覆盖不作门槛（仅作观察项在报告记录）。
+        // test 与 test:coverage 均带 --coverage，CI / web-check 现有 pnpm test 自动执行此门禁。
+        thresholds: {
+          lines: 80,
+        },
       },
     },
   };

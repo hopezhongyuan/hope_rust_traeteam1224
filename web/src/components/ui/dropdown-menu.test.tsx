@@ -82,11 +82,12 @@ describe('DropdownMenu（04 规范 §10）', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
-  it('CheckboxItem：选中时渲染指示点，切换后回调 false', () => {
+  it('CheckboxItem：选中时渲染勾选图标，切换后回调 false', () => {
     render(<Menu />);
     const item = screen.getByRole('menuitemcheckbox', { name: '只看异常' });
     expect(item.getAttribute('data-state')).toBe('checked');
-    expect(item.querySelector('span.rounded-full')).not.toBeNull();
+    expect(item.querySelector('svg')).not.toBeNull();
+    expect(item.querySelector('span.rounded-full')).toBeNull();
     fireEvent.click(item);
     expect(screen.getByRole('menuitemcheckbox', { name: '只看异常' }).getAttribute('data-state')).toBe(
       'unchecked',

@@ -1,18 +1,26 @@
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { forwardRef, type ComponentProps } from 'react';
 
+import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
 
 /**
- * DropdownMenu（04 规范 §10）：菜单项只包含当前权限允许的动作；
- * 白底不透明 panel + 发丝边框 + popover 阴影；层级与 SelectContent 一致用 z-alert(61)，
- * 兼容从 Dialog/Drawer 内打开；菜单项 ≥36px，危险项 text-danger 且必须配图标/文字。
+ * DropdownMenu（04 规范 §10 / M6 / B3）：菜单项只包含当前权限允许的动作；
+ * 白底不透明 panel + 发丝边框 + popover 阴影；层级 z-alert(61)；
+ * 菜单项桌面 >=36px、H5（<600px）>=44px；禁用项高亮不落 fill（disabledText 在 fill 上仅 4.30:1）；
+ * CheckboxItem 指示器使用勾选图标而非圆点，并补齐禁用态样式与 Sub 三件套导出。
  */
 const DropdownMenu = DropdownMenuPrimitive.Root;
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 const DropdownMenuGroup = DropdownMenuPrimitive.Group;
 const DropdownMenuPortal = DropdownMenuPrimitive.Portal;
 const DropdownMenuSub = DropdownMenuPrimitive.Sub;
+
+const MENU_ITEM_CLASSES =
+  'flex min-h-control-backend max-compact:min-h-11 cursor-default select-none items-center gap-2 rounded-control px-3 py-2 text-left type-body-dense text-ink outline-none data-[highlighted]:not-data-[disabled]:bg-fill data-[disabled]:cursor-not-allowed data-[disabled]:text-disabled-text';
+
+const MENU_SUB_ITEM_CLASSES =
+  'relative flex min-h-control-backend max-compact:min-h-11 cursor-default select-none items-center gap-2 rounded-control py-2 pl-8 pr-3 type-body-dense text-ink outline-none data-[highlighted]:not-data-[disabled]:bg-fill data-[disabled]:cursor-not-allowed data-[disabled]:text-disabled-text';
 
 const DropdownMenuContent = forwardRef<
   HTMLDivElement,
@@ -45,9 +53,9 @@ const DropdownMenuItem = forwardRef<HTMLDivElement, DropdownMenuItemProps>(
       ref={ref}
       data-variant={tone === 'destructive' ? 'destructive' : undefined}
       className={cn(
-        'flex min-h-control-backend cursor-default select-none items-center gap-2 rounded-control px-3 py-2 text-left type-body-dense text-ink outline-none',
-        'data-[highlighted]:bg-fill data-[disabled]:cursor-not-allowed data-[disabled]:text-disabled-text',
-        'data-[variant=destructive]:text-danger data-[variant=destructive]:data-[highlighted]:bg-danger-soft',
+        MENU_ITEM_CLASSES,
+        'data-[variant=destructive]:text-danger data-[variant=destructive]:data-[highlighted]:not-data-[disabled]:bg-danger-soft',
+        'data-[variant=destructive]:data-[disabled]:text-disabled-text',
         className,
       )}
       {...props}
@@ -62,15 +70,12 @@ const DropdownMenuCheckboxItem = forwardRef<
 >(({ className, children, ...props }, ref) => (
   <DropdownMenuPrimitive.CheckboxItem
     ref={ref}
-    className={cn(
-      'relative flex min-h-control-backend cursor-default select-none items-center gap-2 rounded-control py-2 pl-8 pr-3 type-body-dense text-ink outline-none data-[highlighted]:bg-fill',
-      className,
-    )}
+    className={cn(MENU_SUB_ITEM_CLASSES, className)}
     {...props}
   >
     <span className="absolute left-3 inline-flex items-center" aria-hidden="true">
       <DropdownMenuPrimitive.ItemIndicator>
-        <span className="size-1.5 rounded-full bg-primary" />
+        <Icon name="check" size="sm" className="text-primary" />
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
     {children}
@@ -86,21 +91,56 @@ const DropdownMenuRadioItem = forwardRef<
 >(({ className, children, ...props }, ref) => (
   <DropdownMenuPrimitive.RadioItem
     ref={ref}
-    className={cn(
-      'relative flex min-h-control-backend cursor-default select-none items-center gap-2 rounded-control py-2 pl-8 pr-3 type-body-dense text-ink outline-none data-[highlighted]:bg-fill',
-      className,
-    )}
+    className={cn(MENU_SUB_ITEM_CLASSES, className)}
     {...props}
   >
     <span className="absolute left-3 inline-flex items-center" aria-hidden="true">
       <DropdownMenuPrimitive.ItemIndicator>
-        <span className="size-1.5 rounded-full bg-primary" />
+        <span className="size-2 rounded-full bg-primary" />
       </DropdownMenuPrimitive.ItemIndicator>
     </span>
     {children}
   </DropdownMenuPrimitive.RadioItem>
 ));
 DropdownMenuRadioItem.displayName = 'DropdownMenuRadioItem';
+
+const DropdownMenuSubTrigger = forwardRef<
+  HTMLDivElement,
+  ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>
+>(({ className, children, ...props }, ref) => (
+  <DropdownMenuPrimitive.SubTrigger
+    ref={ref}
+    className={cn(
+      'flex min-h-control-backend max-compact:min-h-11 cursor-default select-none items-center gap-2 rounded-control px-3 py-2 type-body-dense text-ink outline-none data-[highlighted]:not-data-[disabled]:bg-fill data-[state=open]:bg-surface-secondary data-[disabled]:cursor-not-allowed data-[disabled]:text-disabled-text',
+      className,
+    )}
+    {...props}
+  >
+    {children}
+    <span className="ml-auto inline-flex items-center pl-2" aria-hidden="true">
+      <Icon name="chevron-right" size="sm" className="text-muted" />
+    </span>
+  </DropdownMenuPrimitive.SubTrigger>
+));
+DropdownMenuSubTrigger.displayName = 'DropdownMenuSubTrigger';
+
+const DropdownMenuSubContent = forwardRef<
+  HTMLDivElement,
+  ComponentProps<typeof DropdownMenuPrimitive.SubContent>
+>(({ className, collisionPadding = 8, ...props }, ref) => (
+  <DropdownMenuPrimitive.Portal>
+    <DropdownMenuPrimitive.SubContent
+      ref={ref}
+      collisionPadding={collisionPadding}
+      className={cn(
+        'anim-pop z-alert min-w-40 overflow-hidden rounded-panel border border-line bg-surface p-1 shadow-popover',
+        className,
+      )}
+      {...props}
+    />
+  </DropdownMenuPrimitive.Portal>
+));
+DropdownMenuSubContent.displayName = 'DropdownMenuSubContent';
 
 const DropdownMenuLabel = forwardRef<
   HTMLDivElement,
@@ -138,5 +178,7 @@ export {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 };

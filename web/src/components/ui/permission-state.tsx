@@ -45,6 +45,7 @@ export function PermissionState({
       className={cn(
         'flex flex-col items-center justify-center gap-3 px-6 py-8 text-center',
         scope === 'page' && 'min-h-72 rounded-panel border border-line bg-surface',
+        scope === 'panel' && 'min-h-60',
         className,
       )}
     >

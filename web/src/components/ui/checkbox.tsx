@@ -5,8 +5,9 @@ import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
 
 /**
- * Checkbox（04 规范 §3.3）：权限勾选等单选集合；半选态（indeterminate）仅用于父分组，
- * 契约一次提交完整数组，不得静默忽略。16px 方块 + 主色选中白勾。
+ * Checkbox（04 规范 §3.3）：16px 方块 + 主色选中白勾。
+ * M5：disabled 与 checked/indeterminate 组合态用更高优先级组合变体，
+ * 避免 [data-state=checked] 与 :disabled 同特异性时被主色绿底覆盖。
  */
 const Checkbox = forwardRef<HTMLButtonElement, ComponentProps<typeof CheckboxPrimitive.Root>>(
   ({ className, ...props }, ref) => (
@@ -19,6 +20,8 @@ const Checkbox = forwardRef<HTMLButtonElement, ComponentProps<typeof CheckboxPri
         'disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-secondary disabled:text-disabled-text',
         'data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground',
         'data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground',
+        'disabled:data-[state=checked]:border-line disabled:data-[state=checked]:bg-surface-secondary disabled:data-[state=checked]:text-disabled-text',
+        'disabled:data-[state=indeterminate]:border-line disabled:data-[state=indeterminate]:bg-surface-secondary disabled:data-[state=indeterminate]:text-disabled-text',
         className,
       )}
       {...props}

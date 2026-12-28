@@ -161,13 +161,19 @@ describe('Tooltip / Badge / Alert / 状态组件', () => {
     expect(document.querySelector('.size-12')).toBeNull();
   });
 
-  it('ErrorState 携带请求号短显与重试按钮', () => {
+  it('ErrorState 携带请求号与重试按钮（中文端标签）', () => {
     const onRetry = vi.fn();
     render(
-      <ErrorState title="加载失败" description="网络异常。" requestId="req-abcdef123456" onRetry={onRetry} />,
+      <ErrorState
+        surface="supplier"
+        title="加载失败"
+        description="网络异常。"
+        requestId="req-abcdef123456"
+        onRetry={onRetry}
+      />,
     );
     expect(screen.getByRole('alert')).toBeDefined();
-    expect(screen.getByText(/req-abcd/)).toBeDefined();
+    expect(screen.getByRole('alert').textContent).toContain('req-abcdef123456');
     fireEvent.click(screen.getByRole('button', { name: /重试/ }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
@@ -184,21 +190,21 @@ describe('Tooltip / Badge / Alert / 状态组件', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
-  it('Textarea 接近上限时常显计数且未达上限不显示', () => {
+  it('Textarea 只在 maxLength>=1000 时常显计数，200 字上限不自动显示', () => {
     const { container } = render(
       <Textarea maxLength={4000} value={'字'.repeat(3000)} onChange={() => {}} aria-label="理由" />,
     );
     expect(container.textContent?.includes('3000 / 4000')).toBe(true);
-    const { container: hidden } = render(
-      <Textarea maxLength={4000} value={'字'.repeat(10)} onChange={() => {}} aria-label="理由" />,
+    const { container: smallMax } = render(
+      <Textarea maxLength={200} value={'字'.repeat(195)} onChange={() => {}} aria-label="短理由" />,
     );
-    expect(hidden.textContent?.includes('/ 4000')).toBe(false);
+    expect(smallMax.textContent?.includes('/ 200')).toBe(false);
   });
 
   it('CopyButton 成功后显示已复制并写剪贴板', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
-    render(<CopyButton value="req-full-value" label="复制请求号" />);
+    render(<CopyButton value="req-full-value" label="复制请求号" feedbackLabel="已复制" surface="supplier" />);
     fireEvent.click(screen.getByRole('button', { name: '复制请求号' }));
     await vi.waitFor(() => {
       expect(writeText).toHaveBeenCalledWith('req-full-value');
@@ -210,7 +216,7 @@ describe('Tooltip / Badge / Alert / 状态组件', () => {
     Object.assign(navigator, {
       clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
     });
-    render(<CopyButton value="x" label="复制" />);
+    render(<CopyButton value="x" label="复制" manualCopyLabel="请手动复制" surface="supplier" />);
     fireEvent.click(screen.getByRole('button', { name: '复制' }));
     await vi.waitFor(() => expect(screen.getByText('请手动复制')).toBeDefined());
   });

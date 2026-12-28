@@ -25,7 +25,7 @@ function ControlledDrawer({ onOpenChange }: { onOpenChange?: (open: boolean) => 
       }}
     >
       <DrawerTrigger>打开详情</DrawerTrigger>
-      <DrawerContent>
+      <DrawerContent surface="supplier">
         <DrawerHeader>
           <DrawerTitle>订单详情</DrawerTitle>
           <DrawerDescription>展示订单完整信息</DrawerDescription>

@@ -1,5 +1,5 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -23,8 +23,12 @@ const rows: Row[] = [
   { id: '2', email: 'b@example.com', amountMinor: 0 },
 ];
 
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
 describe('DataTable 状态渲染（04 规范 §5）', () => {
-  afterEach(cleanup);
   it('表头默认 scope="col"，成功行渲染单元格', () => {
     render(<DataTable columns={columns} status={{ kind: 'success', rows }} />);
     const table = screen.getByRole('table');
@@ -36,8 +40,16 @@ describe('DataTable 状态渲染（04 规范 §5）', () => {
     expect(within(table).getByText('105000')).toBeDefined();
   });
 
-  it('loading：tbody aria-busy + 骨架行 aria-hidden + 屏幕阅读器可读状态文本', () => {
-    const { container } = render(<DataTable columns={columns} status={{ kind: 'loading' }} />);
+  it('loading：前 200ms 仅 aria-busy 预留空白不挂骨架；200ms 后输出骨架行 + sr-only 状态文本', () => {
+    vi.useFakeTimers();
+    const { container } = render(
+      <DataTable columns={columns} status={{ kind: 'loading' }} surface="supplier" />,
+    );
+    expect(container.querySelector('tbody')?.getAttribute('aria-busy')).toBe('true');
+    expect(container.querySelectorAll('.animate-skeleton')).toHaveLength(0);
+    expect(screen.queryByText('正在加载列表')).toBeNull();
+
+    act(() => vi.advanceTimersByTime(200));
     expect(container.querySelector('tbody')?.getAttribute('aria-busy')).toBe('true');
     expect(screen.getByText('正在加载列表')).toBeDefined();
     const skeletons = container.querySelectorAll('.animate-skeleton');
@@ -46,19 +58,34 @@ describe('DataTable 状态渲染（04 规范 §5）', () => {
     expect(container.querySelector('tbody button')).toBeNull();
   });
 
-  it('empty：colSpan 整行渲染 EmptyState，保留真实表头', () => {
+  it('empty：colSpan 整行渲染 02 §2.2 传入槽位并保留真实表头，无万能文案', () => {
     render(
       <DataTable
         columns={columns}
-        status={{ kind: 'empty' }}
-        empty={<EmptyState title="没有匹配的用户" description="调整筛选后重试。" />}
+        status={{
+          kind: 'empty',
+          content: (
+            <EmptyState
+              variant="filtered"
+              title="没有匹配的用户"
+              description="调整筛选后重试。"
+            />
+          ),
+        }}
       />,
     );
     const table = screen.getByRole('table');
     expect(within(table).getAllByRole('columnheader')).toHaveLength(columns.length);
     expect(screen.getByText('没有匹配的用户')).toBeDefined();
+    expect(screen.queryByText('没有匹配的记录')).toBeNull();
     const td = screen.getByText('没有匹配的用户').closest('td');
     expect(td?.getAttribute('colspan')).toBe(String(columns.length));
+  });
+
+  it('empty 槽位 content 在 TS 契约上为必填（禁止无上下文空态）', () => {
+    // @ts-expect-error DataTableStatus empty 分支必须显式提供 content 槽位（02 §2.2）
+    const invalidStatus: Parameters<typeof DataTable<Row>>[0]['status'] = { kind: 'empty' };
+    expect(invalidStatus.kind).toBe('empty');
   });
 
   it('error：colSpan 整行渲染 ErrorState（role=alert）', () => {

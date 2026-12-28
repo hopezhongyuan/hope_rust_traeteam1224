@@ -20,11 +20,11 @@ const SelectTrigger = forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'flex h-(--token-height-field) w-full items-center justify-between gap-2 rounded-control border border-control bg-surface px-3 text-left text-(length:--token-field-text) text-ink transition-colors duration-feedback',
+      'flex h-(--token-height-field) w-full items-center justify-between gap-2 rounded-control border border-control bg-surface px-3 text-left text-(length:--token-field-text) text-ink transition-colors duration-feedback max-compact:min-h-11',
       'data-[placeholder]:text-placeholder',
       'focus-visible:outline-none focus-visible:border-focus focus-visible:ring-2 focus-visible:ring-focus',
       'disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-secondary disabled:text-disabled-text',
-      'aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger',
+      'aria-[invalid=true]:border-danger aria-[invalid=true]:focus-visible:border-danger aria-[invalid=true]:focus-visible:ring-focus',
       'hover:not-disabled:bg-fill [&_svg]:size-icon-sm [&_svg]:shrink-0',
       className,
     )}
@@ -81,8 +81,8 @@ const SelectItem = forwardRef<HTMLDivElement, ComponentProps<typeof SelectPrimit
     <SelectPrimitive.Item
       ref={ref}
       className={cn(
-        'relative flex min-h-control-backend cursor-default select-none items-center gap-2 rounded-control px-3 py-2 pr-8 type-body-dense text-ink outline-none',
-        'data-[highlighted]:bg-fill data-[state=checked]:font-medium',
+        'relative flex min-h-control-backend cursor-default select-none items-center gap-2 rounded-control px-3 py-2 pr-8 type-body-dense text-ink outline-none max-compact:min-h-11',
+        'data-[highlighted]:not-data-[disabled]:bg-fill data-[state=checked]:font-medium',
         'data-[disabled]:cursor-not-allowed data-[disabled]:text-disabled-text',
         className,
       )}

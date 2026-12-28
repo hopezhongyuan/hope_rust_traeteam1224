@@ -2,6 +2,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { forwardRef, type ComponentProps } from 'react';
 
 import { Icon } from '@/components/ui/icon';
+import { resolveLabels, type LabelSurface, type PrimitiveLabels } from '@/components/ui/labels';
 import { cn } from '@/lib/utils';
 
 /**
@@ -33,37 +34,46 @@ const SIZE_CLASS: Record<DrawerSize, string> = {
   wide: 'compact:w-layout-drawer-2',
 };
 
-const DrawerContent = forwardRef<
-  HTMLDivElement,
-  ComponentProps<typeof DialogPrimitive.Content> & { size?: DrawerSize }
->(({ className, children, size = 'default', ...props }, ref) => (
-  <DrawerPortal>
-    <DrawerOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        'anim-slide-right fixed inset-y-0 right-0 z-drawer flex max-w-full flex-col bg-surface shadow-dialog outline-none',
-        'rounded-none compact:rounded-l-overlay',
-        'w-full',
-        SIZE_CLASS[size],
-        className,
-      )}
-      {...props}
-    >
-      <DialogPrimitive.Close
-        aria-label="关闭详情"
-        className="absolute right-4 top-4 z-1 flex size-9 items-center justify-center rounded-control text-muted transition-colors duration-feedback hover:bg-fill hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        <Icon name="close" size="md" />
-      </DialogPrimitive.Close>
-      {children}
-    </DialogPrimitive.Content>
-  </DrawerPortal>
-));
+export interface DrawerContentProps extends ComponentProps<typeof DialogPrimitive.Content> {
+  size?: DrawerSize;
+  closeLabel?: string;
+  surface?: LabelSurface;
+  labels?: Partial<PrimitiveLabels>;
+}
+
+const DrawerContent = forwardRef<HTMLDivElement, DrawerContentProps>(
+  ({ className, children, size = 'default', closeLabel, surface = 'buyer', labels, ...props }, ref) => {
+    const ariaClose = closeLabel ?? resolveLabels(surface, labels).closeDetails;
+    return (
+      <DrawerPortal>
+        <DrawerOverlay />
+        <DialogPrimitive.Content
+          ref={ref}
+          className={cn(
+            'anim-slide-right fixed inset-y-0 right-0 z-drawer flex max-w-full flex-col bg-surface shadow-dialog outline-none',
+            'rounded-none compact:rounded-l-overlay',
+            'w-full',
+            SIZE_CLASS[size],
+            className,
+          )}
+          {...props}
+        >
+          <DialogPrimitive.Close
+            aria-label={ariaClose}
+            className="absolute right-4 top-4 z-sticky flex size-9 items-center justify-center rounded-control text-muted transition-colors duration-feedback hover:bg-fill hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus max-compact:size-11"
+          >
+            <Icon name="close" size="md" />
+          </DialogPrimitive.Close>
+          {children}
+        </DialogPrimitive.Content>
+      </DrawerPortal>
+    );
+  },
+);
 DrawerContent.displayName = 'DrawerContent';
 
 const DrawerHeader = ({ className, ...props }: ComponentProps<'div'>) => (
-  <div className={cn('flex flex-col gap-1.5 border-b border-line p-6 pr-16', className)} {...props} />
+  <div className={cn('flex shrink-0 flex-col gap-1 border-b border-line p-6 pr-16', className)} {...props} />
 );
 
 const DrawerTitle = forwardRef<
@@ -92,7 +102,7 @@ const DrawerBody = ({ className, ...props }: ComponentProps<'div'>) => (
 
 const DrawerFooter = ({ className, ...props }: ComponentProps<'div'>) => (
   <div
-    className={cn('flex flex-col-reverse gap-2 border-t border-line bg-surface p-4 sm:flex-row sm:justify-end', className)}
+    className={cn('flex shrink-0 flex-col gap-2 border-t border-line bg-surface p-4 sm:flex-row sm:justify-end', className)}
     {...props}
   />
 );
