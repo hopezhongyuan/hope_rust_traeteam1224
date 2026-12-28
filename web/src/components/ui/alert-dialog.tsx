@@ -40,8 +40,9 @@ const AlertDialogContent = forwardRef<
       <AlertDialogPrimitive.Content
         ref={ref}
         onOpenAutoFocus={(event) => {
-          // 默认初始焦点放在“取消”按钮，避免误触危险确认键（页面可传自己的 onOpenAutoFocus 覆盖）。
-          if (onOpenAutoFocus) return;
+          // B-8：先调用调用方回调（不吞回调），回调 preventDefault 时放弃默认聚焦 Cancel。
+          onOpenAutoFocus?.(event);
+          if (event.defaultPrevented) return;
           const cancel = wrapperRef.current?.querySelector<HTMLElement>('[data-alert-dialog-cancel]');
           if (cancel) {
             event.preventDefault();

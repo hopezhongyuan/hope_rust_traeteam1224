@@ -52,7 +52,7 @@ describe('Toast（04 规范 §7.2）', () => {
     resetToasts();
   });
 
-  it('同屏渲染恒 <=3 条 Root，超出折叠汇总且保护带 action 项', () => {
+  it('同屏 open 恒 <=3 条 Root（B-1 裁决淘汰最旧普通项不折叠汇总），保护带 action 项', () => {
     render(<Toaster />);
     act(() => {
       toast({ title: '第一条', variant: 'info' });
@@ -65,9 +65,10 @@ describe('Toast（04 规范 §7.2）', () => {
       toast({ title: '第四条', variant: 'danger' });
       toast({ title: '第五条', variant: 'danger' });
     });
-    expect(document.querySelectorAll('li[data-slot="toast"]').length).toBeLessThanOrEqual(3);
+    const openRoots = document.querySelectorAll('li[data-slot="toast"][data-state="open"]');
+    expect(openRoots.length).toBe(3);
     expect(screen.getByRole('button', { name: '查看' })).toBeDefined();
-    expect(document.querySelector('[data-toast-summary="true"]')).not.toBeNull();
+    expect(document.querySelector('[data-toast-summary]')).toBeNull();
   });
 
   it('相同文案去重不重复堆叠', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 
 /** 与 tokens.json motionTiming 及 02 §5.4 对齐的节奏参数（15s 上限来自 02 §5.2/§5.4）。 */
 export const SKELETON_TIMING_DEFAULTS = {
@@ -90,6 +90,11 @@ export class SkeletonTimingController {
       return;
     }
     this.completeCycle();
+  }
+
+  /** 主动开启新计时周期（超时重试等场景：即便外部 loading 未翻转也重新走 200ms/240ms/15s 节奏）。 */
+  restart(): void {
+    this.startNewCycle();
   }
 
   /** StrictMode 重放或卸载清理：只撤计时器不改相位，下一次 sync(true) 会重新排期。 */
@@ -185,13 +190,13 @@ export class SkeletonTimingController {
   }
 }
 
-export function useSkeletonTiming({
+export function useSkeletonTimingController({
   loading,
   delayMs = SKELETON_TIMING_DEFAULTS.delayMs,
   minVisibleMs = SKELETON_TIMING_DEFAULTS.minVisibleMs,
   timeoutMs = SKELETON_TIMING_DEFAULTS.timeoutMs,
   resetKey,
-}: SkeletonTimingOptions): SkeletonTimingSnapshot {
+}: SkeletonTimingOptions): { snapshot: SkeletonTimingSnapshot; restart: () => void } {
   const controller = useMemo(
     () => new SkeletonTimingController({ delayMs, minVisibleMs, timeoutMs, resetKey }),
     [delayMs, minVisibleMs, timeoutMs, resetKey],
@@ -206,5 +211,13 @@ export function useSkeletonTiming({
     };
   }, [controller, loading]);
 
-  return snapshot;
+  const restart = useCallback(() => {
+    controller.restart();
+  }, [controller]);
+
+  return { snapshot, restart };
+}
+
+export function useSkeletonTiming(options: SkeletonTimingOptions): SkeletonTimingSnapshot {
+  return useSkeletonTimingController(options).snapshot;
 }

@@ -116,22 +116,19 @@ describe('M2：Textarea 不硬截断 + 计数阈值与阈值变色 + 非受控�
   });
 });
 
-describe('M3：Toast 同屏恒 <=3（全 danger 折叠/汇总）+ action 保护 + 底部偏移 + H5 关闭触控', () => {
+describe('M3/B-1：Toast 同屏 open 恒 <=3（Hope 裁决淘汰替代折叠汇总）+ action 保护 + 底部偏移 + H5 关闭触控', () => {
   beforeEach(() => resetToasts());
 
-  it('连发 8 条全 danger：同屏 open Toast Root 恒 <=3 且出现汇总信息，不并排第 4 条', () => {
+  it('连发 8 条全 danger：同屏 open Toast Root 恒 <=3 且无汇总卡，不并排第 4 条', () => {
     render(<Toaster />);
     act(() => {
       for (let i = 1; i <= 8; i += 1) {
         toast({ title: `Danger ${i}`, variant: 'danger' });
       }
     });
-    const allRoots = document.querySelectorAll('li[data-slot="toast"]');
-    expect(allRoots.length).toBeLessThanOrEqual(3);
     const openRoots = document.querySelectorAll('li[data-slot="toast"][data-state="open"]');
-    expect(openRoots.length).toBeLessThanOrEqual(3);
-    expect(document.body.textContent).toMatch(/more notifications|Danger/);
-    expect(document.querySelector('[data-toast-summary="true"]')).not.toBeNull();
+    expect(openRoots.length).toBe(3);
+    expect(document.querySelector('[data-toast-summary]')).toBeNull();
   });
 
   it('淘汰/折叠保护带 action 的项：带 action 的通知仍可见且按钮可点', () => {

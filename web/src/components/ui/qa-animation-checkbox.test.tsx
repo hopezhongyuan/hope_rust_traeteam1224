@@ -58,6 +58,12 @@ beforeAll(async () => {
     'anim-pop',
     'anim-overlay',
     'anim-enter',
+    'anim-toast',
+    'hidden',
+    'block',
+    'group',
+    'group-data-[state=checked]:block',
+    'group-data-[state=indeterminate]:block',
     'pointer-events-none',
     'pointer-events-auto',
   ]);
@@ -251,7 +257,7 @@ describe('B-2：Dialog / AlertDialog 的 anim-pop 落在带 data-state 的 Radix
     expect(alert.isConnected).toBe(false);
   });
 
-  it('Toast 回归保护：Toast 组件 anim-pop 打开 pop-in 200ms、关闭 pop-out 140ms 不被改坏', () => {
+  it('Toast 动效按 Design-01 B-2 使用 .anim-toast（toast-in 200ms / toast-out 140ms）且关闭不立即卸载', () => {
     function ToastHarness() {
       const [open, setOpen] = useState(true);
       return (
@@ -273,23 +279,37 @@ describe('B-2：Dialog / AlertDialog 的 anim-pop 落在带 data-state 的 Radix
     expect(toastNode).not.toBeNull();
     const li = toastNode as HTMLElement;
     expect(li.getAttribute('data-state')).toBe('open');
-    expect(getComputedStyle(li).animationName).toBe('pop-in');
+    expect(getComputedStyle(li).animationName).toBe('toast-in');
     expect(getComputedStyle(li).animationDuration).toBe('0.2s');
-    expect(li.className).toContain('anim-pop');
+    expect(li.className).toContain('anim-toast');
+    expect(li.className).not.toContain('anim-pop');
 
     fireEvent.click(screen.getByRole('button', { name: 'Close toast' }));
     expect(li.isConnected).toBe(true);
     expect(li.getAttribute('data-state')).toBe('closed');
-    expect(getComputedStyle(li).animationName).toBe('pop-out');
+    expect(getComputedStyle(li).animationName).toBe('toast-out');
     expect(getComputedStyle(li).animationDuration).toBe('0.14s');
 
-    fireAnimationEnd(li, 'pop-out');
+    fireAnimationEnd(li, 'toast-out');
     expect(li.isConnected).toBe(false);
   });
 });
 
-describe('Checkbox 非受控 defaultChecked="indeterminate" 渲染横杠而非勾选', () => {
-  it('defaultChecked="indeterminate" 初始图标为 minus 横杠、data-state=indeterminate，点击后转 checked 白勾', () => {
+function firstVisibleSvg(root: HTMLElement): SVGElement {
+  const visible = Array.from(root.querySelectorAll('svg')).find((svg) => {
+    let el: HTMLElement | null = svg as unknown as HTMLElement;
+    while (el && el !== root) {
+      if (getComputedStyle(el).display === 'none') return false;
+      el = el.parentElement;
+    }
+    return true;
+  });
+  expect(visible, 'Checkbox 当前 state 应恰好有一个可见图标').toBeDefined();
+  return visible!;
+}
+
+describe('Checkbox 非受控 defaultChecked="indeterminate" 渲染横杠而非勾选（S-5 state 驱动）', () => {
+  it('defaultChecked="indeterminate" 初始可见图标为 minus 横杠、data-state=indeterminate，点击后转 checked 白勾', () => {
     expect(minusInner).not.toBe('');
     expect(checkInner).not.toBe(minusInner);
     const onCheckedChange = vi.fn();
@@ -303,21 +323,20 @@ describe('Checkbox 非受控 defaultChecked="indeterminate" 渲染横杠而非�
     const root = screen.getByRole('checkbox');
     expect(root.getAttribute('data-state')).toBe('indeterminate');
     expect(root.getAttribute('aria-checked')).toBe('mixed');
-    const initialSvg = root.querySelector('svg');
-    expect(initialSvg).not.toBeNull();
-    expect(initialSvg!.innerHTML).toBe(minusInner);
-    expect(initialSvg!.innerHTML).not.toBe(checkInner);
+    const initialSvg = firstVisibleSvg(root);
+    expect(initialSvg.innerHTML).toBe(minusInner);
+    expect(initialSvg.innerHTML).not.toBe(checkInner);
 
     fireEvent.click(root);
     expect(onCheckedChange).toHaveBeenCalledWith(true);
     expect(root.getAttribute('data-state')).toBe('checked');
-    expect(root.querySelector('svg')!.innerHTML).toBe(checkInner);
+    expect(firstVisibleSvg(root).innerHTML).toBe(checkInner);
   });
 
   it('受控 checked="indeterminate" 回归不破坏', () => {
     render(<Checkbox aria-label="controlled-ind" checked="indeterminate" />);
     const controlled = screen.getByRole('checkbox');
     expect(controlled.getAttribute('data-state')).toBe('indeterminate');
-    expect(controlled.querySelector('svg')!.innerHTML).toBe(minusInner);
+    expect(firstVisibleSvg(controlled).innerHTML).toBe(minusInner);
   });
 });

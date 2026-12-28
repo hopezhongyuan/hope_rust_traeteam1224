@@ -19,7 +19,9 @@ describe('Button（04 规范 §2）', () => {
     expect(buttonVariants({ size: 'sm' }).includes('max-compact:min-h-11')).toBe(true);
     expect(buttonVariants({ size: 'sm' }).includes('rounded-badge')).toBe(false);
     expect(buttonVariants({ size: 'default' }).includes('h-(--token-height-button)')).toBe(true);
-    expect(buttonVariants({ size: 'icon' }).includes('size-(--token-height-button)')).toBe(true);
+    expect(buttonVariants({ size: 'icon' }).includes('size-9')).toBe(true);
+    expect(buttonVariants({ size: 'icon' }).includes('max-compact:size-11')).toBe(true);
+    expect(buttonVariants({ size: 'icon' }).includes('--token-height-button')).toBe(false);
   });
 
   it('disabled 不用整体透明度，用独立浅底深字', () => {

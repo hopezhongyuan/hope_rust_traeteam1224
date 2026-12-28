@@ -28,7 +28,7 @@ export function CopyButton({
   feedbackLabel,
   manualCopyLabel,
   showValue = false,
-  surface = 'buyer',
+  surface,
   labels,
   className,
 }: CopyButtonProps) {
@@ -62,7 +62,7 @@ export function CopyButton({
         type="button"
         aria-label={buttonLabel}
         onClick={copy}
-        className="inline-flex size-8 max-compact:size-11 shrink-0 items-center justify-center rounded-control text-muted transition-colors duration-feedback hover:bg-fill hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="inline-flex size-9 max-compact:size-11 shrink-0 items-center justify-center rounded-control text-muted transition-colors duration-feedback hover:bg-fill hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <Icon name={state === 'copied' ? 'check' : 'copy'} size="sm" />
       </button>
@@ -78,7 +78,7 @@ export function CopyButton({
             value={value}
             aria-label={manualCopyLabel ?? resolved.manualCopy}
             onFocus={(event) => event.currentTarget.select()}
-            className="w-full min-w-48 select-text rounded-control border border-control bg-surface p-2 type-code text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="w-full min-w-48 max-w-full select-text rounded-control border border-control bg-surface p-2 font-mono text-(length:--token-field-text) leading-6 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           />
         </span>
       ) : null}

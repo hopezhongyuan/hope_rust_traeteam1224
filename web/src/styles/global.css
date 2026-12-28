@@ -81,6 +81,7 @@ html[data-surface='admin'],
     .anim-pop[data-state],
     .anim-enter[data-state],
     .anim-fade[data-state],
+    .anim-toast[data-state],
     .anim-slide-right[data-state] {
       animation: none !important;
       transform: none !important;
@@ -125,6 +126,14 @@ html[data-surface='admin'],
   }
   .anim-fade[data-state='closed'] {
     animation: tooltip-fade-out var(--token-duration-exit) var(--token-ease-exit) both;
+  }
+
+  /* Toast（B-2）：进入 opacity+translateY(8→0) 200ms，退出纯 opacity 140ms，由 Radix open/data-state 驱动。 */
+  .anim-toast[data-state='open'] {
+    animation: toast-in var(--token-duration-dialog) var(--token-ease-standard) both;
+  }
+  .anim-toast[data-state='closed'] {
+    animation: toast-out var(--token-duration-exit) var(--token-ease-exit) both;
   }
 
   .anim-slide-right[data-state='open'] {
@@ -214,6 +223,26 @@ html[data-surface='admin'],
 }
 
 @keyframes tooltip-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-out {
   from {
     opacity: 1;
   }

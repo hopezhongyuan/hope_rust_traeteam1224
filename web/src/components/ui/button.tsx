@@ -43,7 +43,7 @@ const buttonVariants = cva(
         sm: 'h-control-backend px-3 max-compact:min-h-11',
         risk: 'h-control-risk px-4 max-compact:min-h-11',
         touch: 'h-control-h5 px-6',
-        icon: 'size-(--token-height-button) p-0 max-compact:size-11',
+        icon: 'size-9 p-0 max-compact:size-11',
       },
     },
     defaultVariants: {

@@ -88,7 +88,7 @@ const CursorPagination = forwardRef<HTMLDivElement, CursorPaginationProps>(
       limit,
       onLimitChange,
       limitOptions = LIMIT_OPTIONS,
-      surface = 'buyer',
+      surface,
       labels,
       className,
     },

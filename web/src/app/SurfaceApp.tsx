@@ -20,7 +20,7 @@ import { isApiError } from '@/app/api/ApiError';
 export function SurfaceApp({ surface }: { surface: Surface }) {
   return (
     <ErrorBoundary surface={surface}>
-      <Toaster />
+      <Toaster surface={surface} />
       <SurfaceBody surface={surface} />
     </ErrorBoundary>
   );

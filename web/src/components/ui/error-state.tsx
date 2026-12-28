@@ -2,7 +2,12 @@ import type { ReactNode } from 'react';
 
 import { Icon } from '@/components/ui/icon';
 import { CopyButton } from '@/components/ui/copy-button';
-import { resolveLabels, type LabelSurface, type PrimitiveLabels } from '@/components/ui/labels';
+import {
+  resolveLabelSurface,
+  resolveLabels,
+  type LabelSurface,
+  type PrimitiveLabels,
+} from '@/components/ui/labels';
 import { cn } from '@/lib/utils';
 
 /**
@@ -36,11 +41,12 @@ export function ErrorState({
   backAction,
   severity = 'error',
   scope = 'panel',
-  surface = 'buyer',
+  surface,
   labels,
   className,
 }: ErrorStateProps) {
-  const resolved = resolveLabels(surface, labels);
+  const resolvedSurface = resolveLabelSurface(surface);
+  const resolved = resolveLabels(resolvedSurface, labels);
   return (
     <div
       role="alert"
@@ -69,7 +75,7 @@ export function ErrorState({
           <CopyButton
             value={requestId}
             label={resolved.copyRequestId}
-            surface={surface}
+            surface={resolvedSurface}
             {...(labels !== undefined ? { labels } : {})}
             showValue
           />

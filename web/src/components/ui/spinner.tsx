@@ -18,7 +18,7 @@ export interface SpinnerProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 export const Spinner = forwardRef<HTMLSpanElement, SpinnerProps>(
-  ({ className, size = 'sm', label, showLabel = false, surface = 'buyer', ...props }, ref) => {
+  ({ className, size = 'sm', label, showLabel = false, surface, ...props }, ref) => {
     const text = label ?? resolveLabels(surface).loading;
     return (
       <span

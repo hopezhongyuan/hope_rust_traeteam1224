@@ -2,10 +2,15 @@ import type { ReactNode } from 'react';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
-import { resolveLabels, type LabelSurface, type PrimitiveLabels } from '@/components/ui/labels';
+import {
+  resolveLabelSurface,
+  resolveLabels,
+  type LabelSurface,
+  type PrimitiveLabels,
+} from '@/components/ui/labels';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useSkeletonTiming } from '@/lib/use-skeleton-timing';
+import { SKELETON_TIMING_DEFAULTS, useSkeletonTimingController } from '@/lib/use-skeleton-timing';
 import { cn } from '@/lib/utils';
 
 /**
@@ -98,7 +103,7 @@ export function DataTable<T>({
   loadingRows = 6,
   caption,
   className,
-  surface = 'buyer',
+  surface,
   labels,
   skeletonDelayMs,
   skeletonMinVisibleMs,
@@ -111,17 +116,23 @@ export function DataTable<T>({
   onTimeoutRetry,
 }: DataTableProps<T>) {
   const colSpan = columns.length;
-  const resolved = resolveLabels(surface, labels);
+  const resolvedSurface = resolveLabelSurface(surface);
+  const resolved = resolveLabels(resolvedSurface, labels);
   const alignClass = (column: DataTableColumn<T>) =>
     column.align === 'right' ? 'text-right tabular-nums' : 'text-left';
 
-  const timing = useSkeletonTiming({
+  const { snapshot: timing, restart: restartSkeleton } = useSkeletonTimingController({
     loading: status.kind === 'loading',
-    delayMs: skeletonDelayMs ?? 200,
-    minVisibleMs: skeletonMinVisibleMs ?? 240,
-    timeoutMs: skeletonTimeoutMs ?? 15000,
+    delayMs: skeletonDelayMs ?? SKELETON_TIMING_DEFAULTS.delayMs,
+    minVisibleMs: skeletonMinVisibleMs ?? SKELETON_TIMING_DEFAULTS.minVisibleMs,
+    timeoutMs: skeletonTimeoutMs ?? SKELETON_TIMING_DEFAULTS.timeoutMs,
     resetKey: skeletonResetKey,
   });
+
+  const handleTimeoutRetry = () => {
+    restartSkeleton();
+    onTimeoutRetry?.();
+  };
 
   const timedOutLoading = status.kind === 'loading' && timing.timedOut;
   const renderLoadingBody =
@@ -192,10 +203,10 @@ export function DataTable<T>({
                     severity="timeout"
                     title={timeoutTitle ?? resolved.timeoutTitle}
                     description={timeoutDescription ?? resolved.timeoutDescription}
-                    surface={surface}
+                    surface={resolvedSurface}
                     {...(labels !== undefined ? { labels } : {})}
                     {...(timeoutRequestId !== undefined ? { requestId: timeoutRequestId } : {})}
-                    {...(onTimeoutRetry ? { onRetry: onTimeoutRetry } : {})}
+                    onRetry={handleTimeoutRetry}
                   />
                 )}
               </div>

@@ -42,7 +42,7 @@ export interface DrawerContentProps extends ComponentProps<typeof DialogPrimitiv
 }
 
 const DrawerContent = forwardRef<HTMLDivElement, DrawerContentProps>(
-  ({ className, children, size = 'default', closeLabel, surface = 'buyer', labels, ...props }, ref) => {
+  ({ className, children, size = 'default', closeLabel, surface, labels, ...props }, ref) => {
     const ariaClose = closeLabel ?? resolveLabels(surface, labels).closeDetails;
     return (
       <DrawerPortal>
