@@ -125,16 +125,24 @@ v4 比对规则（DBA-01 N-1/N-2/N-3/N-4）：
   整事务回滚、不写版本行——`rolcanlogin=true`；`rolsuper/rolbypassrls/rolcreaterole/rolcreatedb/rolreplication` 全 false；
   `rolinherit=true`；`rolconnlimit=-1`；`rolvaliduntil IS NULL`；角色设置（含按库设置）为空；`rolpassword IS NULL`
   （口令只有 `pg_authid` 可读，因此预存在角色必须由能读 `pg_authid` 的执行者校验，否则直接失败）。同时校验
-  “谁持有 `mall_app`”（`roleid=mall_app`）：除初始超级用户（OID 10）外只允许 PostgreSQL 自动授予创建者的那一行
-  （`member=本次迁移执行者`、`grantor=初始超级用户`、`admin=true/inherit=false/set=false`），外部 `CREATEROLE` 抢注并持
-  ADMIN 一律拒绝；并校验 `mall_app` 已持有的成员关系必须已符合（7 个业务角色、`grantor=本次迁移执行者`、
-  `admin=false/inherit=false/set=true`），多余行、多 grantor 残留行、选项不符一律拒绝，授予后断言恰好 7 条且口令为空。
-  幂等路径保持：登记 0002 后重跑 `mall migrate` 为 up to date；同一执行者直接重放 0002 零变更；被篡改的状态不再“修复”而是失败回滚。
+  “谁持有 `mall_app`”（`roleid=mall_app`）：**只允许 PostgreSQL 在 `CREATE ROLE` 时自动授予创建者的那一行**
+  （`member=本次迁移执行者`、`grantor=初始超级用户`、`admin=true/inherit=false/set=false`），其余任何持有者——包括
+  外部 `CREATEROLE` 抢注并持 ADMIN、以及**初始超级用户本人被显式 `GRANT mall_app TO <超管>` 的任何行**——一律拒绝；
+  并校验 `mall_app` 已持有的成员关系必须已符合（7 个业务角色、`admin=false/inherit=false/set=true`、
+  grantor 为本次迁移执行者或初始超级用户），多余行、多 grantor 残留行、选项不符一律拒绝，授予后断言恰好 7 条且口令为空。
+  幂等路径保持：登记 0002 后重跑 `mall migrate` 为 up to date；同一执行者直接重放 0002 零变更（**仅在口令注入之前**；
+  注入口令后手工重放会按设计以 `a password is already set` 拒绝，重跑请用 `mall migrate`）；被篡改的状态不再“修复”而是失败回滚。
+  报错文本中的布尔按 PG 实际渲染为 `t`/`f`（不是 `true`/`false`），排障 grep 请用 `t`/`f`。
 - **L-03（`pg_hba` 规则顺序）**：`mall_app` 的 `scram-sha-256` 规则必须排在所有 `all` 规则**之前**，且不得对 `mall_app`
   使用 `trust`/`password`/`md5`；否则先匹配到的宽松规则会让口令校验形同虚设。部署步骤见 [ops/deploy/README.md](ops/deploy/README.md)。
 - **L-04（单一连接角色可切全部 7 个角色）**：`mall_app` 拥有 7 个角色的 `SET` 选项，因此**业务侧必须按已认证身份固定映射角色**
   （买家会话只能 `SET LOCAL ROLE mall_buyer`、商家只能 `mall_supplier`、平台后台只能 `mall_admin` 等），不得由请求参数或
-  客户端可控字段决定角色；`mall_command` 仅用于受控的协调事务，不得作为普通请求的默认角色。
+  客户端可控字段决定角色；`mall_command` 仅用于受控的协调事务，不得作为普通请求的默认角色。**角色枚举与 `app.*` GUC 取值
+  都必须来自服务端已认证会话主体，不接受客户端指定。**
+- **部署侧要点**：迁移执行者权限前提（`NOCREATEROLE` → `permission denied to create role`；有 `CREATEROLE` 但无
+  `ADMIN OPTION` → `permission denied to grant role "mall_admin"`；低权限 `CREATEROLE` 可完成迁移但 `mall verify` 必须由
+  超级用户执行）、口令注入必须经 stdin 并把 `'` 转义为 `''`、部署脚本固定 `MALL_MIGRATIONS_DIR` 绝对路径——
+  均见 [ops/deploy/README.md](ops/deploy/README.md)。
 - **verify 基线变化**：角色 8 → 9、成员关系 0 → 7；`role/member` 与三个选项逐条严格比对，grantor 只允许“基线 grantor=基线属主
   且 live grantor 为合法环境角色”这一种差异，多余、缺失、选项被改一律 exit 3。
 

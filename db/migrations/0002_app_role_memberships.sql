@@ -76,14 +76,14 @@ BEGIN
     END IF;
 
     SELECT CASE
-             WHEN NOT rolcanlogin THEN 'rolcanlogin=false'
-             WHEN rolsuper THEN 'rolsuper=true'
-             WHEN rolbypassrls THEN 'rolbypassrls=true'
-             WHEN rolcreaterole THEN 'rolcreaterole=true'
-             WHEN rolcreatedb THEN 'rolcreatedb=true'
-             WHEN rolreplication THEN 'rolreplication=true'
-             WHEN NOT rolinherit THEN 'rolinherit=false'
-             WHEN rolconnlimit <> -1 THEN 'rolconnlimit<>-1'
+             WHEN NOT rolcanlogin THEN 'rolcanlogin=' || CASE WHEN rolcanlogin THEN 't' ELSE 'f' END
+             WHEN rolsuper THEN 'rolsuper=' || CASE WHEN rolsuper THEN 't' ELSE 'f' END
+             WHEN rolbypassrls THEN 'rolbypassrls=' || CASE WHEN rolbypassrls THEN 't' ELSE 'f' END
+             WHEN rolcreaterole THEN 'rolcreaterole=' || CASE WHEN rolcreaterole THEN 't' ELSE 'f' END
+             WHEN rolcreatedb THEN 'rolcreatedb=' || CASE WHEN rolcreatedb THEN 't' ELSE 'f' END
+             WHEN rolreplication THEN 'rolreplication=' || CASE WHEN rolreplication THEN 't' ELSE 'f' END
+             WHEN NOT rolinherit THEN 'rolinherit=' || CASE WHEN rolinherit THEN 't' ELSE 'f' END
+             WHEN rolconnlimit <> -1 THEN 'rolconnlimit=' || rolconnlimit::text
              WHEN rolvaliduntil IS NOT NULL THEN 'rolvaliduntil IS NOT NULL'
              ELSE NULL
            END

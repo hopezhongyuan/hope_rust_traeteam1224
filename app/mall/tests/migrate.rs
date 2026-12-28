@@ -719,7 +719,11 @@ fn migration_0002_rejects_membership_held_by_initial_superuser() {
         );
 
         let before = cluster.scalar(snapshot);
-        let out = cluster.mall_as("ci_runner", &["migrate"], &repo_root().join("db/migrations"));
+        let out = cluster.mall_as(
+            "ci_runner",
+            &["migrate"],
+            &repo_root().join("db/migrations"),
+        );
         assert_eq!(
             out.status.code(),
             Some(1),

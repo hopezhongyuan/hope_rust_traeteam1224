@@ -228,3 +228,38 @@
 - 未验证项与风险：部署侧口令注入与 `pg_hba` 顺序需按 `ops/deploy/README.md` 落地并由部署任务验证；"干净且无人持有 ADMIN 的预存在
   `mall_app`"会被采纳（无人持有 ADMIN、无口令即无法被外部主体使用，已按 fail-closed 逐项校验）；GitHub Actions 未在沙箱真跑。
 - 待签核：独立 DBA 复核 + Security-01/Security-02 + QA 对新 SHA 重新四方签核（本人不自签）。
+
+## I1-02 修订二：DBA-02 / Security-02 BLOCKED 整改（2026-12-28，DBA-01）
+
+- 候选 `f2772fb` 被 DBA-02 判 **BLOCKED**（唯一阻塞点：0002 第 123–125 行无条件放行 `member = OID 10` 的持有行），
+  同时 Security-02 对同一候选判 **BLOCKED**（B-01 口令注入示例 / B-02 执行者权限前提 / L-01 布尔渲染 / L-02 重放口径 /
+  L-03 角色与 GUC 来源 / L-04 `MALL_MIGRATIONS_DIR`）。本轮在同一分支追加提交整改，未改写历史。
+- **DBA-02 阻塞点**：删除 `IF v_row.member_oid = v_bootstrap THEN CONTINUE; END IF;` 三行，只保留精确形态分支
+  （`member=本次迁移执行者`、`grantor=初始超级用户`、`admin=true/inherit=false/set=false`）；任何其它持有者——包括初始超级用户
+  本人被显式 `GRANT mall_app TO <超管>` 的任何行——一律 `RAISE EXCEPTION`。回归测试新增
+  `migration_0002_rejects_membership_held_by_initial_superuser`（M1 `ADMIN TRUE, INHERIT FALSE, SET FALSE` /
+  M2 `ADMIN FALSE, INHERIT TRUE, SET TRUE`，由另一超级用户 `ci_runner` 执行）→ exit 1、无版本行、快照零变化。
+  正向与幂等路径不受影响：超管新建角色产生 0 条持有者行、低权限创建者的自动行走精确分支、干净预存在为 0 持有者行。
+- **B-01**：`ops/deploy/README.md` 口令注入改为「权限预检 → stdin heredoc → `'` 转义为 `''` → `SET log_min_error_statement='panic'`」，
+  绝不使用 `psql -c` 传口令。实测（含单引号口令 `p@ss'w0rd!x`）：设置成功且为 scram、可登录、错误口令被拒、
+  argv 不含口令、服务端日志增量不含口令、stderr 不含口令、权限不足执行者在发送含口令语句前被预检拦截、
+  失败语句（`log_min_error_statement=panic`）日志与 stderr 均不含口令。
+- **B-02**：写入迁移执行者权限前提实测结论——`NOCREATEROLE` → `mall migrate` rc=1 `permission denied to create role`；
+  有 `CREATEROLE` 但无 `ADMIN OPTION` → rc=1 `permission denied to grant role "mall_admin"`；低权限 `CREATEROLE` 可完成迁移，
+  但 `mall verify` 必须由超级用户执行（低权限跑 verify rc=1）。
+- **L-01**：迁移报错文本与文档示例统一按 PG 实际渲染使用 `t`/`f`（属性漂移消息改为渲染实际值，报错文本不再出现
+  `true`/`false` 字面量），文档明确“排障 grep 请用 `t`/`f`”。
+- **L-02**：注明“脚本重放零变更”只在口令注入之前成立；注入口令后手工重放 0002 按设计拒绝（`a password is already set`），
+  重跑请用 `mall migrate`（实测：重放 exit 3 并报出口令原因，`mall migrate` 仍 up to date）。
+- **L-03**：角色枚举与 `app.*` GUC 取值都必须来自服务端已认证会话主体，不接受客户端指定（缺失或未认证必须拒绝，
+  不得回退到 `mall_command` 或默认角色）。
+- **L-04**：部署脚本固定 `MALL_MIGRATIONS_DIR` 绝对路径（默认按 cwd 解析相对路径）。
+- 范围：`db/migrations/README.md` 的文档同步在范围内（Security-02 已确认），MANIFEST 如实列出；
+  `app/mall/src/verify.rs` 与 `db/verify/expected_catalog.txt` 继续**零改动**，未放宽比对、未删任何负向断言。
+- 真库复验（隔离 PG 17.12，私有 socket、关 TCP、合成数据）：M1/M2 + 正向/幂等/篡改重放 + 口令注入 stdin 方案 **39 项全通过**；
+  原有 13 类 fail-closed 场景 **88 项全通过**（含干净预存在、低权限执行者、非 bootstrap 超级用户执行者）。
+- 门禁：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings` 通过；
+  `cargo test --workspace --locked` exit 0（**136 通过** = mall 单元 76 + migrate 20 + skeleton 9 + verify 28 + 三个 crate 各 1）；
+  `bash ops/ci/web-check.sh` exit 0（`web-check: ALL GATES PASSED`）；`bash ops/ci/check-baseline.sh` exit 0。
+- 未验证项与风险：部署侧 `pg_hba` 顺序与密钥服务接入需按 `ops/deploy/README.md` 落地验证；GitHub Actions 未在沙箱真跑。
+- 待签核：独立 DBA 复核 + Security-01/Security-02 + QA 对新 SHA 重新四方签核（本人不自签）。
