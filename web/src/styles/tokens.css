@@ -308,21 +308,21 @@
   font-size: var(--token-text-h1);
   line-height: var(--token-leading-h1);
   font-weight: var(--token-weight-heading);
-  letter-spacing: var(--token-tracking-normal);
+  letter-spacing: var(--token-tracking-tight);
   text-wrap: balance;
 }
 @utility type-page {
   font-size: var(--token-text-h1-compact);
   line-height: var(--token-leading-h1-compact);
   font-weight: var(--token-weight-heading);
-  letter-spacing: var(--token-tracking-normal);
+  letter-spacing: var(--token-tracking-snug);
   text-wrap: balance;
 }
 @utility type-section {
   font-size: var(--token-text-h2);
   line-height: var(--token-leading-h2);
   font-weight: var(--token-weight-semibold);
-  letter-spacing: var(--token-tracking-normal);
+  letter-spacing: var(--token-tracking-snug);
   text-wrap: balance;
 }
 @utility type-card {
@@ -356,7 +356,7 @@
   font-size: var(--token-text-label);
   line-height: var(--token-leading-label);
   font-weight: var(--token-weight-medium);
-  letter-spacing: var(--token-tracking-normal);
+  letter-spacing: var(--token-tracking-label);
 }
 @utility type-caption {
   font-size: var(--token-text-caption);
@@ -375,7 +375,7 @@
   font-size: var(--token-text-metric);
   line-height: var(--token-leading-metric);
   font-weight: var(--token-weight-heading);
-  letter-spacing: var(--token-tracking-normal);
+  letter-spacing: var(--token-tracking-snug);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

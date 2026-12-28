@@ -216,25 +216,25 @@ const TYPE_UTILITIES = [
   { name: 'type-display', size: '--token-text-h1', leading: '--token-leading-h1', weight: '--token-weight-heading', tracking: '--token-tracking-tight', textWrap: 'balance' },
   { name: 'type-page', size: '--token-text-h1-compact', leading: '--token-leading-h1-compact', weight: '--token-weight-heading', tracking: '--token-tracking-snug', textWrap: 'balance' },
   { name: 'type-section', size: '--token-text-h2', leading: '--token-leading-h2', weight: '--token-weight-semibold', tracking: '--token-tracking-snug', textWrap: 'balance' },
-  { name: 'type-card', size: '--token-text-h3', leading: '--token-leading-h3', weight: '--token-weight-semibold', textWrap: 'pretty' },
-  { name: 'type-body', size: '--token-text-body', leading: '--token-leading-body', weight: '--token-weight-regular', textWrap: 'pretty' },
-  { name: 'type-body-dense', size: '--token-text-backend', leading: '--token-leading-backend', weight: '--token-weight-regular', textWrap: 'pretty' },
-  { name: 'type-button', size: '--token-text-backend', leading: '--token-leading-backend', weight: '--token-weight-medium' },
+  { name: 'type-card', size: '--token-text-h3', leading: '--token-leading-h3', weight: '--token-weight-semibold', tracking: '--token-tracking-normal', textWrap: 'pretty' },
+  { name: 'type-body', size: '--token-text-body', leading: '--token-leading-body', weight: '--token-weight-regular', tracking: '--token-tracking-normal', textWrap: 'pretty' },
+  { name: 'type-body-dense', size: '--token-text-backend', leading: '--token-leading-backend', weight: '--token-weight-regular', tracking: '--token-tracking-normal', textWrap: 'pretty' },
+  { name: 'type-button', size: '--token-text-backend', leading: '--token-leading-backend', weight: '--token-weight-medium', tracking: '--token-tracking-normal' },
   { name: 'type-label', size: '--token-text-label', leading: '--token-leading-label', weight: '--token-weight-medium', tracking: '--token-tracking-label' },
-  { name: 'type-caption', size: '--token-text-caption', leading: '--token-leading-caption', weight: '--token-weight-regular', textWrap: 'pretty' },
-  { name: 'type-micro', size: '--token-text-micro', leading: '--token-leading-micro', weight: '--token-weight-medium' },
+  { name: 'type-caption', size: '--token-text-caption', leading: '--token-leading-caption', weight: '--token-weight-regular', tracking: '--token-tracking-normal', textWrap: 'pretty' },
+  { name: 'type-micro', size: '--token-text-micro', leading: '--token-leading-micro', weight: '--token-weight-medium', tracking: '--token-tracking-normal' },
   { name: 'type-metric', size: '--token-text-metric', leading: '--token-leading-metric', weight: '--token-weight-heading', tracking: '--token-tracking-snug', extra: ['font-variant-numeric: tabular-nums;', 'white-space: nowrap;'] },
 ];
 
 function renderTypeUtilities() {
-  // 12 个 type-* 全部显式声明 letter-spacing: var(--token-tracking-normal)，避免继承父级非零字距（本轮硬要求）。
-  const blocks = TYPE_UTILITIES.map(({ name, size, leading, weight, textWrap, extra }) => {
+  // 12 个 type-* 各自显式声明规范字距（5 个非零 + 7 个 normal），避免继承父级字距（补遗 §5.1）。
+  const blocks = TYPE_UTILITIES.map(({ name, size, leading, weight, tracking, textWrap, extra }) => {
     const lines = [
       `@utility ${name} {`,
       `  font-size: var(${size});`,
       `  line-height: var(${leading});`,
       `  font-weight: var(${weight});`,
-      '  letter-spacing: var(--token-tracking-normal);',
+      `  letter-spacing: var(${tracking});`,
     ];
     if (textWrap) lines.push(`  text-wrap: ${textWrap};`);
     if (extra) lines.push(...extra.map((line) => `  ${line}`));

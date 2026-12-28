@@ -303,3 +303,30 @@ describe('CLI：--input/--output 仓库边界与 --check 幂等（05 规范 §3�
     }
   });
 });
+
+describe('type-* 工具类字距（01 §3.2 + 补遗 §5.1）', () => {
+  it('12 个 type-* 全部显式输出 letter-spacing，5 个非零字距不被 normal 覆盖', () => {
+    const css = tokensToCss(TOKENS);
+    const expected = {
+      'type-display': '--token-tracking-tight',
+      'type-page': '--token-tracking-snug',
+      'type-section': '--token-tracking-snug',
+      'type-card': '--token-tracking-normal',
+      'type-body': '--token-tracking-normal',
+      'type-body-dense': '--token-tracking-normal',
+      'type-button': '--token-tracking-normal',
+      'type-label': '--token-tracking-label',
+      'type-caption': '--token-tracking-normal',
+      'type-micro': '--token-tracking-normal',
+      'type-metric': '--token-tracking-snug',
+      'type-code': '--token-tracking-normal',
+    };
+    for (const [name, tokenVar] of Object.entries(expected)) {
+      const start = css.indexOf(`@utility ${name} {`);
+      expect(start, name).toBeGreaterThanOrEqual(0);
+      const block = css.slice(start, css.indexOf('}', start));
+      expect(block).toContain(`letter-spacing: var(${tokenVar});`);
+    }
+    expect(css).toContain('--token-tracking-snug: -0.012em;');
+  });
+});

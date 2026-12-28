@@ -164,31 +164,75 @@ describe('补遗 v1.1：radius check 令牌、12 个 type-* 字距、集中动�
     expect(css).toContain('border-radius: var(--token-radius-check)');
   });
 
-  it('12 个 type-* 工具类全部显式声明 letter-spacing: var(--token-tracking-normal)', () => {
+  // 补遗 §5.1 + 01 §3.2：5 个非零字距类保留各自令牌，其余 7 个显式为 var(--token-tracking-normal)。
+  const EXPECTED_TYPE_TRACKING = {
+    'type-display': ['--token-tracking-tight', '-0.02em'],
+    'type-page': ['--token-tracking-snug', '-0.012em'],
+    'type-section': ['--token-tracking-snug', '-0.012em'],
+    'type-card': ['--token-tracking-normal', '0em'],
+    'type-body': ['--token-tracking-normal', '0em'],
+    'type-body-dense': ['--token-tracking-normal', '0em'],
+    'type-button': ['--token-tracking-normal', '0em'],
+    'type-label': ['--token-tracking-label', '0.01em'],
+    'type-caption': ['--token-tracking-normal', '0em'],
+    'type-micro': ['--token-tracking-normal', '0em'],
+    'type-metric': ['--token-tracking-snug', '-0.012em'],
+    'type-code': ['--token-tracking-normal', '0em'],
+  };
+
+  function resolveCssVar(cssText, expression) {
+    let value = expression.trim();
+    for (let depth = 0; depth < 5; depth += 1) {
+      const m = value.match(/^var\((--[a-z0-9-]+)\)$/);
+      if (!m) return value;
+      const found = cssText.match(new RegExp(`${m[1]}:\\s*([^;]+);`));
+      expect(found, `未找到变量 ${m[1]}`).not.toBeNull();
+      value = found[1].trim();
+    }
+    return value;
+  }
+
+  it('12 个 type-* 各自显式声明规范字距（5 个非零 + 7 个 normal），不继承父级也不误归零', () => {
     const tokensCss = readFileSync(TOKENS_CSS_PATH, 'utf8');
-    const names = [
-      'type-display',
-      'type-page',
-      'type-section',
-      'type-card',
-      'type-body',
-      'type-body-dense',
-      'type-button',
-      'type-label',
-      'type-caption',
-      'type-micro',
-      'type-metric',
-      'type-code',
-    ];
+    const names = Object.keys(EXPECTED_TYPE_TRACKING);
     expect(names).toHaveLength(12);
-    for (const name of names) {
+    for (const [name, [varName, literal]] of Object.entries(EXPECTED_TYPE_TRACKING)) {
       const start = tokensCss.indexOf(`@utility ${name} {`);
       expect(start, name).toBeGreaterThanOrEqual(0);
       const block = tokensCss.slice(start, tokensCss.indexOf('}', start));
-      expect(block, `${name} 缺显式 letter-spacing`).toContain(
-        'letter-spacing: var(--token-tracking-normal);',
-      );
+      expect(block, `${name} 字距声明`).toContain(`letter-spacing: var(${varName});`);
+      const lsMatches = block.match(/letter-spacing\s*:/g) ?? [];
+      expect(lsMatches, `${name} letter-spacing 必须恰好声明一次`).toHaveLength(1);
+      expect(resolveCssVar(tokensCss, `var(${varName})`)).toBe(literal);
     }
+  });
+
+  it('type-page 编译产物计算字距为 -0.012em，且保持 24px 字号与 650 字重（拍板第 3 项）', async () => {
+    const compiler = await compile(
+      readFileSync(TOKENS_CSS_PATH, 'utf8') + '\n@import "tailwindcss";\n',
+      { base: join(WEB_ROOT, 'src/styles'), loadStylesheet },
+    );
+    const names = Object.keys(EXPECTED_TYPE_TRACKING);
+    const compiled = compiler.build(names);
+    const { rules } = parseRules(compiled);
+    const byClass = (selector) => rules.find((r) => r.selector === selector && r.media.length === 0);
+    const prop = (rule, propName) => {
+      const m = rule.body.match(new RegExp(`(?:^|[;\\s])${propName}:\\s*([^;]+);`));
+      expect(m, `${rule.selector} 缺 ${propName}`).not.toBeNull();
+      return m[1].trim();
+    };
+
+    for (const [name, [, literal]] of Object.entries(EXPECTED_TYPE_TRACKING)) {
+      const rule = byClass(`.${name}`);
+      expect(rule, `编译产物缺 .${name}`).toBeDefined();
+      expect(resolveCssVar(compiled, prop(rule, 'letter-spacing'))).toBe(literal);
+    }
+
+    const page = byClass('.type-page');
+    expect(resolveCssVar(compiled, prop(page, 'letter-spacing'))).toBe('-0.012em');
+    expect(resolveCssVar(compiled, prop(page, 'font-size'))).toBe('24px');
+    expect(resolveCssVar(compiled, prop(page, 'line-height'))).toBe('32px');
+    expect(resolveCssVar(compiled, prop(page, 'font-weight'))).toBe('650');
   });
 
   it('global.css 含 .icon-indicator 与 .anim-enter/.anim-fade 及四组 keyframes，closed 无位移回跳', () => {
