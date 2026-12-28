@@ -39,10 +39,11 @@ function FormField<TFieldValues extends FieldValues, TName extends FieldPath<TFi
 function useFormField() {
   const fieldContext = useContext(FormFieldContext);
   const itemContext = useContext(FormItemContext);
-  const { getFieldState } = useFormContext();
-  if (!fieldContext || !itemContext) {
+  const form = useFormContext();
+  if (!fieldContext || !itemContext || !form) {
     throw new Error('useFormField 必须在 <FormField> 与 <FormItem> 内使用');
   }
+  const { getFieldState } = form;
   const formState = useFormState({ name: fieldContext.name });
   const fieldState = getFieldState(fieldContext.name, formState);
   const { id } = itemContext;

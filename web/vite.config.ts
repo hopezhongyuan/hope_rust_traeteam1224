@@ -74,6 +74,19 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx,mjs}'],
       setupFiles: ['tests/setup.ts'],
+      coverage: {
+        provider: 'v8',
+        include: ['src/**', 'scripts/**'],
+        exclude: [
+          // 纯类型声明（.d.ts），无运行时可执行代码。
+          'src/generated/**',
+          // 三端 createRoot 引导：装载副作用只能由浏览器预览验证，jsdom 断言无意义。
+          'src/entries/**',
+          // 样式为生成产物/静态样式，其正确性由 gen:check、tailwind-compile 与对比度测试验证。
+          '**/*.css',
+        ],
+        reporter: ['text', 'json-summary'],
+      },
     },
   };
 });
