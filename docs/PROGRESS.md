@@ -193,3 +193,38 @@
 - 门禁：`bash ops/ci/web-check.sh` exit 0（`web-check: ALL GATES PASSED`；Vitest 10 文件 / 106 用例；gen:check、typecheck、lint、build 通过；cargo fmt/clippy 通过；`cargo test --workspace --locked` 130 通过 = mall 单元 76 + migrate 14 + skeleton 9 + verify 28 + 三个 crate 各 1；`check-embedded` 11 文件）。
 - 未验证项与风险：部署侧口令注入与 `pg_hba` 策略不在本轮范围（部署任务）；“同一 role/member、另一 grantor 的重复行”在 PG 17.12 无法用 `GRANT` 构造（实测只发 NOTICE、不新增行），该路径仅由单元测试覆盖；GitHub Actions 未在沙箱真跑。
 - 待签核：独立 DBA 复核 + Security-01/Security-02 + QA 对同一 SHA 签核（本人不自签）。
+
+## I1-02 修订：Security-01 BLOCKED 整改（2026-12-28，DBA-01）
+
+- 候选 `0b3948f` 被 Security-01 判 **BLOCKED**（H-01 高危 / M-01 中危 / L-01 低危），本轮在同一分支追加提交整改，未改写历史。
+- **H-01**：`mall_app` 已存在时 fail-closed 逐项校验——`rolcanlogin=true`；`rolsuper/rolbypassrls/rolcreaterole/rolcreatedb/rolreplication`
+  全 false；`rolinherit=true`；`rolconnlimit=-1`；`rolvaliduntil IS NULL`；角色设置（含按库 `pg_db_role_setting`）为空；
+  `rolpassword IS NULL`。实测口令只有 `pg_authid`/`pg_shadow` 可读（非超级用户 permission denied，`pg_roles`/`pg_user` 口令列恒为
+  `'********'`），因此预存在角色必须由能读 `pg_authid` 的执行者校验，否则直接失败；`CREATE ROLE` 显式 `PASSWORD NULL`。
+  外部 `CREATEROLE` 抢注（带口令 + 自持 ADMIN）不再被采纳。
+- **M-01**：授予前先校验 `mall_app` 已持有的成员关系必须已符合（7 个业务角色、`admin=false/inherit=false/set=true`、
+  grantor 为执行者或初始超级用户），多 grantor 残留 `admin/inherit=true` 行一律 `RAISE`；授予后断言恰好 7 条且逐条符合，
+  并断言 `rolpassword IS NULL`；不再"修复"被篡改状态（篡改后重放必须失败且零变更）。
+- **L-01**：`NOINHERIT` / `CONNLIMIT` / `VALID UNTIL` / `rolconfig`（含按库）不再静默透传，一律失败回滚、不写版本行。
+- **grantor 口径（实测修正）**：PG 17 中超级用户在无 ADMIN option 时授予，记录的 grantor 是**初始超级用户（OID 10）**；
+  非超级用户持 ADMIN option 时记录执行者本人。迁移的期望值据此接受"执行者或初始超级用户"，其它 grantor 一律拒绝。
+- **需求 2 的实现口径**：以 `mall_app` 为 `roleid` 的行，除初始超级用户外只允许 PostgreSQL 在 `CREATE ROLE` 时自动授予创建者的那一行
+  （`member=本次迁移执行者`、`grantor=初始超级用户`、`admin=true/inherit=false/set=false`）——这是保留"低权限 CREATEROLE 执行者"
+  路径与 `mall verify` N-3 所必需的最小例外，已在迁移注释与交付报告中显式标注，待 Security-01 复核；其余任何持有者一律拒绝。
+- **L-03 / L-04** 写入 README 与新增 `ops/deploy/README.md`：`pg_hba` 中 `mall_app` 的 scram 规则必须排在所有 `all` 规则之前且
+  不得用 `trust`；单一连接角色可切全部 7 个角色，业务侧必须按已认证身份固定映射角色（`mall_command` 仅用于受控协调事务）。
+- 测试：新增 5 个 fail-closed 集成测试（抢注持 ADMIN、预存在口令、预存在额外成员关系、属性漂移 4 子例 + 按库 rolconfig、多 grantor 残留），
+  重放测试改为"篡改后必须失败且零变更"；保住"登记 0002 后重跑 up to date"与"直接重放两次零变更"两条幂等路径；
+  **未放宽 `mall verify` 比对、未删除任何负向断言**。
+- 真库验证（隔离 PG 17.12，逐场景独立集群、私有 socket、关闭 TCP、合成数据）：13 场景 / 88 项检查全通过——
+  抢注、预存在口令、额外成员关系、`NOINHERIT`、`CONNLIMIT 5`、`VALID UNTIL`、`rolconfig`、按库 `rolconfig`、多 grantor 残留
+  全部 `mall migrate` exit 1 + 无 0002 版本行 + 成员关系行数不变 + 抢注者 ADMIN 行未被改动；正向对照（干净且无人持有 ADMIN 的
+  预存在 `mall_app`）exit 0 且 7 条；低权限执行者 + 预存在 `mall_app` exit 1（无法读 `pg_authid`）；低权限执行者全新库 exit 0、
+  8 条自动成员关系、verify exit 0；非 bootstrap 超级用户执行者 exit 0、verify exit 0。另：正向/幂等集群验证二次 migrate up to date、
+  直接重放两次零变更、篡改后重放失败（psql exit 3）且状态与版本行不变。
+- 门禁：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings` 通过；
+  `cargo test --workspace --locked` exit 0（135 通过 = mall 单元 76 + migrate 19 + skeleton 9 + verify 28 + 三个 crate 各 1）；
+  `bash ops/ci/web-check.sh` exit 0（`web-check: ALL GATES PASSED`）；`bash ops/ci/check-baseline.sh` exit 0。
+- 未验证项与风险：部署侧口令注入与 `pg_hba` 顺序需按 `ops/deploy/README.md` 落地并由部署任务验证；"干净且无人持有 ADMIN 的预存在
+  `mall_app`"会被采纳（无人持有 ADMIN、无口令即无法被外部主体使用，已按 fail-closed 逐项校验）；GitHub Actions 未在沙箱真跑。
+- 待签核：独立 DBA 复核 + Security-01/Security-02 + QA 对新 SHA 重新四方签核（本人不自签）。

@@ -392,7 +392,7 @@ fn baseline_migration_applies_and_second_run_changes_nothing() {
 }
 
 #[test]
-fn replaying_0002_is_idempotent_and_converges_tampered_options() {
+fn replaying_0002_is_idempotent_and_fails_closed_on_tampering() {
     let cluster = Cluster::start("replay-0002");
     let migrations = repo_root().join("db/migrations");
     let applied = cluster.mall(&["migrate"], &migrations);
@@ -412,29 +412,264 @@ fn replaying_0002_is_idempotent_and_converges_tampered_options() {
     let before = cluster.scalar(state);
     assert!(before.starts_with("7|"), "state: {before}");
 
-    let replay = cluster.psql_file(&migrations.join("0002_app_role_memberships.sql"));
-    assert_eq!(
-        replay.status.code(),
-        Some(0),
-        "重放 0002 必须成功: {}",
-        String::from_utf8_lossy(&replay.stderr)
-    );
-    assert_eq!(cluster.scalar(state), before, "重放必须零变更");
+    // 幂等路径：直接重放两次必须成功且零变更。
+    for round in 1..=2 {
+        let replay = cluster.psql_file(&migrations.join("0002_app_role_memberships.sql"));
+        assert_eq!(
+            replay.status.code(),
+            Some(0),
+            "第 {round} 次重放必须成功: {}",
+            String::from_utf8_lossy(&replay.stderr)
+        );
+        assert_eq!(cluster.scalar(state), before, "第 {round} 次重放必须零变更");
+    }
 
-    // 选项被篡改后重放：收敛回 admin=false / inherit=false / set=true，且不产生重复行。
+    // 选项被篡改后重放：不再"修复"，必须失败并整事务回滚（状态保持篡改后的样子）。
     cluster.psql(
         DB,
         "GRANT mall_jobs TO mall_app WITH ADMIN TRUE, INHERIT TRUE, SET FALSE",
     );
-    assert_ne!(cluster.scalar(state), before, "篡改必须先改变状态");
+    let tampered = cluster.scalar(state);
+    assert_ne!(tampered, before, "篡改必须先改变状态");
     let replay = cluster.psql_file(&migrations.join("0002_app_role_memberships.sql"));
-    assert_eq!(
+    assert_ne!(
         replay.status.code(),
         Some(0),
-        "重放 0002 必须成功: {}",
-        String::from_utf8_lossy(&replay.stderr)
+        "篡改后重放必须失败: {}",
+        String::from_utf8_lossy(&replay.stdout)
     );
-    assert_eq!(cluster.scalar(state), before, "重放必须收敛回基线状态");
+    assert_eq!(
+        cluster.scalar(state),
+        tampered,
+        "失败重放必须零变更（整事务回滚，不得修复或新增行）"
+    );
+}
+
+/// 只含 0001 的迁移目录：用于在 0002 之前构造"预存在 mall_app"的攻击/漂移状态。
+fn baseline_only_migrations(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("mall-i1-02-{tag}"));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("create baseline-only dir");
+    fs::copy(
+        repo_root().join("db/migrations/0001_baseline_v1_3.sql"),
+        dir.join("0001_baseline_v1_3.sql"),
+    )
+    .expect("copy 0001");
+    dir
+}
+
+/// 0002 被拒绝后的回滚断言：exit 1、无 0002 版本行、mall_app 的成员关系行数不变。
+fn assert_0002_rejected(
+    cluster: &Cluster,
+    label: &str,
+    out: &std::process::Output,
+    expected_member_rows: &str,
+) {
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{label}: mall migrate 必须 exit 1，stderr: {}",
+        stderr_of(out)
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM mall_meta.schema_migrations WHERE version = '0002_app_role_memberships'"
+        ),
+        "0",
+        "{label}: 失败迁移不得写版本行"
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am JOIN pg_roles mr ON mr.oid = am.member \
+             WHERE mr.rolname = 'mall_app'"
+        ),
+        expected_member_rows,
+        "{label}: 失败迁移不得新增或修改 mall_app 的成员关系"
+    );
+}
+
+#[test]
+fn migration_0002_rejects_app_role_precreated_by_external_createrole() {
+    let cluster = Cluster::start("0002-hijack");
+    let baseline_only = baseline_only_migrations("hijack");
+    let applied = cluster.mall(&["migrate"], &baseline_only);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "0001 必须先落地: {}",
+        stderr_of(&applied)
+    );
+
+    // 外部 CREATEROLE 主体抢注 mall_app（带口令），并因 CREATE ROLE 自动持有 ADMIN。
+    cluster.psql(DB, "CREATE ROLE outsider LOGIN CREATEROLE");
+    cluster.psql(
+        DB,
+        "SET ROLE outsider; CREATE ROLE mall_app LOGIN PASSWORD 'attacker'; RESET ROLE",
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am JOIN pg_roles gr ON gr.oid = am.roleid \
+             JOIN pg_roles mr ON mr.oid = am.member \
+             WHERE gr.rolname = 'mall_app' AND mr.rolname = 'outsider' AND am.admin_option"
+        ),
+        "1",
+        "外部主体必须确实持有 mall_app 的 ADMIN"
+    );
+
+    let out = cluster.mall(&["migrate"], &repo_root().join("db/migrations"));
+    assert_0002_rejected(&cluster, "外部 CREATEROLE 抢注", &out, "0");
+    let err = stderr_of(&out);
+    assert!(err.contains("mall_app"), "stderr: {err}");
+}
+
+#[test]
+fn migration_0002_rejects_preexisting_app_role_with_password() {
+    let cluster = Cluster::start("0002-password");
+    let baseline_only = baseline_only_migrations("password");
+    let applied = cluster.mall(&["migrate"], &baseline_only);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "0001 必须先落地: {}",
+        stderr_of(&applied)
+    );
+
+    // 属性全部干净、但已带非 NULL 口令：必须拒绝（口令不在 verify 比对范围内）。
+    cluster.psql(
+        DB,
+        "CREATE ROLE mall_app LOGIN PASSWORD 'preexisting' NOSUPERUSER NOCREATEDB NOCREATEROLE \
+         NOREPLICATION NOBYPASSRLS INHERIT CONNECTION LIMIT -1",
+    );
+    let out = cluster.mall(&["migrate"], &repo_root().join("db/migrations"));
+    assert_0002_rejected(&cluster, "预存在非 NULL 口令", &out, "0");
+    let err = stderr_of(&out);
+    assert!(err.contains("password"), "stderr: {err}");
+}
+
+#[test]
+fn migration_0002_rejects_preexisting_extra_membership() {
+    let cluster = Cluster::start("0002-extra-member");
+    let baseline_only = baseline_only_migrations("extra-member");
+    let applied = cluster.mall(&["migrate"], &baseline_only);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "0001 必须先落地: {}",
+        stderr_of(&applied)
+    );
+
+    // 干净的 mall_app，但已持有 7 个业务角色之外的成员关系。
+    cluster.psql(
+        DB,
+        "CREATE ROLE mall_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
+         NOBYPASSRLS INHERIT CONNECTION LIMIT -1",
+    );
+    cluster.psql(DB, "CREATE ROLE zz_extra NOLOGIN");
+    cluster.psql(
+        DB,
+        "GRANT zz_extra TO mall_app WITH ADMIN FALSE, INHERIT FALSE, SET TRUE",
+    );
+
+    let out = cluster.mall(&["migrate"], &repo_root().join("db/migrations"));
+    assert_0002_rejected(&cluster, "预存在额外成员关系", &out, "1");
+}
+
+#[test]
+fn migration_0002_rejects_preexisting_attribute_drift() {
+    let cluster = Cluster::start("0002-drift");
+    let baseline_only = baseline_only_migrations("drift");
+    let applied = cluster.mall(&["migrate"], &baseline_only);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "0001 必须先落地: {}",
+        stderr_of(&applied)
+    );
+
+    let clean = "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT \
+                 CONNECTION LIMIT -1";
+    for (label, ddl) in [
+        (
+            "NOINHERIT",
+            "CREATE ROLE mall_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
+             NOBYPASSRLS NOINHERIT CONNECTION LIMIT -1"
+                .to_owned(),
+        ),
+        (
+            "CONNLIMIT 5",
+            "CREATE ROLE mall_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
+             NOBYPASSRLS INHERIT CONNECTION LIMIT 5"
+                .to_owned(),
+        ),
+        (
+            "VALID UNTIL",
+            format!("CREATE ROLE mall_app LOGIN {clean} VALID UNTIL '2030-01-01'"),
+        ),
+        (
+            "rolconfig",
+            format!(
+                "CREATE ROLE mall_app LOGIN {clean}; ALTER ROLE mall_app SET search_path = mall"
+            ),
+        ),
+        (
+            "按库 rolconfig",
+            format!(
+                "CREATE ROLE mall_app LOGIN {clean}; \
+                 ALTER ROLE mall_app IN DATABASE {DB} SET search_path = mall"
+            ),
+        ),
+    ] {
+        cluster.psql(DB, &ddl);
+        let out = cluster.mall(&["migrate"], &repo_root().join("db/migrations"));
+        assert_0002_rejected(&cluster, label, &out, "0");
+        cluster.psql(DB, "DROP ROLE mall_app");
+    }
+}
+
+#[test]
+fn migration_0002_rejects_multi_grantor_membership_rows() {
+    let cluster = Cluster::start("0002-multi-grantor");
+    let baseline_only = baseline_only_migrations("multi-grantor");
+    let applied = cluster.mall(&["migrate"], &baseline_only);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "0001 必须先落地: {}",
+        stderr_of(&applied)
+    );
+
+    // 干净的 mall_app + 另一 grantor（非超级用户 CREATEROLE，持 mall_buyer 的 ADMIN）残留的
+    // admin=true / inherit=true 行：PG 权限取并集，mall_app 不 SET ROLE 即可读全表。
+    cluster.psql(
+        DB,
+        "CREATE ROLE mall_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
+         NOBYPASSRLS INHERIT CONNECTION LIMIT -1",
+    );
+    cluster.psql(DB, "CREATE ROLE zz_second_grantor LOGIN CREATEROLE");
+    cluster.psql(
+        DB,
+        "GRANT mall_buyer TO zz_second_grantor WITH ADMIN TRUE, INHERIT FALSE, SET TRUE",
+    );
+    cluster.psql(
+        DB,
+        "SET ROLE zz_second_grantor; GRANT mall_buyer TO mall_app WITH ADMIN TRUE, INHERIT TRUE, \
+         SET TRUE; RESET ROLE",
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am JOIN pg_roles gr ON gr.oid = am.roleid \
+             JOIN pg_roles mr ON mr.oid = am.member JOIN pg_roles gor ON gor.oid = am.grantor \
+             WHERE mr.rolname = 'mall_app' AND gor.rolname = 'zz_second_grantor' \
+               AND am.admin_option AND am.inherit_option"
+        ),
+        "1",
+        "另一 grantor 的残留行必须确实存在"
+    );
+
+    let out = cluster.mall(&["migrate"], &repo_root().join("db/migrations"));
+    assert_0002_rejected(&cluster, "多 grantor 残留行", &out, "1");
+    let err = stderr_of(&out);
+    assert!(err.contains("mall_buyer"), "stderr: {err}");
 }
 
 #[test]

@@ -111,9 +111,9 @@ v4 比对规则（DBA-01 N-1/N-2/N-3/N-4）：
 
 - **问题**：0001 的 7 个业务角色都是 NOLOGIN，且 PostgreSQL 17 在 `CREATE ROLE` 时授予创建者的自动成员关系是
   `inherit_option=false`、`set_option=false`——应用连接角色既不能继承权限也无法 `SET ROLE`，RLS 无法按业务角色生效。
-- **连接角色**：由 0002 创建 `mall_app`（`LOGIN`、`NOSUPERUSER/NOCREATEDB/NOCREATEROLE/NOREPLICATION/NOBYPASSRLS`、
-  无口令），不依赖部署侧提供角色（否则 `mall verify` 的目录基线无法确定）。**口令只能由部署侧从受控密钥服务注入**
-  （scram-sha-256），迁移与仓库不含任何口令；`pg_hba` 不得对 `mall_app` 使用 `trust`。
+- **连接角色**：由 0002 创建 `mall_app`（`LOGIN PASSWORD NULL`、`NOSUPERUSER/NOCREATEDB/NOCREATEROLE/NOREPLICATION/
+  NOBYPASSRLS`、`INHERIT`、`CONNECTION LIMIT -1`、无 `VALID UNTIL`、无角色设置），不依赖部署侧提供角色（否则 `mall verify`
+  的目录基线无法确定）。**口令只能由部署侧从受控密钥服务注入**（scram-sha-256），迁移与仓库不含任何口令。
 - **成员关系**：7 条 `mall_* → mall_app`，选项统一 `admin_option=false`、`inherit_option=false`、`set_option=true`。
   - `SET TRUE`（必需）：应用在事务内 `SET LOCAL ROLE <业务角色>` 后 `current_user` 即该角色，`TO <业务角色>` 的
     RLS 策略与表/列授权按该角色生效；未 `SET ROLE` 时 `mall_app` 自身没有任何 `mall` 权限，误用即
@@ -121,9 +121,20 @@ v4 比对规则（DBA-01 N-1/N-2/N-3/N-4）：
   - `INHERIT FALSE`（必需）：若为 TRUE，不 `SET ROLE` 即取得 7 个角色的权限并集，且所有 `TO <业务角色>` 的策略取并集——
     其中 `mall_command` 的 `coordinated` 策略 `USING(true)` 会让 70 张表全部行可见（PG 17.12 实测），RLS 形同虚设。
   - `ADMIN FALSE`：应用连接角色不得把业务角色再授予他人。`mall_app` 不直接持有任何 `mall` 对象权限。
-- **幂等**：角色不存在才创建；已存在则校验安全属性（必须 `LOGIN` 且非 `SUPERUSER/BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION`），
-  不符立即失败，绝不向越权角色发放业务角色成员关系；`GRANT` 重复执行只更新既有成员关系的选项（实测收敛回
-  `false/false/true`），不产生重复行。脚本不含事务语句，事务与版本行由迁移器统一包裹。
+- **fail-closed（Security-01 H-01 / M-01 / L-01 整改）**：`mall_app` 已存在时逐项校验，任何一项不符即 `RAISE EXCEPTION`、
+  整事务回滚、不写版本行——`rolcanlogin=true`；`rolsuper/rolbypassrls/rolcreaterole/rolcreatedb/rolreplication` 全 false；
+  `rolinherit=true`；`rolconnlimit=-1`；`rolvaliduntil IS NULL`；角色设置（含按库设置）为空；`rolpassword IS NULL`
+  （口令只有 `pg_authid` 可读，因此预存在角色必须由能读 `pg_authid` 的执行者校验，否则直接失败）。同时校验
+  “谁持有 `mall_app`”（`roleid=mall_app`）：除初始超级用户（OID 10）外只允许 PostgreSQL 自动授予创建者的那一行
+  （`member=本次迁移执行者`、`grantor=初始超级用户`、`admin=true/inherit=false/set=false`），外部 `CREATEROLE` 抢注并持
+  ADMIN 一律拒绝；并校验 `mall_app` 已持有的成员关系必须已符合（7 个业务角色、`grantor=本次迁移执行者`、
+  `admin=false/inherit=false/set=true`），多余行、多 grantor 残留行、选项不符一律拒绝，授予后断言恰好 7 条且口令为空。
+  幂等路径保持：登记 0002 后重跑 `mall migrate` 为 up to date；同一执行者直接重放 0002 零变更；被篡改的状态不再“修复”而是失败回滚。
+- **L-03（`pg_hba` 规则顺序）**：`mall_app` 的 `scram-sha-256` 规则必须排在所有 `all` 规则**之前**，且不得对 `mall_app`
+  使用 `trust`/`password`/`md5`；否则先匹配到的宽松规则会让口令校验形同虚设。部署步骤见 [ops/deploy/README.md](ops/deploy/README.md)。
+- **L-04（单一连接角色可切全部 7 个角色）**：`mall_app` 拥有 7 个角色的 `SET` 选项，因此**业务侧必须按已认证身份固定映射角色**
+  （买家会话只能 `SET LOCAL ROLE mall_buyer`、商家只能 `mall_supplier`、平台后台只能 `mall_admin` 等），不得由请求参数或
+  客户端可控字段决定角色；`mall_command` 仅用于受控的协调事务，不得作为普通请求的默认角色。
 - **verify 基线变化**：角色 8 → 9、成员关系 0 → 7；`role/member` 与三个选项逐条严格比对，grantor 只允许“基线 grantor=基线属主
   且 live grantor 为合法环境角色”这一种差异，多余、缺失、选项被改一律 exit 3。
 
