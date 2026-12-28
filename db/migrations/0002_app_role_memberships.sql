@@ -34,8 +34,9 @@
 --    执行者（超级用户）校验，否则直接失败——绝不向无法证明干净的角色发放业务角色。
 -- B) 以 mall_app 为 roleid 的成员关系（谁持有 mall_app）：只允许 PostgreSQL 在 CREATE ROLE 时自动授予
 --    创建者的那一行，且必须精确为 member=本次迁移执行者、grantor=初始超级用户（OID 10）、
---    admin_option=true、inherit_option=false、set_option=false；外部 CREATEROLE 抢注并持 ADMIN、
---    任何其它持有者（包括初始超级用户本人被显式授予的 ADMIN / INHERIT / SET 行）一律失败。
+--    admin_option=true、inherit_option=false、set_option=false，并且**执行者不得是初始超级用户**
+--    （初始超管执行 CREATE ROLE 产生 0 条持有者行，因此其执行时任何持有者行——包括显式自授的 t/f/f——
+--    都必须拒绝，QA-01 D-01）；外部 CREATEROLE 抢注并持 ADMIN、任何其它持有者同样一律失败。
 -- C) 以 mall_app 为 member 的成员关系：授予前先校验既有行必须已符合
 --    （role 属于 7 个业务角色、admin=false、inherit=false、set=true；grantor 为本次迁移执行者或
 --    初始超级用户 OID 10——PG 17 实测：超级用户在无 ADMIN option 时授予，记录的 grantor 是初始超级用户；
@@ -106,7 +107,9 @@ BEGIN
     END IF;
   END IF;
 
-  -- B) 谁持有 mall_app（roleid = mall_app）：只允许 PG 在 CREATE ROLE 时自动授予创建者的那一行。
+  -- B) 谁持有 mall_app（roleid = mall_app）：只允许 PG 在 CREATE ROLE 时自动授予创建者的那一行，
+  --    且仅当本次迁移执行者不是初始超级用户（初始超管执行 CREATE ROLE 产生 0 条持有者行，故其执行时
+  --    不得放行任何持有者行，包括显式自授的 t/f/f 形态——QA-01 D-01）。
   FOR v_row IN
     SELECT mr.rolname AS member_name,
            gor.rolname AS grantor_name,
@@ -120,7 +123,8 @@ BEGIN
       JOIN pg_catalog.pg_roles gor ON gor.oid = am.grantor
      WHERE am.roleid = v_oid
   LOOP
-    IF v_row.member_oid = v_executor
+    IF v_executor <> v_bootstrap
+       AND v_row.member_oid = v_executor
        AND v_row.grantor_oid = v_bootstrap
        AND v_row.admin_option
        AND NOT v_row.inherit_option

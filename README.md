@@ -126,8 +126,9 @@ v4 比对规则（DBA-01 N-1/N-2/N-3/N-4）：
   `rolinherit=true`；`rolconnlimit=-1`；`rolvaliduntil IS NULL`；角色设置（含按库设置）为空；`rolpassword IS NULL`
   （口令只有 `pg_authid` 可读，因此预存在角色必须由能读 `pg_authid` 的执行者校验，否则直接失败）。同时校验
   “谁持有 `mall_app`”（`roleid=mall_app`）：**只允许 PostgreSQL 在 `CREATE ROLE` 时自动授予创建者的那一行**
-  （`member=本次迁移执行者`、`grantor=初始超级用户`、`admin=true/inherit=false/set=false`），其余任何持有者——包括
-  外部 `CREATEROLE` 抢注并持 ADMIN、以及**初始超级用户本人被显式 `GRANT mall_app TO <超管>` 的任何行**——一律拒绝；
+  （`member=本次迁移执行者`、`grantor=初始超级用户`、`admin=true/inherit=false/set=false`，且**执行者不得是初始超级用户**——
+  初始超管执行 `CREATE ROLE` 产生 0 条持有者行，故其执行时不得放行任何持有者行，含显式自授的 `t/f/f`，QA-01 D-01），
+  其余任何持有者——包括外部 `CREATEROLE` 抢注并持 ADMIN、以及**初始超级用户本人被显式 `GRANT mall_app TO <超管>` 的任何行**——一律拒绝；
   并校验 `mall_app` 已持有的成员关系必须已符合（7 个业务角色、`admin=false/inherit=false/set=true`、
   grantor 为本次迁移执行者或初始超级用户），多余行、多 grantor 残留行、选项不符一律拒绝，授予后断言恰好 7 条且口令为空。
   幂等路径保持：登记 0002 后重跑 `mall migrate` 为 up to date；同一执行者直接重放 0002 零变更（**仅在口令注入之前**；

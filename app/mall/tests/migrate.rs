@@ -705,6 +705,8 @@ fn migration_0002_rejects_membership_held_by_initial_superuser() {
     for (label, options) in [
         ("M1 admin=true", "ADMIN TRUE, INHERIT FALSE, SET FALSE"),
         ("M2 inherit=true", "ADMIN FALSE, INHERIT TRUE, SET TRUE"),
+        ("M3 admin+set", "ADMIN TRUE, INHERIT FALSE, SET TRUE"),
+        ("M4 set only", "ADMIN FALSE, INHERIT FALSE, SET TRUE"),
     ] {
         cluster.psql(DB, clean);
         cluster.psql(DB, &format!("GRANT mall_app TO {owner} WITH {options}"));
@@ -741,6 +743,111 @@ fn migration_0002_rejects_membership_held_by_initial_superuser() {
         cluster.psql(DB, &format!("REVOKE mall_app FROM {owner}"));
         cluster.psql(DB, "DROP ROLE mall_app");
     }
+}
+
+/// QA-01 D-01 回归：初始超级用户本人被显式自授 `mall_app` 的持有行，且由**初始超级用户本人**执行迁移时
+/// 也必须 fail-closed。依据：PG 17 下初始超管执行 `CREATE ROLE` 产生的 `mall_app` 持有者行是 0 条，
+/// 因此其执行迁移时不存在任何合法理由放行持有者行（显式自授的 `t/f/f` 与创建者自动行形态相同，
+/// 只能靠"执行者不是初始超管"排除）。低权限 CREATEROLE 创建者的自动行仍须放行。
+#[test]
+fn migration_0002_rejects_self_granted_holder_when_initial_superuser_executes() {
+    let cluster = Cluster::start("0002-self-holder");
+    let baseline_only = baseline_only_migrations("self-holder");
+    let applied = cluster.mall(&["migrate"], &baseline_only);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "0001 必须先落地: {}",
+        stderr_of(&applied)
+    );
+
+    let owner = cluster.user.clone();
+    let clean = "CREATE ROLE mall_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
+                 NOBYPASSRLS INHERIT CONNECTION LIMIT -1";
+    let snapshot = "SELECT (SELECT count(*) FROM pg_roles) || '|' || \
+        (SELECT coalesce(string_agg(gr.rolname || '->' || mr.rolname || ':' || gor.rolname || ':' \
+            || am.admin_option || am.inherit_option || am.set_option, ',' \
+            ORDER BY gr.rolname, mr.rolname, gor.rolname), '') \
+          FROM pg_auth_members am JOIN pg_roles gr ON gr.oid = am.roleid \
+          JOIN pg_roles mr ON mr.oid = am.member JOIN pg_roles gor ON gor.oid = am.grantor) || '|' || \
+        (SELECT count(*) FROM mall_meta.schema_migrations)";
+
+    for (label, options) in [
+        ("D1 admin=true", "ADMIN TRUE, INHERIT FALSE, SET FALSE"),
+        ("D2 inherit=true", "ADMIN FALSE, INHERIT TRUE, SET TRUE"),
+        ("D3 admin+set", "ADMIN TRUE, INHERIT FALSE, SET TRUE"),
+        ("D4 set only", "ADMIN FALSE, INHERIT FALSE, SET TRUE"),
+    ] {
+        cluster.psql(DB, clean);
+        cluster.psql(DB, &format!("GRANT mall_app TO {owner} WITH {options}"));
+        assert_eq!(
+            cluster.scalar(&format!(
+                "SELECT count(*) FROM pg_auth_members am JOIN pg_roles gr ON gr.oid = am.roleid \
+                 JOIN pg_roles mr ON mr.oid = am.member \
+                 WHERE gr.rolname = 'mall_app' AND mr.rolname = '{owner}'"
+            )),
+            "1",
+            "{label}: 初始超级用户自授持有行必须确实存在"
+        );
+
+        let before = cluster.scalar(snapshot);
+        let out = cluster.mall(&["migrate"], &repo_root().join("db/migrations"));
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{label}: 初始超管本人执行也必须 exit 1，stderr: {}",
+            stderr_of(&out)
+        );
+        assert_eq!(
+            cluster.scalar(snapshot),
+            before,
+            "{label}: 失败迁移必须快照零变化（无 0002 版本行、无新增或被修改的成员关系）"
+        );
+        let err = stderr_of(&out);
+        assert!(err.contains("mall_app"), "{label}: stderr: {err}");
+
+        cluster.psql(DB, &format!("REVOKE mall_app FROM {owner}"));
+        cluster.psql(DB, "DROP ROLE mall_app");
+    }
+
+    // 正向必须保持：干净且无人持有的预存在 mall_app 由初始超管执行 → 采纳并建立 7 条成员关系，
+    // 且不得出现任何持有者行；登记后重跑为 up to date。
+    cluster.psql(DB, clean);
+    let out = cluster.mall(&["migrate"], &repo_root().join("db/migrations"));
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "干净预存在必须被采纳: {}",
+        stderr_of(&out)
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am JOIN pg_roles mr ON mr.oid = am.member \
+             WHERE mr.rolname = 'mall_app'"
+        ),
+        "7",
+        "必须建立 7 条成员关系"
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am JOIN pg_roles gr ON gr.oid = am.roleid \
+             WHERE gr.rolname = 'mall_app'"
+        ),
+        "0",
+        "初始超管执行时不得出现任何 mall_app 持有者行"
+    );
+    let again = cluster.mall(&["migrate"], &repo_root().join("db/migrations"));
+    assert_eq!(
+        again.status.code(),
+        Some(0),
+        "登记后重跑必须成功: {}",
+        stderr_of(&again)
+    );
+    assert_eq!(
+        cluster.scalar("SELECT count(*) FROM mall_meta.schema_migrations"),
+        "2",
+        "版本行必须保持 2 条（0001 + 0002）"
+    );
 }
 
 #[test]
