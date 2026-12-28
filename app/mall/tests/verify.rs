@@ -27,6 +27,15 @@ fn current_user() -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
+/// 从目录基线读取基线属主角色名（预期输出中的 owner 名称以此为准）。
+fn expected_baseline_owner() -> String {
+    let path = repo_root().join("db/verify/expected_catalog.txt");
+    let text = fs::read_to_string(&path).expect("read expected catalog");
+    text.lines()
+        .find_map(|line| line.strip_prefix("schema\tmall\t").map(str::to_owned))
+        .expect("schema mall owner in expected catalog")
+}
+
 fn tool(name: &str, args: &[&str]) -> Output {
     Command::new(name)
         .args(args)
@@ -157,12 +166,43 @@ impl Cluster {
             .expect("run mall")
     }
 
+    /// 动态读取当前库中 mall.audit 的真实属主（即迁移执行者角色）。
+    fn owner(&self) -> String {
+        self.scalar(
+            "SELECT tableowner FROM pg_tables WHERE schemaname='mall' AND tablename='audit'",
+        )
+    }
+
+    fn ensure_superuser_role(&self, role: &str) {
+        if role == self.user {
+            return;
+        }
+        let escaped = role.replace('\'', "''");
+        let exists = self.scalar(&format!(
+            "SELECT count(*) FROM pg_roles WHERE rolname = '{escaped}'"
+        ));
+        if exists == "0" {
+            let quoted = role.replace('"', "\"\"");
+            self.psql(
+                "postgres",
+                &format!(
+                    "CREATE ROLE \"{quoted}\" SUPERUSER LOGIN CREATEROLE CREATEDB REPLICATION BYPASSRLS"
+                ),
+            );
+        }
+    }
+
     fn migrate_baseline(&self) {
-        let out = self.mall(&["migrate"]);
+        self.migrate_baseline_as(&self.user);
+    }
+
+    fn migrate_baseline_as(&self, user: &str) {
+        self.ensure_superuser_role(user);
+        let out = self.mall_as(user, &["migrate"]);
         assert_eq!(
             out.status.code(),
             Some(0),
-            "migrate failed: {}",
+            "migrate as {user} failed: {}",
             String::from_utf8_lossy(&out.stderr)
         );
         assert_eq!(
@@ -360,6 +400,7 @@ fn verify_reports_mismatch_when_check_constraint_is_dropped() {
 
 #[test]
 fn verify_reports_mismatch_when_table_owner_is_changed() {
+    let baseline = expected_baseline_owner();
     let cluster = Cluster::start("owner-change");
     cluster.migrate_baseline();
     cluster.psql(DB, "ALTER TABLE mall.audit OWNER TO mall_jobs");
@@ -368,13 +409,16 @@ fn verify_reports_mismatch_when_table_owner_is_changed() {
     assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
     let stderr = stderr_of(&out);
     assert!(
-        stderr.contains("table owner changed: mall.audit: expected trae, found mall_jobs"),
+        stderr.contains(&format!(
+            "table owner changed: mall.audit: expected {baseline}, found mall_jobs"
+        )),
         "stderr: {stderr}"
     );
 }
 
 #[test]
 fn verify_reports_mismatch_when_owner_acl_is_revoked() {
+    let baseline = expected_baseline_owner();
     let cluster = Cluster::start("owner-acl-revoke");
     cluster.migrate_baseline();
     cluster.psql(
@@ -386,7 +430,9 @@ fn verify_reports_mismatch_when_owner_acl_is_revoked() {
     assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
     let stderr = stderr_of(&out);
     assert!(
-        stderr.contains("missing table grant: mall.audit SELECT to trae"),
+        stderr.contains(&format!(
+            "missing table grant: mall.audit SELECT to {baseline}"
+        )),
         "stderr: {stderr}"
     );
 }
@@ -395,6 +441,7 @@ fn verify_reports_mismatch_when_owner_acl_is_revoked() {
 fn verify_reports_mismatch_when_owner_acl_gains_grant_option() {
     let cluster = Cluster::start("owner-acl-grant-option");
     cluster.migrate_baseline();
+    let owner = cluster.owner();
     cluster.psql(
         DB,
         "DO $$ BEGIN EXECUTE format('GRANT SELECT ON mall.audit TO %I WITH GRANT OPTION', current_user); END $$",
@@ -404,7 +451,9 @@ fn verify_reports_mismatch_when_owner_acl_gains_grant_option() {
     assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
     let stderr = stderr_of(&out);
     assert!(
-        stderr.contains("unexpected table grant: mall.audit SELECT to trae WITH GRANT OPTION"),
+        stderr.contains(&format!(
+            "unexpected table grant: mall.audit SELECT to {owner} WITH GRANT OPTION"
+        )),
         "stderr: {stderr}"
     );
 }
@@ -550,9 +599,11 @@ fn verify_passes_when_tables_are_owned_by_current_migration_executor_alias() {
 
 #[test]
 fn verify_reports_mismatch_when_single_table_owner_becomes_verify_user() {
+    let baseline_owner = expected_baseline_owner();
     let cluster = Cluster::start("n1-table-owner");
     cluster.psql("postgres", "CREATE ROLE verifier SUPERUSER LOGIN");
-    cluster.migrate_baseline();
+    // 以基线属主角色迁移，隔离“单对象属主改为 verify 用户”的差异，避免跨环境属主差异淹没断言。
+    cluster.migrate_baseline_as(&baseline_owner);
     // verify 用户 ≠ 基线属主（N-3 第三形态）先通过。
     let baseline = cluster.mall_as("verifier", &["verify"]);
     assert_eq!(
@@ -567,11 +618,15 @@ fn verify_reports_mismatch_when_single_table_owner_becomes_verify_user() {
     assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
     let stderr = stderr_of(&out);
     assert!(
-        stderr.contains("table owner changed: mall.audit: expected trae, found verifier"),
+        stderr.contains(&format!(
+            "table owner changed: mall.audit: expected {baseline_owner}, found verifier"
+        )),
         "stderr: {stderr}"
     );
     assert!(
-        stderr.contains("missing table grant: mall.audit SELECT to trae"),
+        stderr.contains(&format!(
+            "missing table grant: mall.audit SELECT to {baseline_owner}"
+        )),
         "stderr: {stderr}"
     );
     assert!(
@@ -582,9 +637,10 @@ fn verify_reports_mismatch_when_single_table_owner_becomes_verify_user() {
 
 #[test]
 fn verify_reports_mismatch_when_single_function_owner_becomes_verify_user() {
+    let baseline_owner = expected_baseline_owner();
     let cluster = Cluster::start("n1-function-owner");
     cluster.psql("postgres", "CREATE ROLE verifier SUPERUSER LOGIN");
-    cluster.migrate_baseline();
+    cluster.migrate_baseline_as(&baseline_owner);
     cluster.psql(
         DB,
         "ALTER FUNCTION mall.actor(scope text) OWNER TO verifier",
@@ -594,34 +650,39 @@ fn verify_reports_mismatch_when_single_function_owner_becomes_verify_user() {
     assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
     let stderr = stderr_of(&out);
     assert!(
-        stderr.contains(
-            "function owner changed: mall.actor(scope text): expected trae, found verifier"
-        ),
+        stderr.contains(&format!(
+            "function owner changed: mall.actor(scope text): expected {baseline_owner}, found verifier"
+        )),
         "stderr: {stderr}"
     );
 }
 
 #[test]
 fn verify_reports_mismatch_when_schema_owner_becomes_verify_user() {
+    let baseline_owner = expected_baseline_owner();
     let cluster = Cluster::start("n1-schema-owner");
     cluster.psql("postgres", "CREATE ROLE verifier SUPERUSER LOGIN");
-    cluster.migrate_baseline();
+    cluster.migrate_baseline_as(&baseline_owner);
     cluster.psql(DB, "ALTER SCHEMA mall OWNER TO verifier");
 
     let out = cluster.mall_as("verifier", &["verify"]);
     assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
     let stderr = stderr_of(&out);
     assert!(
-        stderr.contains("schema owner changed: mall: expected trae, found verifier"),
+        stderr.contains(&format!(
+            "schema owner changed: mall: expected {baseline_owner}, found verifier"
+        )),
         "stderr: {stderr}"
     );
 }
 
 #[test]
 fn verify_reports_count_neutral_owner_grant_swap_to_verify_user() {
+    let baseline_owner = expected_baseline_owner();
     let cluster = Cluster::start("n1-count-neutral");
     cluster.psql("postgres", "CREATE ROLE verifier SUPERUSER LOGIN");
     cluster.migrate_baseline();
+    let owner = cluster.owner();
     let baseline = cluster.mall_as("verifier", &["verify"]);
     assert_eq!(
         baseline.status.code(),
@@ -632,7 +693,9 @@ fn verify_reports_count_neutral_owner_grant_swap_to_verify_user() {
 
     cluster.psql(
         DB,
-        "REVOKE SELECT ON mall.audit FROM trae; GRANT SELECT ON mall.audit TO verifier;",
+        &format!(
+            "REVOKE SELECT ON mall.audit FROM \"{owner}\"; GRANT SELECT ON mall.audit TO verifier;"
+        ),
     );
     // 确认表级授权总数仍为 851（计数中性），只能靠逐条 ACL 精确比对检出。
     assert_eq!(
@@ -649,7 +712,9 @@ fn verify_reports_count_neutral_owner_grant_swap_to_verify_user() {
     assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
     let stderr = stderr_of(&out);
     assert!(
-        stderr.contains("missing table grant: mall.audit SELECT to trae"),
+        stderr.contains(&format!(
+            "missing table grant: mall.audit SELECT to {baseline_owner}"
+        )),
         "stderr: {stderr}"
     );
     assert!(
@@ -770,7 +835,21 @@ fn verify_passes_for_low_privilege_createrole_executor_and_keeps_memberships_str
     cluster.psql(DB, "REVOKE mall_admin FROM mall_buyer");
 
     // 自动 7 条缺一条：不满足“恰好 7 条完整自动形态”，严格报错。
-    cluster.psql(DB, "REVOKE mall_jobs FROM lowpriv GRANTED BY trae");
+    let grantor = cluster.scalar(
+        "SELECT gr.rolname FROM pg_auth_members am \
+         JOIN pg_roles gr ON gr.oid = am.grantor \
+         JOIN pg_roles rr ON rr.oid = am.roleid \
+         JOIN pg_roles mr ON mr.oid = am.member \
+         WHERE rr.rolname = 'mall_jobs' AND mr.rolname = 'lowpriv'",
+    );
+    assert!(
+        !grantor.is_empty(),
+        "missing mall_jobs -> lowpriv membership"
+    );
+    cluster.psql(
+        DB,
+        &format!("REVOKE mall_jobs FROM lowpriv GRANTED BY \"{grantor}\""),
+    );
     let out = cluster.mall(&["verify"]);
     assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
     assert!(
