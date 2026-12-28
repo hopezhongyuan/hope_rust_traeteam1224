@@ -1,0 +1,30 @@
+I1 视觉规范 v1（proposal-only）交付清单 MANIFEST
+================================================
+
+状态：提案，非开工。未经用户确认与单独阶段授权，不修改 web/ 业务代码、不安装依赖。
+代码核对基线：hope_rust_traeteam1224 HEAD b1b5332fd1a1416422b0cbbe33902e2522791dff（main=b1b5332）。
+契约输入：/home/trae/b2b/i1/contract-v1/（22 个功能视图、56 个操作）。
+
+哈希口径：
+1. SHA256SUMS.txt 仅列上方 9 个常规交付文件，格式为标准 sha256sum（可用 sha256sum -c 校验）。
+2. 本 MANIFEST 列上述 9 个文件及 SHA256SUMS.txt 的字节数与 SHA256；MANIFEST.txt 自身字节数与 SHA256 在交付报告中单列。
+3. 两份目录副本（共享目录与任务工作区）共 11 个文件逐字节相同，且均为普通文件（无符号链接）。
+
+交付前已执行的提案级离线检查（非 QA/Security 正式签核）：
+- 令牌与对比度：脚本断言色彩键集合、间距 4px 倍数、字阶与命名无冲突；正文/软底文字对 ≥4.5、非文本边界 ≥3.0 计算值全部通过。
+- Tailwind 4.3.5：使用本机只读缓存 compile() 离线编译 tokens.proposal.css，67 个候选工具类全部生成（missing=[]），duration-feedback 存在；无 tailwindcss-animate 插件时 animate-in 不生成；额外 31 个 z-index/组件类复核 missing=0。
+- preview.html：零外部 script/link/font、零 http(s) 请求、零 fetch/XHR；Google Chrome 157.0.8103.38 --headless=new 在真实 innerWidth 1440/1024/768/500 下逐档遍历 22 页×7 状态（154 组合/窗口）及三端×390/360/320 模拟容器组合，JS 错误 0、页面级与 specimen-frame 横向溢出 0；Modal 焦点圈定/Esc/焦点归还、Toast 上限 3、确认文本生成均通过。未做真机 Safari/VoiceOver 实测。
+- 图标与 emoji：全部图形为内嵌 stroke=currentColor、线宽 1.75 的线性 SVG；渲染文本无 emoji；文档中仅把现有字面字符 ✕（U+2715）作为“禁止并替换”的审计对象提及。
+
+文件清单（字节数 | SHA256 | 相对路径 | 用途）：
+15200 | e2f3827f8ea8d355b03baf5c4662358b8eb90b8b260d190889aeb805bab7f493 | 00-规范总览与拍板清单.md | 提案范围、基线边界、5 项用户拍板（默认推荐 A）、阶段授权开关与阅读地图
+34450 | 95132a2c7f25cd2e5160f4fbbe767c7c6dbd0e88b0aade219fac7c483609f1c2 | 01-设计令牌与视觉规范.md | 色彩与三端差异、WCAG 对比断言、字号阶梯与防乱行、间距/圆角/阴影/动效/层级、玻璃边界
+80452 | 1186e744a69509a50a9593c0e9819f7a54a655c9b38b0f347df11230b7fd2b81 | 02-空态与骨架屏规范.md | 空态分类与解剖、22 页逐页中英文可用文案与视觉/动作、骨架适用范围/禁用场景/节奏
+143273 | 129b7f8c05255dc884acf1250c927ccb3807c126b0ad2c90903bc720f2028fd9 | 03-页面清单与状态矩阵.md | 22 页入口/角色/主操作/退出返回/字段/长文本禁用/验收、22×5 状态矩阵、42+1 与入口错误呈现
+59656 | 32fc9d3238fd074d860a41f7bf3f7eb9396a78533eb3edd70a5cfbd29a4767d2 | 04-基础组件与图标规范.md | Button/表单/表格/分页/Toast/Alert/Dialog/AlertDialog/Drawer/Upload/Badge 与统一线性图标规范
+36087 | abe798cb03aea870cc46eb7a9ebe6c20c2a200a4248a539dd004e8a7efa6db43 | 05-generate-tokens差异与迁移建议.md | 现有生成器与 ui 组件行号审计、依赖待批清单、代码缺口、TDD 迁移顺序、验证门禁与回滚
+4205 | 04ab104ea3a319cccb43748b08d51b98fe51827550d93323b3fce586891105e4 | tokens.i1.proposal.json | 机器可读令牌源提案（status=proposal-only，不覆盖 BL-1 只读原件）
+14392 | d9b1b70277999808b3ffe17c657afcfd890047452848625523d58bbcb5053c2e | tokens.proposal.css | 生成器 v2 预期 CSS 输出参考（@theme inline、语义字阶 @utility、skeleton keyframes）
+294989 | cb733e36fdf632e58ca3d26dd8daa7f5760fd323fa99051fb04058a830a0f4f4 | preview.html | 自包含离线规范橱窗（内嵌线性 SVG 与同源模拟数据，零外部请求、零 emoji 图标）
+861 | ddcb570940658061be3c5049b01945e089656d260e1b5788cd2117f13a31b99b | SHA256SUMS.txt | 9 个常规文件的 sha256sum 校验清单
+（MANIFEST.txt 自身哈希见本次交付报告）
