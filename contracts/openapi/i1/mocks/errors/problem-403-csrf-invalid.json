@@ -1,0 +1,6 @@
+{
+  "request_id": "6b2d4f80-1c33-4a9e-9f21-77c0d4e5a812",
+  "code": "CSRF_INVALID",
+  "message": "The CSRF token is missing or does not match the current session.",
+  "retryable": false
+}

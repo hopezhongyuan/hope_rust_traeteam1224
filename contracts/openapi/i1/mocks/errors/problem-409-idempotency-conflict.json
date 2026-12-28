@@ -1,0 +1,6 @@
+{
+  "request_id": "b1e0c7a4-2f58-4e3b-8a6d-0c9f2b4d6e81",
+  "code": "IDEMPOTENCY_CONFLICT",
+  "message": "The idempotency key was reused with a different request.",
+  "retryable": false
+}

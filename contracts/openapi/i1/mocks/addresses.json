@@ -1,0 +1,31 @@
+{
+  "items": [
+    {
+      "id": "11111111-2222-4333-8444-000000000002",
+      "version": "a1",
+      "address": {
+        "recipient": "Ada Lovelace",
+        "phone": "+44 20 7946 0000",
+        "country": "GB",
+        "province": "Greater London",
+        "city": "London",
+        "street": "12 Baker Street",
+        "postal_code": "NW1 6XE"
+      }
+    },
+    {
+      "id": "11111111-2222-4333-8444-000000000003",
+      "version": "a2",
+      "address": {
+        "recipient": "Northwind Warehouse",
+        "phone": "+44 20 7946 0001",
+        "country": "GB",
+        "province": "West Midlands",
+        "city": "Birmingham",
+        "street": "8 Aston Lane",
+        "postal_code": "B6 7AA"
+      }
+    }
+  ],
+  "next_cursor": "eyJ2IjoxLCJrIjoiMjAyNy0wMS0xMVQwODozMDowMFoifQ"
+}

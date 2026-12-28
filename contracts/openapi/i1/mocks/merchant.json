@@ -1,0 +1,13 @@
+{
+  "id": "11111111-2222-4333-8444-000000000022",
+  "version": "m3",
+  "state": "approved",
+  "company": {
+    "legal_name": "宁波恒达机械制造有限公司",
+    "country": "CN",
+    "registration_no": "91330200MA2H3XY45K",
+    "contact": "Li Wei",
+    "phone": "+86 574 8700 0000"
+  },
+  "collection_ready": false
+}

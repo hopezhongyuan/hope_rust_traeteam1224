@@ -1,0 +1,7 @@
+{
+  "request_id": "9c7a1e52-40b8-4d6a-b3f4-1e2d3c4b5a69",
+  "code": "VERSION_CONFLICT",
+  "message": "The resource has been modified by another request.",
+  "retryable": false,
+  "current_version": "a2"
+}

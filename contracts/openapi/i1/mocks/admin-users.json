@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "11111111-2222-4333-8444-000000000010",
+      "version": "u1",
+      "email": "ada@northwind.example",
+      "state": "active",
+      "verified": true
+    },
+    {
+      "id": "11111111-2222-4333-8444-000000000013",
+      "version": "u2",
+      "email": "blocked@northwind.example",
+      "state": "locked",
+      "verified": true
+    }
+  ],
+  "next_cursor": "eyJ2IjoxLCJrIjoiMjAyNy0wMS0xMVQwODozMDowMFoifQ"
+}

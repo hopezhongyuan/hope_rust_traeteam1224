@@ -1,0 +1,34 @@
+{
+  "user_id": "11111111-2222-4333-8444-000000000020",
+  "audience": "supplier",
+  "verified": true,
+  "csrf_token": "csrftok-supplier-0001",
+  "expires_at": "2027-01-17T09:00:00Z",
+  "permissions": [
+    "supplier.getSupplierApplications",
+    "supplier.getSupplierApplicationsId",
+    "supplier.postSupplierApplications",
+    "supplier.putSupplierApplicationsId",
+    "supplier.postSupplierApplicationsIdSubmit",
+    "supplier.getSupplierMerchant",
+    "supplier.postSupplierSessionStore",
+    "supplier.getSupplierDashboard",
+    "supplier.getSupplierStore",
+    "supplier.putSupplierStore",
+    "shared.getSession",
+    "shared.postAuthLogout",
+    "shared.postFiles",
+    "shared.getFilesId",
+    "shared.getFilesIdDownload",
+    "shared.getNotifications",
+    "shared.postNotificationsIdRead"
+  ],
+  "merchant_id": "11111111-2222-4333-8444-000000000022",
+  "stores": [
+    {
+      "merchant_id": "11111111-2222-4333-8444-000000000022",
+      "store_id": "11111111-2222-4333-8444-000000000023",
+      "title": "Hengda Machinery"
+    }
+  ]
+}

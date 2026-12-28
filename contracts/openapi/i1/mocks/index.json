@@ -1,0 +1,365 @@
+{
+  "_meta": {
+    "purpose": "mocks/ 文件与 I1 契约 schema 的对应关系；由 tools/check_mocks.py 消费",
+    "fixed_world": {
+      "buyer_user": "11111111-2222-4333-8444-000000000010",
+      "buyer_company": "11111111-2222-4333-8444-000000000011",
+      "buyer": "11111111-2222-4333-8444-000000000012",
+      "locked_user": "11111111-2222-4333-8444-000000000013",
+      "address_a": "11111111-2222-4333-8444-000000000002",
+      "address_b": "11111111-2222-4333-8444-000000000003",
+      "supplier_user": "11111111-2222-4333-8444-000000000020",
+      "supplier_company": "11111111-2222-4333-8444-000000000021",
+      "merchant": "11111111-2222-4333-8444-000000000022",
+      "merchant_suspended": "11111111-2222-4333-8444-000000000024",
+      "store": "11111111-2222-4333-8444-000000000023",
+      "application_draft": "11111111-2222-4333-8444-000000000030",
+      "application_pending": "11111111-2222-4333-8444-000000000031",
+      "application_rejected": "11111111-2222-4333-8444-000000000032",
+      "category": "11111111-2222-4333-8444-000000000041",
+      "admin_user": "11111111-2222-4333-8444-000000000050",
+      "role_review": "11111111-2222-4333-8444-000000000051",
+      "role_security": "11111111-2222-4333-8444-000000000052",
+      "file_clean": "11111111-2222-4333-8444-000000000060",
+      "file_pending": "11111111-2222-4333-8444-000000000061",
+      "file_blocked": "11111111-2222-4333-8444-000000000062",
+      "notice_unread": "11111111-2222-4333-8444-000000000070",
+      "notice_read": "11111111-2222-4333-8444-000000000071",
+      "job_failed": "11111111-2222-4333-8444-000000000080",
+      "job_done": "11111111-2222-4333-8444-000000000081",
+      "audit_1": "11111111-2222-4333-8444-000000000090",
+      "audit_2": "11111111-2222-4333-8444-000000000091",
+      "setting_timers": "11111111-2222-4333-8444-000000000100",
+      "setting_methods": "11111111-2222-4333-8444-000000000101",
+      "request_ids": [
+        "3f1c2b7e-9a54-4c1d-8b6f-2d0e5a7c9b31",
+        "6b2d4f80-1c33-4a9e-9f21-77c0d4e5a812",
+        "9c7a1e52-40b8-4d6a-b3f4-1e2d3c4b5a69",
+        "b1e0c7a4-2f58-4e3b-8a6d-0c9f2b4d6e81",
+        "d4f2a9c1-7b60-4e58-9a31-5c2b8e7d0f43"
+      ],
+      "times_utc": [
+        "2027-01-10T09:00:00Z",
+        "2027-01-10T10:02:00Z",
+        "2027-01-11T08:30:00Z",
+        "2027-01-12T12:00:00Z"
+      ],
+      "currency": "USD",
+      "note": "全部为合成数据；金额一律整数美分；时间一律 UTC；ID 沿用 BL-1 示例风格"
+    }
+  },
+  "files": [
+    {
+      "file": "session-buyer.json",
+      "schema": "Session",
+      "operation": "getSession",
+      "note": "买家已验证且资料完整"
+    },
+    {
+      "file": "session-buyer-unverified.json",
+      "schema": "Session",
+      "operation": "getSession",
+      "note": "买家未验证邮箱（权限收窄）"
+    },
+    {
+      "file": "session-supplier.json",
+      "schema": "Session",
+      "operation": "getSession",
+      "note": "商家已批准、含当前店铺与 stores"
+    },
+    {
+      "file": "session-supplier-applicant.json",
+      "schema": "Session",
+      "operation": "getSession",
+      "note": "供应商申请人（未获批准，仅入驻能力）"
+    },
+    {
+      "file": "session-admin.json",
+      "schema": "Session",
+      "operation": "getSession",
+      "note": "平台管理员（operations+review+security）"
+    },
+    {
+      "file": "profile.json",
+      "schema": "Profile",
+      "operation": "getMe",
+      "note": "买家档案完整"
+    },
+    {
+      "file": "profile-incomplete.json",
+      "schema": "Profile",
+      "operation": "getMe",
+      "note": "买家档案未建立（省略 company）"
+    },
+    {
+      "file": "addresses.json",
+      "schema": "AddressPage",
+      "operation": "getAddresses",
+      "note": "地址簿两条 + next_cursor"
+    },
+    {
+      "file": "addresses-empty.json",
+      "schema": "AddressPage",
+      "operation": "getAddresses",
+      "note": "空集（省略 next_cursor）"
+    },
+    {
+      "file": "markets.json",
+      "schema": "MarketPage",
+      "operation": "getMarkets",
+      "note": "三种准入状态"
+    },
+    {
+      "file": "application-draft.json",
+      "schema": "Application",
+      "operation": "getSupplierApplicationsId",
+      "note": "草稿（含 pending 文件）"
+    },
+    {
+      "file": "application-pending.json",
+      "schema": "Application",
+      "operation": "getSupplierApplicationsId",
+      "note": "待审（文件 clean）"
+    },
+    {
+      "file": "application-rejected.json",
+      "schema": "Application",
+      "operation": "getSupplierApplicationsId",
+      "note": "退回（带 reason）"
+    },
+    {
+      "file": "applications-page.json",
+      "schema": "ApplicationPage",
+      "operation": "getSupplierApplications",
+      "note": "本人历次申请"
+    },
+    {
+      "file": "merchant.json",
+      "schema": "Merchant",
+      "operation": "getSupplierMerchant",
+      "note": "商家 approved、收款未就绪"
+    },
+    {
+      "file": "merchant-suspended.json",
+      "schema": "Merchant",
+      "operation": "getAdminMerchantsId",
+      "note": "商家 suspended"
+    },
+    {
+      "file": "merchants-page.json",
+      "schema": "MerchantPage",
+      "operation": "getAdminMerchants",
+      "note": "商家列表"
+    },
+    {
+      "file": "private-store.json",
+      "schema": "PrivateStore",
+      "operation": "getSupplierStore",
+      "note": "店铺展示资料"
+    },
+    {
+      "file": "notifications.json",
+      "schema": "NoticePage",
+      "operation": "getNotifications",
+      "note": "未读 + 已读，含 target_path"
+    },
+    {
+      "file": "notifications-empty.json",
+      "schema": "NoticePage",
+      "operation": "getNotifications",
+      "note": "空集"
+    },
+    {
+      "file": "file-clean.json",
+      "schema": "File",
+      "operation": "getFilesId",
+      "note": "扫描通过"
+    },
+    {
+      "file": "file-pending.json",
+      "schema": "File",
+      "operation": "getFilesId",
+      "note": "扫描中（禁止引用/下载）"
+    },
+    {
+      "file": "file-blocked.json",
+      "schema": "File",
+      "operation": "getFilesId",
+      "note": "扫描隔离（禁止引用）"
+    },
+    {
+      "file": "link.json",
+      "schema": "Link",
+      "operation": "getFilesIdDownload",
+      "note": "短时下载链接"
+    },
+    {
+      "file": "ack.json",
+      "schema": "Ack",
+      "operation": "postAuthLogout",
+      "note": "通用已处理回执"
+    },
+    {
+      "file": "admin-users.json",
+      "schema": "UserPage",
+      "operation": "getAdminUsers",
+      "note": "平台用户列表（含 locked）"
+    },
+    {
+      "file": "admin-user-detail.json",
+      "schema": "UserDetail",
+      "operation": "getAdminUsersId",
+      "note": "账号 + 企业资料"
+    },
+    {
+      "file": "admin-applications.json",
+      "schema": "ApplicationPage",
+      "operation": "getAdminApplications",
+      "note": "审核队列（只当前版本）"
+    },
+    {
+      "file": "admin-roles.json",
+      "schema": "RoleViewPage",
+      "operation": "getAdminRoles",
+      "note": "平台角色与权限"
+    },
+    {
+      "file": "admin-audit.json",
+      "schema": "AuditPage",
+      "operation": "getAdminAudit",
+      "note": "操作与登录审计"
+    },
+    {
+      "file": "admin-deliveries.json",
+      "schema": "JobPage",
+      "operation": "getAdminDeliveries",
+      "note": "投递记录（failed 可重放）"
+    },
+    {
+      "file": "admin-settings.json",
+      "schema": "SettingPage",
+      "operation": "getAdminSettings",
+      "note": "运营配置版本"
+    },
+    {
+      "file": "metrics-admin.json",
+      "schema": "Metrics",
+      "operation": "getAdminDashboard",
+      "note": "I1 阶段金额恒 0 + 待办计数"
+    },
+    {
+      "file": "metrics-supplier.json",
+      "schema": "Metrics",
+      "operation": "getSupplierDashboard",
+      "note": "I1 阶段金额恒 0 + 待办计数"
+    },
+    {
+      "file": "errors/problem-400-invalid-cursor.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-400-token-expired.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-401-unauthenticated.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-401-invalid-credentials.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-403-forbidden.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-403-csrf-invalid.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-404-not-found.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-409-version-conflict.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-409-idempotency-conflict.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-409-idempotency-in-progress.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-409-state-conflict.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-422-address-invalid.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-422-file-not-clean.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-422-profile-incomplete.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-422-validation-failed.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例（Q-30 已冻结：客户端透传请求号，非 UUID）"
+    },
+    {
+      "file": "errors/problem-429-rate-limited.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-503-service-unavailable.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I1 业务错误样例"
+    },
+    {
+      "file": "errors/problem-entry-unknown-host.json",
+      "schema": "Problem",
+      "operation": "（错误样例）",
+      "note": "I0 入口层样例（非 I1 业务码）"
+    }
+  ]
+}

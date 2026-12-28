@@ -1,0 +1,84 @@
+{
+  "_meta": {
+    "purpose": "I1 契约冻结版 v1.0 相对 BL-1 原件（B2B-OpenAPI.json）的全部偏离登记；未在此登记的偏离一律判失败。",
+    "baseline": "BL-1 / B2B-OpenAPI.json（OpenAPI 3.1.0，info.version 1.1.0；仓库副本 docs/baseline/BL-1/B2B-OpenAPI.json）",
+    "frozen": "I1 契约 v1.0，2026-12-28",
+    "path_syntax": "以 / 分隔的键路径；* 匹配任意单个键；数组下标写作数字段。",
+    "scope": "覆盖施加在 BL-1 原件全量上（抽取 I1 子集之前）；expected_matches 是 BL-1 原件中的命中数，I1 子集内的命中数在各条 reason 中说明。",
+    "fail_closed": "每个覆盖的命中数必须等于 expected_matches，且命中节点必须与 before 深度相等；否则 tools/build_i1_openapi.py 与 tools/check_i1_subset.py 以非零退出码失败。",
+    "compatibility": "三项均为响应侧放宽：去掉 format: uuid，改为 8–128 位 [A-Za-z0-9._-]（服务端生成的 UUID v4 同样满足）。与 I0 已落地的 request_id 行为一致；客户端若按 uuid 强校验响应请求号，须改为按字符串处理（Q-30 已冻结，破坏面仅限客户端自设的响应校验）。"
+  },
+  "overrides": [
+    {
+      "id": "OV-01",
+      "decision": "Q-30",
+      "title": "Problem.request_id 放宽为与 X-Request-Id 相同的字符串",
+      "reason": "I0 已落地：客户端 8–128 位 [A-Za-z0-9._-] 请求号原样透传，缺失或非法时才生成 UUID v4（app/mall/src/http/common/request_id.rs）。BL-1 的 format: uuid 与该行为不一致；Q-30 冻结采用「保持 I0 行为 + 放宽契约」。",
+      "patterns": [
+        "components/schemas/Problem/properties/request_id"
+      ],
+      "expected_matches": 1,
+      "before": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "format": "uuid",
+        "description": "与 X-Request-Id 相同"
+      },
+      "after": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9._-]{8,128}$",
+        "description": "与 X-Request-Id 相同；Q-30 冻结：客户端 8–128 位 [A-Za-z0-9._-] 请求号原样透传，缺失或非法时服务端生成 UUID v4"
+      }
+    },
+    {
+      "id": "OV-02",
+      "decision": "Q-30",
+      "title": "Ack.request_id 同步放宽",
+      "reason": "Ack.request_id 与 Problem.request_id、响应头 X-Request-Id 是同一个请求号，必须同口径；否则成功回执仍与 I0 行为冲突。",
+      "patterns": [
+        "components/schemas/Ack/properties/request_id"
+      ],
+      "expected_matches": 1,
+      "before": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "format": "uuid"
+      },
+      "after": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9._-]{8,128}$",
+        "description": "与 X-Request-Id 相同；Q-30 冻结：客户端 8–128 位 [A-Za-z0-9._-] 请求号原样透传，缺失或非法时服务端生成 UUID v4"
+      }
+    },
+    {
+      "id": "OV-03",
+      "decision": "Q-30",
+      "title": "响应头 X-Request-Id 的 schema 同步放宽（BL-1 全量 217 处；I1 子集内 64 处＝56 个操作成功响应 + 8 个统一错误响应）",
+      "reason": "响应头与 Problem.request_id 必须同值同约束；I0 对所有响应回传同一请求号（request_id 中间件位于最外层）。BL-1 原件共 217 处（209 个操作响应 + 8 个统一错误响应），形状完全一致；抽取 I1 子集后带出 64 处。",
+      "patterns": [
+        "paths/*/*/responses/*/headers/X-Request-Id/schema",
+        "components/responses/*/headers/X-Request-Id/schema"
+      ],
+      "expected_matches": 217,
+      "before": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "format": "uuid"
+      },
+      "after": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9._-]{8,128}$",
+        "description": "与 Problem.request_id 相同；Q-30 冻结：客户端 8–128 位 [A-Za-z0-9._-] 请求号原样透传，缺失或非法时服务端生成 UUID v4"
+      }
+    }
+  ]
+}

@@ -1,9 +1,10 @@
 name: CI
 
-# I0-04 冻结口径：GitHub Actions 四组门禁，全部步骤 fail-closed（不使用 `|| true`）。
+# I0-04 冻结口径：GitHub Actions 门禁，全部步骤 fail-closed（不使用 `|| true`）。
 # - 每个作业独立运行；需要数据库的作业各自声明独立的 postgres:17 service container。
 # - 0001 基线迁移会 CREATE ROLE（7 个角色名集群共享，无 IF NOT EXISTS），
 #   同一集群内第二个 mall 库必然失败，因此迁移/验证集成测试每个用例另起独立临时集群。
+# - contract-i1 作业校验 I1 契约冻结版 v1.0 与模拟数据一致性（ops/ci/check-i1-contract.sh）。
 # - 本工作流不部署、不发布、不访问真实环境。
 
 on:
@@ -122,6 +123,16 @@ jobs:
 
       - name: 生成物工作区无改动
         run: git diff --exit-code -- web/src/generated web/src/styles/tokens.css
+
+  contract-i1:
+    name: I1 契约与模拟数据一致性（重建 / 忠实性 / 渲染 / mocks / 校验和）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: 校验 I1 冻结契约与模拟数据一致（check-i1-contract.sh）
+        run: bash ops/ci/check-i1-contract.sh
 
   rust:
     name: Rust（fmt / clippy / workspace test + 真库隔离集群）

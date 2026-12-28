@@ -1,0 +1,9 @@
+{
+  "request_id": "d4f2a9c1-7b60-4e58-9a31-5c2b8e7d0f43",
+  "code": "FILE_NOT_CLEAN",
+  "message": "The referenced file has not passed scanning.",
+  "retryable": false,
+  "field_errors": {
+    "document_ids": "One or more files are not clean."
+  }
+}

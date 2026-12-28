@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "id": "11111111-2222-4333-8444-000000000080",
+      "version": "j2",
+      "state": "failed",
+      "target": "email",
+      "attempts": 5,
+      "available_at": "2027-01-11T08:30:00Z"
+    },
+    {
+      "id": "11111111-2222-4333-8444-000000000081",
+      "version": "j1",
+      "state": "done",
+      "target": "email",
+      "attempts": 1,
+      "available_at": "2027-01-10T10:02:00Z"
+    }
+  ],
+  "next_cursor": "eyJ2IjoxLCJrIjoiMjAyNy0wMS0xMVQwODozMDowMFoifQ"
+}
