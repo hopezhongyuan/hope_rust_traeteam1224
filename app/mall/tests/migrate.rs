@@ -194,6 +194,16 @@ impl Cluster {
     }
 
     fn mall_as(&self, user: &str, args: &[&str], migrations_dir: &Path) -> std::process::Output {
+        self.mall_with_env(user, args, migrations_dir, &[])
+    }
+
+    fn mall_with_env(
+        &self,
+        user: &str,
+        args: &[&str],
+        migrations_dir: &Path,
+        extra_env: &[(&str, &str)],
+    ) -> std::process::Output {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_mall"));
         cmd.args(args)
             .env("PGHOST", &self.dir)
@@ -204,6 +214,9 @@ impl Cluster {
             .env_remove("PGPASSWORD")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        for (key, value) in extra_env {
+            cmd.env(key, value);
+        }
         cmd.output().expect("run mall")
     }
 
@@ -848,6 +861,159 @@ fn migration_0002_rejects_self_granted_holder_when_initial_superuser_executes() 
         "2",
         "版本行必须保持 2 条（0001 + 0002）"
     );
+}
+
+/// 六维快照：角色、成员关系、版本行（含 applied_by）、对象属主、表 ACL、策略。
+const SIX_DIM_SNAPSHOT: &str = "SELECT \
+    (SELECT count(*) FROM pg_roles) || '|' || \
+    (SELECT coalesce(string_agg(gr.rolname || '->' || mr.rolname || ':' || gor.rolname || ':' \
+        || am.admin_option || am.inherit_option || am.set_option, ',' \
+        ORDER BY gr.rolname, mr.rolname, gor.rolname), '') \
+      FROM pg_auth_members am JOIN pg_roles gr ON gr.oid = am.roleid \
+      JOIN pg_roles mr ON mr.oid = am.member JOIN pg_roles gor ON gor.oid = am.grantor) || '|' || \
+    (SELECT coalesce(string_agg(version || ':' || checksum || ':' || applied_by, ',' ORDER BY version), '') \
+      FROM mall_meta.schema_migrations) || '|' || \
+    (SELECT coalesce(string_agg(c.relname || ':' || pg_get_userbyid(c.relowner), ',' ORDER BY c.relname), '') \
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'mall') || '|' || \
+    (SELECT coalesce(string_agg(c.relname || ':' || coalesce(c.relacl::text, ''), ',' ORDER BY c.relname), '') \
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+      WHERE n.nspname = 'mall' AND c.relkind = 'r') || '|' || \
+    (SELECT coalesce(string_agg(p.polname || ':' || pg_get_userbyid(p.polroles[1]), ',' ORDER BY p.polname), '') \
+      FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid \
+      JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'mall')";
+
+/// Security-01 实测攻击链：`PGOPTIONS='-c role=lowpriv'` 让 current_user 变成外部预建者，
+/// 其自动持有行被当成"执行者自动行"放行、版本行 applied_by 记成 lowpriv。
+/// 修复后：迁移器显式清空启动 options + 建连后校验会话身份 + 0002 以 session_user 为准，
+/// 必须 exit 1、无版本行、六维快照零变化；正常环境同样必须拒绝该持有者行。
+#[test]
+fn migration_0002_rejects_role_switch_via_pgoptions() {
+    let cluster = Cluster::start("0002-pgoptions");
+    let baseline_only = baseline_only_migrations("pgoptions");
+    let applied = cluster.mall(&["migrate"], &baseline_only);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "0001 必须先落地: {}",
+        stderr_of(&applied)
+    );
+
+    // 外部 CREATEROLE 主体预创建 mall_app，并因 CREATE ROLE 自动持有 t/f/f 的持有者行。
+    cluster.psql(DB, "CREATE ROLE lowpriv LOGIN CREATEROLE");
+    cluster.psql(
+        DB,
+        "SET ROLE lowpriv; CREATE ROLE mall_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE \
+         NOREPLICATION NOBYPASSRLS INHERIT CONNECTION LIMIT -1; RESET ROLE",
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am JOIN pg_roles gr ON gr.oid = am.roleid \
+             JOIN pg_roles mr ON mr.oid = am.member JOIN pg_roles gor ON gor.oid = am.grantor \
+             WHERE gr.rolname = 'mall_app' AND mr.rolname = 'lowpriv' AND gor.oid = 10 \
+               AND am.admin_option AND NOT am.inherit_option AND NOT am.set_option"
+        ),
+        "1",
+        "外部预建者的自动持有行必须确实存在"
+    );
+
+    let before = cluster.scalar(SIX_DIM_SNAPSHOT);
+    let out = cluster.mall_with_env(
+        &cluster.user,
+        &["migrate"],
+        &repo_root().join("db/migrations"),
+        &[("PGOPTIONS", "-c role=lowpriv")],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "角色切换必须 exit 1，stderr: {}",
+        stderr_of(&out)
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM mall_meta.schema_migrations \
+             WHERE version = '0002_app_role_memberships'"
+        ),
+        "0",
+        "不得写版本行"
+    );
+    assert_eq!(
+        cluster.scalar(SIX_DIM_SNAPSHOT),
+        before,
+        "六维快照必须零变化（尤其 applied_by 不得记成 lowpriv）"
+    );
+
+    // 正常环境（无 PGOPTIONS）同样必须拒绝：持有者行 member=lowpriv ≠ 认证执行者。
+    let out = cluster.mall(&["migrate"], &repo_root().join("db/migrations"));
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "正常环境也必须拒绝，stderr: {}",
+        stderr_of(&out)
+    );
+    assert_eq!(
+        cluster.scalar(SIX_DIM_SNAPSHOT),
+        before,
+        "六维快照必须零变化"
+    );
+}
+
+/// 会话内身份切换（SET ROLE / SET SESSION AUTHORIZATION）后直接重放 0002：
+/// SQL 侧守卫必须拒绝，且六维快照零变化。
+#[test]
+fn migration_0002_rejects_in_session_role_switch() {
+    let cluster = Cluster::start("0002-session-switch");
+    let baseline_only = baseline_only_migrations("session-switch");
+    let applied = cluster.mall(&["migrate"], &baseline_only);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "0001 必须先落地: {}",
+        stderr_of(&applied)
+    );
+
+    cluster.psql(DB, "CREATE ROLE lowpriv LOGIN CREATEROLE");
+    cluster.psql(
+        DB,
+        "CREATE ROLE mall_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
+         NOBYPASSRLS INHERIT CONNECTION LIMIT -1",
+    );
+    let before = cluster.scalar(SIX_DIM_SNAPSHOT);
+    let body = fs::read_to_string(repo_root().join("db/migrations/0002_app_role_memberships.sql"))
+        .expect("read 0002");
+
+    for (label, prefix) in [
+        ("SET ROLE", "SET ROLE lowpriv;"),
+        (
+            "SET SESSION AUTHORIZATION",
+            "SET SESSION AUTHORIZATION lowpriv;",
+        ),
+    ] {
+        let path = std::env::temp_dir().join(format!(
+            "mall-i1-02-{}.sql",
+            label.to_lowercase().replace(' ', "-")
+        ));
+        fs::write(&path, format!("{prefix}\n{body}")).expect("write switch script");
+        let out = cluster.psql_file(&path);
+        assert_ne!(
+            out.status.code(),
+            Some(0),
+            "{label}: 身份切换后重放必须失败: {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+        assert_eq!(
+            cluster.scalar(SIX_DIM_SNAPSHOT),
+            before,
+            "{label}: 六维快照必须零变化"
+        );
+        if label == "SET ROLE" {
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                err.contains("session_user"),
+                "SET ROLE 必须被会话身份守卫拒绝: {err}"
+            );
+        }
+    }
 }
 
 #[test]

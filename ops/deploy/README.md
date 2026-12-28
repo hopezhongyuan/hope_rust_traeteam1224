@@ -61,7 +61,7 @@
 
 ## 7. 后续部署任务承接要求（口令注入脚本）
 
-口令注入脚本移入后续部署任务；承接时**必须**解决以下四项（Security-01 实测）：
+口令注入脚本移入后续部署任务；承接时**必须**解决以下五项（Security-01 实测四项 + Security-02 L-R3-2）：
 
 1. **日志与统计视图泄露**：`log_statement='ddl'`、`log_min_duration_statement=0` 与 `pg_stat_statements`
    （后者 `pg_read_all_stats` 角色即可读明文）三处都会记录口令，仅靠 `SET log_min_error_statement='panic'` 挡不住。
@@ -70,7 +70,10 @@
 3. **`standard_conforming_strings` 反斜杠**：`off` 时反斜杠结尾的口令会吞掉引号并在 stderr 回显明文；
    两个反斜杠还会折叠成一个，造成**静默口令损坏**。
 4. **预检权限表达式非法**：`pg_has_role('mall_app', 'ADMIN')` 在 PG 17.12 只认 `USAGE` / `MEMBER` / `SET`；
+   `WITH ... OPTION` 组合形式（如 `'MEMBER WITH ADMIN OPTION'`）实测可用，**只有裸 `'ADMIN'` 非法**；
    且 `SET log_min_error_statement` 是超级用户专属 GUC，非超级用户分支根本走不通。
+5. **`read -r -s` 在 `set -e` 下静默失败**（Security-02 L-R3-2）：密钥命令输出无尾换行时 `read` 返回 1，
+   脚本在 `set -e` 下提前退出——口令未发送（零泄露），但注入会被静默跳过且不留失败信号。
 
 该脚本须在真实环境由运维岗主导、安全岗专项验收（真实密钥服务、生产 GUC 配置、真实 `pg_hba`），不在 I1-02 范围内。
 

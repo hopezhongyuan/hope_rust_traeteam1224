@@ -8,4 +8,5 @@
   fail-closed：`mall_app` 已存在时逐项校验属性、口令、角色设置、**谁持有 `mall_app`（只允许 PostgreSQL 自动授予创建者的那一行，
   且执行者不得是初始超级用户；任何其它持有者一律拒绝）**、既有成员关系是否符合预期，任何不符即 `RAISE EXCEPTION` 整事务回滚且不写版本行
   （Security-01 H-01/M-01/L-01、DBA-02 / Security-02、QA-01 D-01 整改）；报错文本中的布尔按 PG 实际渲染为 `t`/`f`；
-  执行者权限前提、口令注入（stdin + `'` 转义为 `''`）与重放口径见 `ops/deploy/README.md`。
+  执行者权限前提见 `ops/deploy/README.md` §3、重放口径见 §6；**口令注入属后续部署阶段任务，本阶段不提供脚本，后续方案须满足
+  `ops/deploy/README.md` §7 前置条件。**

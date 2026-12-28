@@ -140,10 +140,9 @@ v4 比对规则（DBA-01 N-1/N-2/N-3/N-4）：
   （买家会话只能 `SET LOCAL ROLE mall_buyer`、商家只能 `mall_supplier`、平台后台只能 `mall_admin` 等），不得由请求参数或
   客户端可控字段决定角色；`mall_command` 仅用于受控的协调事务，不得作为普通请求的默认角色。**角色枚举与 `app.*` GUC 取值
   都必须来自服务端已认证会话主体，不接受客户端指定。**
-- **部署侧要点**：迁移执行者权限前提（`NOCREATEROLE` → `permission denied to create role`；有 `CREATEROLE` 但无
-  `ADMIN OPTION` → `permission denied to grant role "mall_admin"`；低权限 `CREATEROLE` 可完成迁移但 `mall verify` 必须由
-  超级用户执行）、口令注入必须经 stdin 并把 `'` 转义为 `''`、部署脚本固定 `MALL_MIGRATIONS_DIR` 绝对路径——
-  均见 [ops/deploy/README.md](ops/deploy/README.md)。
+- **部署侧要点**：迁移执行者权限前提见 [ops/deploy/README.md](ops/deploy/README.md) §3；重放口径见 §6；部署脚本固定
+  `MALL_MIGRATIONS_DIR` 绝对路径见 §6。**口令注入属后续部署阶段任务，本阶段不提供脚本；后续方案须满足
+  `ops/deploy/README.md` §7 前置条件。**
 - **verify 基线变化**：角色 8 → 9、成员关系 0 → 7；`role/member` 与三个选项逐条严格比对，grantor 只允许“基线 grantor=基线属主
   且 live grantor 为合法环境角色”这一种差异，多余、缺失、选项被改一律 exit 3。
 

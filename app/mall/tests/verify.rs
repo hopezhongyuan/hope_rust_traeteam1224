@@ -150,9 +150,13 @@ impl Cluster {
     }
 
     fn mall_as(&self, user: &str, args: &[&str]) -> Output {
+        self.mall_with_env(user, args, &[])
+    }
+
+    fn mall_with_env(&self, user: &str, args: &[&str], extra_env: &[(&str, &str)]) -> Output {
         let migrations = repo_root().join("db/migrations");
-        Command::new(env!("CARGO_BIN_EXE_mall"))
-            .args(args)
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_mall"));
+        cmd.args(args)
             .env("PGHOST", &self.dir)
             .env("PGPORT", PORT.to_string())
             .env("PGUSER", user)
@@ -161,9 +165,11 @@ impl Cluster {
             .env_remove("PGPASSWORD")
             .current_dir(repo_root())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .output()
-            .expect("run mall")
+            .stderr(Stdio::piped());
+        for (key, value) in extra_env {
+            cmd.env(key, value);
+        }
+        cmd.output().expect("run mall")
     }
 
     /// 动态读取当前库中 mall.audit 的真实属主（即迁移执行者角色）。
@@ -230,6 +236,55 @@ fn stdout_of(out: &Output) -> String {
 
 fn stderr_of(out: &Output) -> String {
     String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+/// Security-01 实测攻击链的 verify 侧：`PGOPTIONS='-c role=…'` 会让目录读取落到错误身份上，
+/// 异常状态可能因 owner 别名归一而漏检。迁移器与校验器都必须显式清空启动 options，
+/// 使 verify 始终以认证身份读取目录。
+#[test]
+fn verify_ignores_pgoptions_role_switch() {
+    let cluster = Cluster::start("pgoptions");
+    cluster.migrate_baseline();
+
+    let ok = cluster.mall(&["verify"]);
+    assert_eq!(
+        ok.status.code(),
+        Some(0),
+        "基线必须通过: {}",
+        stderr_of(&ok)
+    );
+
+    // 注入一条非预期的持有者行：低权限主体持 mall_app 的 ADMIN。
+    cluster.psql(DB, "CREATE ROLE lowpriv LOGIN CREATEROLE");
+    cluster.psql(
+        DB,
+        "GRANT mall_app TO lowpriv WITH ADMIN TRUE, INHERIT FALSE, SET FALSE",
+    );
+
+    let detected = cluster.mall(&["verify"]);
+    assert_eq!(
+        detected.status.code(),
+        Some(3),
+        "必须检测到多余持有者行: {}",
+        stderr_of(&detected)
+    );
+    assert!(
+        stderr_of(&detected).contains("mall_app -> lowpriv"),
+        "必须点名多余的持有者行: {}",
+        stderr_of(&detected)
+    );
+
+    let switched = cluster.mall_with_env(
+        &cluster.user,
+        &["verify"],
+        &[("PGOPTIONS", "-c role=lowpriv")],
+    );
+    assert_eq!(
+        switched.status.code(),
+        Some(3),
+        "PGOPTIONS 角色切换不得让异常漏检: {}",
+        stderr_of(&switched)
+    );
 }
 
 #[test]

@@ -244,6 +244,7 @@
   绝不使用 `psql -c` 传口令。实测（含单引号口令 `p@ss'w0rd!x`）：设置成功且为 scram、可登录、错误口令被拒、
   argv 不含口令、服务端日志增量不含口令、stderr 不含口令、权限不足执行者在发送含口令语句前被预检拦截、
   失败语句（`log_min_error_statement=panic`）日志与 stderr 均不含口令。
+  **该方案已于修订三作废并删除（脚本代码块全部移除），仅作留痕。**
 - **B-02**：写入迁移执行者权限前提实测结论——`NOCREATEROLE` → `mall migrate` rc=1 `permission denied to create role`；
   有 `CREATEROLE` 但无 `ADMIN OPTION` → rc=1 `permission denied to grant role "mall_admin"`；低权限 `CREATEROLE` 可完成迁移，
   但 `mall verify` 必须由超级用户执行（低权限跑 verify rc=1）。
@@ -280,10 +281,11 @@
 - **部署文档（Hope 决定）**：删除 `ops/deploy/README.md` 中**全部可执行 shell/psql 代码块**，改为约束性要求清单——
   口令只能由部署侧从受控密钥服务注入且本阶段不提供注入脚本；`pg_hba` 中 `mall_app` 的 `scram-sha-256` 规则必须排在所有 `all` 规则之前且
   禁止 `trust`/`password`/`md5`；执行者权限前提表；预发与生产禁止执行 `mall verify`；角色枚举与 `app.*` GUC 必须来自服务端已认证会话主体、
-  不得由客户端参数决定；`MALL_MIGRATIONS_DIR` 使用绝对路径；并明确记录口令注入脚本移入后续部署任务，承接时必须解决四项
-  （`log_statement='ddl'` / `log_min_duration_statement=0` / `pg_stat_statements` 口令泄露、脚本末尾 `unset` 吞掉 `psql` 退出码、
-  `standard_conforming_strings=off` 反斜杠导致明文回显与静默口令损坏、预检权限表达式 `pg_has_role(...,'ADMIN')` 非法且
-  `SET log_min_error_statement` 为超管专属 GUC）。
+  不得由客户端参数决定；`MALL_MIGRATIONS_DIR` 使用绝对路径；并明确记录口令注入脚本移入后续部署任务，承接时必须解决五项
+  （Security-01 实测四项：`log_statement='ddl'` / `log_min_duration_statement=0` / `pg_stat_statements` 口令泄露、
+  脚本末尾 `unset` 吞掉 `psql` 退出码、`standard_conforming_strings=off` 反斜杠导致明文回显与静默口令损坏、
+  预检权限表达式 `pg_has_role(...,'ADMIN')` 非法且 `SET log_min_error_statement` 为超管专属 GUC；
+  加 Security-02 L-R3-2：`read -r -s` 在 `set -e` 下遇密钥命令输出无尾换行会返回 1、脚本提前退出而静默失败）。
 - **OBS-02**：文档措辞与根 README / 0002 头注释对齐——写明四元组例外（`member=本次执行者`、`grantor=OID 10`、
   `admin=t / inherit=f / set=f`）与“执行者不得是初始超管”，并说明口令校验的真实判据是“执行者对 `pg_catalog.pg_authid` 有 SELECT 权限”
   而非“执行者是不是超级用户”。
@@ -295,4 +297,43 @@
   `cargo test --workspace --locked` exit 0（**137 通过** = mall 单元 76 + migrate 21 + skeleton 9 + verify 28 + 三个 crate 各 1）；
   `bash ops/ci/web-check.sh` exit 0（`web-check: ALL GATES PASSED`）；`bash ops/ci/check-baseline.sh` exit 0（37 文件）。
 - 未验证项与风险：口令注入流程不在本阶段范围（属后续部署任务，须真实环境由运维岗主导、安全岗专项验收）；GitHub Actions 未在沙箱真跑。
+- 待签核：独立 DBA 复核 + Security-01/Security-02 + QA 对新 SHA 重新四方签核（本人不自签）。
+
+## I1-02 修订四：会话身份绑定 + 文档交叉引用与必解清单补漏（2026-12-28，DBA-01）
+
+- 候选 `e851ffb` 收到两处 BLOCKED：Security-01（身份判据被绕过，高危；文档交叉引用冲突）与 Security-02（§7 必解清单漏 L-R3-2）。
+  本轮在同一分支追加提交整改，未改写历史、未 rebase、未合并 main。
+- **身份判据被绕过（高危）**：`PGUSER=trae PGOPTIONS='-c role=lowpriv' mall migrate` 实测 exit 0、applied 0002、外部预建者 `lowpriv`
+  的自动持有行（`member=lowpriv / grantor=trae / admin=t,inherit=f,set=f`）被当成“执行者自动行”放行、版本行 `applied_by` 记成 `lowpriv`；
+  随后超管正常环境 `mall verify` 因 `lowpriv` 是库属主走 owner 别名归一而 exit 0，异常状态完全不可见，外部主体再用 ADMIN OPTION
+  给傀儡补一条 `SET TRUE` 成员关系即可逐级 `SET ROLE` 切入全部 7 个 RLS 业务角色。
+  根因：`0002` 的执行者身份取 `current_user`，而 sqlx-postgres 0.8.6 的 `PgConnectOptions::new()` 会把环境变量 `PGOPTIONS`
+  原样写进启动 options（`.options()` 只能追加、不能清空）。
+- 修复：
+  1) `0002` 执行者身份改为以 `session_user` 为准；`current_user <> session_user` 的会话一律拒绝；`current_setting('role')`
+     必须为 `none`（或等于认证角色）；D-01 的“执行者不是初始超管”也按 `session_user` 判断。
+  2) `mall migrate` 与 `mall verify` 在构造连接参数前显式 `std::env::remove_var("PGOPTIONS")`（使启动 options 为空），
+     并在建连后立即校验 `session_user = current_user` 且 `role` 未切换，不满足即 fail-closed、非零退出、不产生任何变更；
+     版本行 `applied_by` 改为取 `session_user`；判据抽为纯函数 `session_identity_ok` 并附单元测试。
+  3) `app/mall/src/verify.rs` 只改连接构造与新增拒绝校验（`SessionIdentity` 变体，退出码 2），目录比对逻辑（计数、成员关系多重集、
+     ACL 比对）一字未动。
+  4) 其它建连点：本轮核查 `app/mall/src` 仅 `migrate.rs` 与 `verify.rs` 两处构造 `PgConnectOptions`（无 `mall serve` 建连），
+     已在本轮一并修复；后续新增连接点必须复用同一判据（记为后续任务）。
+- 回归用例：新增 `migration_0002_rejects_role_switch_via_pgoptions`（攻击链必须 exit 1、无版本行、六维快照零变化，且正常环境同样拒绝）、
+  `migration_0002_rejects_in_session_role_switch`（会话内 `SET ROLE` / `SET SESSION AUTHORIZATION` 重放均失败且快照零变化）、
+  `verify_ignores_pgoptions_role_switch`（注入多余持有者行后，带 PGOPTIONS 的 verify 仍 exit 3，不因身份切换漏检）；
+  D-01 四形态、正向三条路径、幂等与篡改重放全部保持。
+- 文档：根 README 与 `db/migrations/README.md` 的交叉引用改为「口令注入属后续部署阶段任务，本阶段不提供脚本；后续方案须满足
+  `ops/deploy/README.md` §7 前置条件」，权限前提指向 §3、重放口径指向 §6，删除指向已删除脚本内容的表述；
+  `ops/deploy/README.md` §7 补入 Security-02 L-R3-2 并把计数改为五项（Security-01 四项 + Security-02 L-R3-2），
+  注明 `pg_has_role` 的 `WITH ... OPTION` 组合形式（如 `'MEMBER WITH ADMIN OPTION'`）实测可用、只有裸 `'ADMIN'` 非法；
+  修订二历史段补记「该方案已于修订三作废并删除，仅作留痕」。
+- 未动：`app/mall/src/verify.rs` 的目录比对逻辑、`db/verify/expected_catalog.txt`、`Cargo.toml` / `Cargo.lock`、
+  `.github/workflows/ci.yml`、`ops/ci`。
+- 真库复验（隔离 PG 17.12，私有 socket、关 TCP、合成数据）：D-01 45 项、13 场景 88 项、正向/幂等/篡改重放 + 口令注入 39 项 —— 全通过（详见回执）。
+- 门禁：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings` 通过；
+  `cargo test --workspace --locked` exit 0（144 通过 = mall 单元 80 + migrate 23 + skeleton 9 + verify 29 + 三个 crate 各 1）；
+  `bash ops/ci/web-check.sh` exit 0；`bash ops/ci/check-baseline.sh` exit 0；`check-embedded` OK。
+- 未验证项与风险：`SET SESSION AUTHORIZATION` 会同时改写 `session_user` 与 `current_user`（仅超级用户可执行），服务端无法与“以该角色真实登录”
+  区分，故 SQL 侧守卫只拒绝 `SET ROLE` 与非 `none` 的 `role`；应用侧由“移除 PGOPTIONS + 建连后校验”保证。GitHub Actions 未在沙箱真跑。
 - 待签核：独立 DBA 复核 + Security-01/Security-02 + QA 对新 SHA 重新四方签核（本人不自签）。

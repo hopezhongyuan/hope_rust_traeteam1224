@@ -32,13 +32,17 @@
 --    rolinherit=true；rolconnlimit=-1；rolvaliduntil IS NULL；角色设置（含按库设置）为空；
 --    rolpassword IS NULL。口令只有 pg_authid 可读，因此预存在角色必须由能读取 pg_authid 的
 --    执行者（超级用户）校验，否则直接失败——绝不向无法证明干净的角色发放业务角色。
+-- 0) 会话身份必须与真实认证者绑定（Security-01 实测）：执行者身份一律以 `session_user` 为准；
+--    `current_user <> session_user`（SET ROLE / SET SESSION AUTHORIZATION / 启动参数 `-c role=…`）的会话
+--    一律拒绝；`current_setting('role')` 必须为 `none`（或等于认证角色）。迁移器侧同时显式清空
+--    PGOPTIONS 并在建连后校验同一条件，版本行 `applied_by` 取 `session_user`。
 -- B) 以 mall_app 为 roleid 的成员关系（谁持有 mall_app）：只允许 PostgreSQL 在 CREATE ROLE 时自动授予
---    创建者的那一行，且必须精确为 member=本次迁移执行者、grantor=初始超级用户（OID 10）、
---    admin_option=true、inherit_option=false、set_option=false，并且**执行者不得是初始超级用户**
+--    创建者的那一行，且必须精确为 member=本次迁移的认证执行者（session_user）、grantor=初始超级用户（OID 10）、
+--    admin_option=true、inherit_option=false、set_option=false，并且**认证执行者不得是初始超级用户**
 --    （初始超管执行 CREATE ROLE 产生 0 条持有者行，因此其执行时任何持有者行——包括显式自授的 t/f/f——
 --    都必须拒绝，QA-01 D-01）；外部 CREATEROLE 抢注并持 ADMIN、任何其它持有者同样一律失败。
 -- C) 以 mall_app 为 member 的成员关系：授予前先校验既有行必须已符合
---    （role 属于 7 个业务角色、admin=false、inherit=false、set=true；grantor 为本次迁移执行者或
+--    （role 属于 7 个业务角色、admin=false、inherit=false、set=true；grantor 为本次迁移的认证执行者或
 --    初始超级用户 OID 10——PG 17 实测：超级用户在无 ADMIN option 时授予，记录的 grantor 是初始超级用户；
 --    非超级用户持 ADMIN option 时记录执行者本人），多余行、其它 grantor 的残留行（PG 权限取并集）、
 --    选项不符一律失败；授予后断言恰好 7 条且全部符合，并断言 rolpassword IS NULL
@@ -59,8 +63,21 @@ DECLARE
   v_total bigint;
   v_expected bigint;
 BEGIN
+  -- 会话身份必须与真实认证者绑定（Security-01 实测：PGOPTIONS='-c role=lowpriv' 会让 current_user
+  -- 变成外部预建者，从而把它的自动行当成"执行者自动行"放行；SET ROLE / SET SESSION AUTHORIZATION 同理）。
+  IF current_user <> session_user THEN
+    RAISE EXCEPTION 'refusing to run 0002: current_user (%) differs from session_user (%); role '
+                    'switching (SET ROLE / SET SESSION AUTHORIZATION / startup options -c role=…) '
+                    'is not allowed', current_user, session_user;
+  END IF;
+  IF pg_catalog.current_setting('role') <> 'none'
+     AND pg_catalog.current_setting('role') <> session_user::text THEN
+    RAISE EXCEPTION 'refusing to run 0002: session role is set to % (must be none or the '
+                    'authenticated role %)', pg_catalog.current_setting('role'), session_user;
+  END IF;
+
   SELECT oid INTO v_oid FROM pg_catalog.pg_roles WHERE rolname = 'mall_app';
-  SELECT oid INTO v_executor FROM pg_catalog.pg_roles WHERE rolname = current_user;
+  SELECT oid INTO v_executor FROM pg_catalog.pg_roles WHERE rolname = session_user;
 
   IF v_oid IS NULL THEN
     CREATE ROLE mall_app LOGIN PASSWORD NULL NOSUPERUSER NOCREATEDB NOCREATEROLE
@@ -195,7 +212,7 @@ BEGIN
   IF v_expected <> 7 THEN
     RAISE EXCEPTION 'assertion failed: mall_app memberships must be exactly the 7 business roles '
                     'with admin=false/inherit=false/set=true granted by % or the initial superuser, found %',
-                    current_user, v_expected;
+                    session_user, v_expected;
   END IF;
 
   v_can_read_authid :=
