@@ -11,6 +11,7 @@ import {
 } from 'react-hook-form';
 import { createContext, forwardRef, useContext, useId, type ComponentProps } from 'react';
 
+import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
@@ -71,12 +72,13 @@ const FormLabel = forwardRef<
   HTMLLabelElement,
   ComponentProps<typeof LabelPrimitive.Root>
 >(({ className, ...props }, ref) => {
-  const { error, formItemId } = useFormField();
+  const { formItemId } = useFormField();
   return (
     <LabelPrimitive.Root
       ref={ref}
       htmlFor={formItemId}
-      className={cn('text-backend font-medium text-ink', error && 'text-danger', className)}
+      // label 不因错误整行变红；错误由下方 message + 输入框 aria-invalid 承担。
+      className={cn('type-label text-ink', className)}
       {...props}
     />
   );
@@ -109,7 +111,8 @@ const FormDescription = forwardRef<HTMLParagraphElement, ComponentProps<'p'>>(
       <p
         ref={ref}
         id={formDescriptionId}
-        className={cn('text-caption text-control', className)}
+        // text-muted（7.91:1）替代旧控制灰小字（3.91:1 不达标）。
+        className={cn('type-caption text-muted', className)}
         {...props}
       />
     );
@@ -126,10 +129,11 @@ const FormMessage = forwardRef<HTMLParagraphElement, ComponentProps<'p'>>(
       <p
         ref={ref}
         id={formMessageId}
-        className={cn('text-caption text-danger', className)}
+        className={cn('flex items-start gap-1 type-caption text-danger', className)}
         {...props}
       >
-        {body}
+        <Icon name="alert-circle" size="sm" className="mt-0.5" />
+        <span>{body}</span>
       </p>
     );
   },

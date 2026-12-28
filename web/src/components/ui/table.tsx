@@ -1,16 +1,21 @@
-import { forwardRef, type ComponentProps } from 'react';
+import { forwardRef, type ComponentProps, type ThHTMLAttributes, type TdHTMLAttributes } from 'react';
 
 import { cn } from '@/lib/utils';
 
-// 行高与表头高取自令牌：tableHeader 44 / tableRow 48 / tableRowTall 64。
+/**
+ * Table（04 规范 §5）：外层白底 panel + 发丝边框 + 内部横滚；表头 scope="col"；
+ * 行高用 min-h（内容可增长不裁切），hover 用不透明浅底。I1 无排序/多选。
+ */
 const Table = forwardRef<HTMLTableElement, ComponentProps<'table'>>(
   ({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-auto">
-      <table
-        ref={ref}
-        className={cn('w-full caption-bottom border-collapse text-backend', className)}
-        {...props}
-      />
+    <div className="w-full max-w-full overflow-hidden rounded-panel border border-line bg-surface">
+      <div className="max-w-full overflow-x-auto">
+        <table
+          ref={ref}
+          className={cn('w-full caption-bottom border-collapse type-body-dense', className)}
+          {...props}
+        />
+      </div>
     </div>
   ),
 );
@@ -25,7 +30,7 @@ TableHeader.displayName = 'TableHeader';
 
 const TableBody = forwardRef<HTMLTableSectionElement, ComponentProps<'tbody'>>(
   ({ className, ...props }, ref) => (
-    <tbody ref={ref} className={cn('[&_tr:last-child]:border-0', className)} {...props} />
+    <tbody ref={ref} className={cn('[&_tr:last-child]:border-b-0', className)} {...props} />
   ),
 );
 TableBody.displayName = 'TableBody';
@@ -35,7 +40,7 @@ const TableRow = forwardRef<HTMLTableRowElement, ComponentProps<'tr'>>(
     <tr
       ref={ref}
       className={cn(
-        'border-b border-line transition-colors duration-feedback hover:bg-canvas',
+        'min-h-layout-table-row border-b border-line transition-colors duration-feedback hover:bg-surface-secondary',
         className,
       )}
       {...props}
@@ -44,12 +49,13 @@ const TableRow = forwardRef<HTMLTableRowElement, ComponentProps<'tr'>>(
 );
 TableRow.displayName = 'TableRow';
 
-const TableHead = forwardRef<HTMLTableCellElement, ComponentProps<'th'>>(
-  ({ className, ...props }, ref) => (
+const TableHead = forwardRef<HTMLTableCellElement, ThHTMLAttributes<HTMLTableCellElement>>(
+  ({ className, scope = 'col', ...props }, ref) => (
     <th
       ref={ref}
+      scope={scope}
       className={cn(
-        'h-table-header px-3 text-left align-middle text-caption font-medium text-muted',
+        'min-h-layout-table-header px-4 py-3 text-left align-middle type-label text-muted',
         className,
       )}
       {...props}
@@ -58,11 +64,11 @@ const TableHead = forwardRef<HTMLTableCellElement, ComponentProps<'th'>>(
 );
 TableHead.displayName = 'TableHead';
 
-const TableCell = forwardRef<HTMLTableCellElement, ComponentProps<'td'>>(
+const TableCell = forwardRef<HTMLTableCellElement, TdHTMLAttributes<HTMLTableCellElement>>(
   ({ className, ...props }, ref) => (
     <td
       ref={ref}
-      className={cn('h-table-row px-3 align-middle text-backend text-ink', className)}
+      className={cn('min-h-layout-table-row px-4 py-3 align-middle type-body-dense text-ink', className)}
       {...props}
     />
   ),

@@ -1,36 +1,182 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
-/* 端主色：组件统一引用 bg-primary/hover:bg-primary-hover，
-   由入口 <html data-surface="..."> 决定实际取值（tokens 转换产物提供映射）。 */
+/* 端主色与表面密度：组件统一引用 bg-primary / bg-primary-soft / --token-height-*，
+   由入口 <html data-surface="..."> 决定实际取值（tokens 转换产物提供映射与默认 buyer 值）。
+   三端必须同时覆盖 primary / primary-hover / primary-soft，防止软底色串端。 */
 @layer base {
   [data-surface='buyer'] {
     --token-color-primary: var(--token-color-buyer);
     --token-color-primary-hover: var(--token-color-buyer-hover);
+    --token-color-primary-soft: var(--token-color-buyer-soft);
+    --token-height-button: var(--token-height-buyer);
+    --token-height-field: var(--token-height-buyer);
+    --token-field-text: var(--token-text-body);
   }
+
   [data-surface='supplier'] {
     --token-color-primary: var(--token-color-supplier);
     --token-color-primary-hover: var(--token-color-supplier-hover);
+    --token-color-primary-soft: var(--token-color-supplier-soft);
+    --token-height-button: var(--token-height-backend);
+    --token-height-field: var(--token-height-backend);
+    --token-field-text: var(--token-text-backend);
   }
+
   [data-surface='admin'] {
     --token-color-primary: var(--token-color-admin);
     --token-color-primary-hover: var(--token-color-admin-hover);
+    --token-color-primary-soft: var(--token-color-admin-soft);
+    --token-height-button: var(--token-height-backend);
+    --token-height-field: var(--token-height-backend);
+    --token-field-text: var(--token-text-backend);
   }
 
+  /* H5（<600px，compact: 起为桌面密度）：按钮/输入 48px，输入字号 16px 防 iOS 聚焦缩放。 */
+  @media (max-width: 599.98px) {
+    [data-surface] {
+      --token-height-button: var(--token-height-h5);
+      --token-height-field: var(--token-height-h5);
+      --token-field-text: var(--token-text-body);
+    }
+  }
+
+  /* 根字号恒为令牌 16px：紧凑后台靠组件字号语义类实现，绝不缩小根字号破坏 4px 网格。 */
   html {
     color: var(--token-color-ink);
     background-color: var(--token-color-canvas);
-    font-size: var(--token-text-body);
+    font-size: var(--token-root-font-size);
     line-height: var(--token-leading-body);
   }
 
-  /* 令牌 motionMs.reduced = 0：系统开启减少动效时全部过渡时长归零。 */
+  body {
+    font-family: var(--token-font-sans);
+    color: var(--token-color-ink);
+    background-color: var(--token-color-canvas);
+  }
+
+  /* 令牌 motionMs.reduced = 0：系统开启减少动效时全部过渡/动画时长归零、位移取消。 */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
       transition-duration: 0ms !important;
       animation-duration: 0ms !important;
+      transition-delay: 0ms !important;
+      animation-delay: 0ms !important;
     }
+  }
+}
+
+/* 弹层进出场：集中 keyframes 动画（Radix Presence 依赖 animationend 收尾），
+   彻底替代依赖 tailwindcss-animate 插件的进出场类。位移 ≤8px。 */
+@layer components {
+  .anim-overlay[data-state='open'] {
+    animation: overlay-fade-in var(--token-duration-dialog) var(--token-ease-standard);
+  }
+  .anim-overlay[data-state='closed'] {
+    animation: overlay-fade-out var(--token-duration-exit) var(--token-ease-exit);
+  }
+
+  .anim-pop[data-state='open'] {
+    animation: pop-in var(--token-duration-dialog) var(--token-ease-standard);
+  }
+  .anim-pop[data-state='closed'] {
+    animation: pop-out var(--token-duration-exit) var(--token-ease-exit);
+  }
+
+  .anim-slide-right[data-state='open'] {
+    animation: slide-in-right var(--token-duration-drawer) var(--token-ease-standard);
+  }
+  .anim-slide-right[data-state='closed'] {
+    animation: slide-out-right var(--token-duration-exit) var(--token-ease-exit);
+  }
+}
+
+@keyframes overlay-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes overlay-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pop-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes slide-out-right {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* 毛玻璃唯一白名单：滚动后吸顶的全局顶栏（data-stuck="true"）。
+   不支持 backdrop-filter 与 prefers-reduced-transparency 时回退为不透明白底。 */
+@layer components {
+  .glass-header {
+    background-color: var(--token-color-surface);
+  }
+  .glass-header[data-stuck='true'] {
+    background-color: var(--token-color-glass);
+    -webkit-backdrop-filter: saturate(var(--token-glass-saturate)) blur(var(--token-glass-blur));
+    backdrop-filter: saturate(var(--token-glass-saturate)) blur(var(--token-glass-blur));
+    border-bottom: 1px solid rgba(229, 231, 235, 0.85);
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-header[data-stuck='true'] {
+    background-color: rgba(255, 255, 255, 0.98);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-header[data-stuck='true'] {
+    background-color: var(--token-color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }

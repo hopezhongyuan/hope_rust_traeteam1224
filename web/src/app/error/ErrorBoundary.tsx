@@ -43,19 +43,19 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         role="alert"
         className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas p-8 text-center"
       >
-        <h1 className="text-h2 text-ink">页面出现问题</h1>
-        <p className="text-backend text-muted">
+        <h1 className="type-page text-ink">页面出现问题</h1>
+        <p className="type-body-dense text-muted">
           已记录本次异常，可尝试恢复或刷新页面。
           {requestId ? `（请求号 ${requestId}）` : ''}
         </p>
         <button
           type="button"
           onClick={this.reset}
-          className="inline-flex h-control-backend items-center rounded-control bg-primary px-4 text-backend text-white transition-colors duration-feedback hover:bg-primary-hover"
+          className="inline-flex h-control-backend items-center rounded-control bg-primary px-4 type-button text-primary-foreground transition-colors duration-feedback hover:bg-primary-hover"
         >
           重试
         </button>
-        <p className="text-caption text-control">{this.props.surface} 端错误边界</p>
+        <p className="type-caption text-muted">{this.props.surface} 端错误边界</p>
       </div>
     );
   }
