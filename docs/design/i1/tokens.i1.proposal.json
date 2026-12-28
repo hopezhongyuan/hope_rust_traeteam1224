@@ -1,0 +1,211 @@
+{
+  "$comment": "I1 视觉规范 v1 提案（proposal-only，未冻结、未写入仓库）。确认5项拍板并指定令牌唯一写入人后再迁移到产品令牌源；BL-1 只读镜像保持原样。",
+  "version": "1.2.0-proposal.1",
+  "status": "proposal-only",
+  "baseUnitPx": 4,
+  "rootFontSizePx": 16,
+  "color": {
+    "ink": "#1D1D1F",
+    "muted": "#515154",
+    "placeholder": "#6E6E73",
+    "disabledText": "#6E6E73",
+    "canvas": "#F5F5F7",
+    "surface": "#FFFFFF",
+    "surfaceSecondary": "#F2F2F5",
+    "fill": "#ECECF0",
+    "fillHover": "#E4E4E9",
+    "line": "#E5E7EB",
+    "control": "#86868B",
+    "buyer": "#006B61",
+    "buyerHover": "#005249",
+    "buyerSoft": "#E7F3F1",
+    "supplier": "#1857A4",
+    "supplierHover": "#103F7A",
+    "supplierSoft": "#EBF2FB",
+    "admin": "#443A91",
+    "adminHover": "#32286D",
+    "adminSoft": "#F0EEFB",
+    "success": "#14613F",
+    "successSoft": "#E9F6EE",
+    "warning": "#854A00",
+    "warningSoft": "#FFF4E0",
+    "danger": "#B42318",
+    "dangerSoft": "#FCECEA",
+    "focus": "#005FCC",
+    "infoSoft": "#EAF3FF",
+    "skeleton": "#ECECF0",
+    "onPrimary": "#FFFFFF",
+    "overlay": "rgba(20, 43, 61, 0.36)",
+    "glass": "rgba(255, 255, 255, 0.82)"
+  },
+  "colorAliases": {
+    "primary": "buyer",
+    "primaryHover": "buyerHover",
+    "primarySoft": "buyerSoft"
+  },
+  "spacingPx": [
+    4,
+    8,
+    12,
+    16,
+    20,
+    24,
+    32,
+    40,
+    48,
+    64,
+    80,
+    96
+  ],
+  "radiusPx": {
+    "control": 10,
+    "media": 12,
+    "panel": 16,
+    "overlay": 20,
+    "badge": 999
+  },
+  "typePx": {
+    "h1": [
+      32,
+      40
+    ],
+    "h1Compact": [
+      24,
+      32
+    ],
+    "h2": [
+      18,
+      26
+    ],
+    "h3": [
+      16,
+      24
+    ],
+    "body": [
+      16,
+      24
+    ],
+    "backend": [
+      14,
+      22
+    ],
+    "label": [
+      13,
+      20
+    ],
+    "caption": [
+      13,
+      20
+    ],
+    "micro": [
+      12,
+      16
+    ],
+    "metric": [
+      28,
+      36
+    ]
+  },
+  "fontFamily": {
+    "sans": "system-ui, -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", sans-serif",
+    "mono": "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+  },
+  "fontWeight": {
+    "regular": 400,
+    "medium": 500,
+    "semibold": 600,
+    "heading": 650
+  },
+  "tracking": {
+    "tight": "-0.02em",
+    "snug": "-0.012em",
+    "normal": "0em",
+    "label": "0.01em"
+  },
+  "motionMs": {
+    "hover": 120,
+    "feedback": 160,
+    "enter": 200,
+    "exit": 140,
+    "drawer": 220,
+    "dialog": 200,
+    "skeletonPulse": 1400,
+    "spinner": 900,
+    "reduced": 0
+  },
+  "easing": {
+    "standard": "cubic-bezier(0.2, 0, 0, 1)",
+    "exit": "cubic-bezier(0.4, 0, 1, 1)",
+    "move": "cubic-bezier(0.4, 0, 0.2, 1)",
+    "linear": "linear"
+  },
+  "shadow": {
+    "card": "0 1px 2px rgba(29, 29, 31, 0.04), 0 6px 20px rgba(29, 29, 31, 0.04)",
+    "raised": "0 4px 20px rgba(29, 29, 31, 0.08)",
+    "popover": "0 10px 32px rgba(29, 29, 31, 0.12), 0 2px 8px rgba(29, 29, 31, 0.06)",
+    "dialog": "0 24px 64px rgba(29, 29, 31, 0.20), 0 8px 20px rgba(29, 29, 31, 0.08)"
+  },
+  "zIndex": {
+    "base": 0,
+    "sticky": 10,
+    "header": 20,
+    "bottomBar": 30,
+    "drawerBackdrop": 40,
+    "drawer": 41,
+    "dialogBackdrop": 50,
+    "dialog": 51,
+    "alertBackdrop": 60,
+    "alert": 61,
+    "toast": 100,
+    "tooltip": 110
+  },
+  "glass": {
+    "blurPx": 16,
+    "saturatePct": 180
+  },
+  "iconSizePx": {
+    "sm": 16,
+    "md": 20,
+    "lg": 24
+  },
+  "iconStrokeWidth": 1.75,
+  "motionTiming": {
+    "skeletonDelayMs": 200,
+    "skeletonMinVisibleMs": 240
+  },
+  "controlHeightPx": {
+    "buyer": 44,
+    "h5": 48,
+    "backend": 36,
+    "risk": 40
+  },
+  "viewportMinPx": [
+    320,
+    360,
+    600,
+    768,
+    1024,
+    1280
+  ],
+  "breakpoints": {
+    "h5": 360,
+    "compact": 600
+  },
+  "layoutPx": {
+    "maxWidth": 1320,
+    "sidebar": 224,
+    "rail": 72,
+    "header": 64,
+    "mobileBar": 64,
+    "tableHeader": 44,
+    "tableRow": 48,
+    "tableRowTall": 64,
+    "drawer": [
+      480,
+      640
+    ],
+    "dialog": 480,
+    "authCard": 440,
+    "formMaxWidth": 640
+  }
+}

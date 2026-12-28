@@ -1,47 +1,127 @@
-/* 本文件由 web/scripts/generate-tokens.mjs 从 docs/baseline/BL-1/B2B-UI-Tokens.json 生成。禁止手改。 */
+/* 本文件由 web/scripts/generate-tokens.mjs 从 web/design-tokens/tokens.json 生成。禁止手改。 */
 
 :root {
-  --token-color-ink: #142B3D;
-  --token-color-muted: #506476;
-  --token-color-canvas: #F3F6F9;
+  --token-root-font-size: 16px;
+  --token-color-ink: #1D1D1F;
+  --token-color-muted: #515154;
+  --token-color-placeholder: #6E6E73;
+  --token-color-disabled-text: #6E6E73;
+  --token-color-canvas: #F5F5F7;
   --token-color-surface: #FFFFFF;
-  --token-color-line: #D9E2E9;
-  --token-color-control: #718394;
+  --token-color-surface-secondary: #F2F2F5;
+  --token-color-fill: #ECECF0;
+  --token-color-fill-hover: #E4E4E9;
+  --token-color-line: #E5E7EB;
+  --token-color-control: #86868B;
   --token-color-buyer: #006B61;
   --token-color-buyer-hover: #005249;
+  --token-color-buyer-soft: #E7F3F1;
   --token-color-supplier: #1857A4;
   --token-color-supplier-hover: #103F7A;
+  --token-color-supplier-soft: #EBF2FB;
   --token-color-admin: #443A91;
   --token-color-admin-hover: #32286D;
+  --token-color-admin-soft: #F0EEFB;
   --token-color-success: #14613F;
+  --token-color-success-soft: #E9F6EE;
   --token-color-warning: #854A00;
+  --token-color-warning-soft: #FFF4E0;
   --token-color-danger: #B42318;
+  --token-color-danger-soft: #FCECEA;
   --token-color-focus: #005FCC;
+  --token-color-info-soft: #EAF3FF;
+  --token-color-skeleton: #ECECF0;
+  --token-color-on-primary: #FFFFFF;
+  --token-color-overlay: rgba(20, 43, 61, 0.36);
+  --token-color-glass: rgba(255, 255, 255, 0.82);
   --token-color-primary: var(--token-color-buyer);
   --token-color-primary-hover: var(--token-color-buyer-hover);
+  --token-color-primary-soft: var(--token-color-buyer-soft);
+  --token-color-primary-foreground: var(--token-color-on-primary);
   --token-spacing-4: 4px;
   --token-spacing-8: 8px;
   --token-spacing-12: 12px;
   --token-spacing-16: 16px;
+  --token-spacing-20: 20px;
   --token-spacing-24: 24px;
   --token-spacing-32: 32px;
+  --token-spacing-40: 40px;
   --token-spacing-48: 48px;
   --token-spacing-64: 64px;
-  --token-radius-control: 6px;
-  --token-radius-panel: 12px;
-  --token-radius-badge: 4px;
+  --token-spacing-80: 80px;
+  --token-spacing-96: 96px;
+  --token-radius-control: 10px;
+  --token-radius-media: 12px;
+  --token-radius-panel: 16px;
+  --token-radius-overlay: 20px;
+  --token-radius-badge: 999px;
   --token-text-h1: 32px;
   --token-leading-h1: 40px;
   --token-text-h1-compact: 24px;
   --token-leading-h1-compact: 32px;
   --token-text-h2: 18px;
   --token-leading-h2: 26px;
+  --token-text-h3: 16px;
+  --token-leading-h3: 24px;
   --token-text-body: 16px;
   --token-leading-body: 24px;
   --token-text-backend: 14px;
   --token-leading-backend: 22px;
+  --token-text-label: 13px;
+  --token-leading-label: 20px;
   --token-text-caption: 13px;
   --token-leading-caption: 20px;
+  --token-text-micro: 12px;
+  --token-leading-micro: 16px;
+  --token-text-metric: 28px;
+  --token-leading-metric: 36px;
+  --token-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --token-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --token-weight-regular: 400;
+  --token-weight-medium: 500;
+  --token-weight-semibold: 600;
+  --token-weight-heading: 650;
+  --token-tracking-tight: -0.02em;
+  --token-tracking-snug: -0.012em;
+  --token-tracking-normal: 0em;
+  --token-tracking-label: 0.01em;
+  --token-duration-hover: 120ms;
+  --token-duration-feedback: 160ms;
+  --token-duration-enter: 200ms;
+  --token-duration-exit: 140ms;
+  --token-duration-drawer: 220ms;
+  --token-duration-dialog: 200ms;
+  --token-duration-skeleton-pulse: 1400ms;
+  --token-duration-spinner: 900ms;
+  --token-duration-reduced: 0ms;
+  --token-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --token-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --token-ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+  --token-ease-linear: linear;
+  --token-shadow-card: 0 1px 2px rgba(29, 29, 31, 0.04), 0 6px 20px rgba(29, 29, 31, 0.04);
+  --token-shadow-raised: 0 4px 20px rgba(29, 29, 31, 0.08);
+  --token-shadow-popover: 0 10px 32px rgba(29, 29, 31, 0.12), 0 2px 8px rgba(29, 29, 31, 0.06);
+  --token-shadow-dialog: 0 24px 64px rgba(29, 29, 31, 0.20), 0 8px 20px rgba(29, 29, 31, 0.08);
+  --token-z-base: 0;
+  --token-z-sticky: 10;
+  --token-z-header: 20;
+  --token-z-bottom-bar: 30;
+  --token-z-drawer-backdrop: 40;
+  --token-z-drawer: 41;
+  --token-z-dialog-backdrop: 50;
+  --token-z-dialog: 51;
+  --token-z-alert-backdrop: 60;
+  --token-z-alert: 61;
+  --token-z-toast: 100;
+  --token-z-tooltip: 110;
+  --token-glass-blur: 16px;
+  --token-glass-saturate: 180%;
+  --token-icon-sm: 16px;
+  --token-icon-md: 20px;
+  --token-icon-lg: 24px;
+  --token-icon-stroke-width: 1.75;
+  --token-motion-skeleton-delay: 200ms;
+  --token-motion-skeleton-min-visible: 240ms;
   --token-height-buyer: 44px;
   --token-height-h5: 48px;
   --token-height-backend: 36px;
@@ -57,9 +137,8 @@
   --token-layout-drawer-1: 480px;
   --token-layout-drawer-2: 640px;
   --token-layout-dialog: 480px;
-  --token-duration-feedback: 160ms;
-  --token-duration-drawer: 220ms;
-  --token-duration-reduced: 0ms;
+  --token-layout-auth-card: 440px;
+  --token-layout-form-max-width: 640px;
   --token-viewport-1: 320px;
   --token-viewport-2: 360px;
   --token-viewport-3: 600px;
@@ -71,32 +150,56 @@
 @theme inline {
   --color-ink: var(--token-color-ink);
   --color-muted: var(--token-color-muted);
+  --color-placeholder: var(--token-color-placeholder);
+  --color-disabled-text: var(--token-color-disabled-text);
   --color-canvas: var(--token-color-canvas);
   --color-surface: var(--token-color-surface);
+  --color-surface-secondary: var(--token-color-surface-secondary);
+  --color-fill: var(--token-color-fill);
+  --color-fill-hover: var(--token-color-fill-hover);
   --color-line: var(--token-color-line);
   --color-control: var(--token-color-control);
   --color-buyer: var(--token-color-buyer);
   --color-buyer-hover: var(--token-color-buyer-hover);
+  --color-buyer-soft: var(--token-color-buyer-soft);
   --color-supplier: var(--token-color-supplier);
   --color-supplier-hover: var(--token-color-supplier-hover);
+  --color-supplier-soft: var(--token-color-supplier-soft);
   --color-admin: var(--token-color-admin);
   --color-admin-hover: var(--token-color-admin-hover);
+  --color-admin-soft: var(--token-color-admin-soft);
   --color-success: var(--token-color-success);
+  --color-success-soft: var(--token-color-success-soft);
   --color-warning: var(--token-color-warning);
+  --color-warning-soft: var(--token-color-warning-soft);
   --color-danger: var(--token-color-danger);
+  --color-danger-soft: var(--token-color-danger-soft);
   --color-focus: var(--token-color-focus);
+  --color-info-soft: var(--token-color-info-soft);
+  --color-skeleton: var(--token-color-skeleton);
+  --color-on-primary: var(--token-color-on-primary);
+  --color-overlay: var(--token-color-overlay);
+  --color-glass: var(--token-color-glass);
   --color-primary: var(--token-color-primary);
   --color-primary-hover: var(--token-color-primary-hover);
+  --color-primary-soft: var(--token-color-primary-soft);
+  --color-primary-foreground: var(--token-color-primary-foreground);
   --spacing-1: 4px;
   --spacing-2: 8px;
   --spacing-3: 12px;
   --spacing-4: 16px;
+  --spacing-5: 20px;
   --spacing-6: 24px;
   --spacing-8: 32px;
+  --spacing-10: 40px;
   --spacing-12: 48px;
   --spacing-16: 64px;
+  --spacing-20: 80px;
+  --spacing-24: 96px;
   --radius-control: var(--token-radius-control);
+  --radius-media: var(--token-radius-media);
   --radius-panel: var(--token-radius-panel);
+  --radius-overlay: var(--token-radius-overlay);
   --radius-badge: var(--token-radius-badge);
   --text-h1: var(--token-text-h1);
   --text-h1--line-height: var(--token-leading-h1);
@@ -104,12 +207,62 @@
   --text-h1-compact--line-height: var(--token-leading-h1-compact);
   --text-h2: var(--token-text-h2);
   --text-h2--line-height: var(--token-leading-h2);
+  --text-h3: var(--token-text-h3);
+  --text-h3--line-height: var(--token-leading-h3);
   --text-body: var(--token-text-body);
   --text-body--line-height: var(--token-leading-body);
   --text-backend: var(--token-text-backend);
   --text-backend--line-height: var(--token-leading-backend);
+  --text-label: var(--token-text-label);
+  --text-label--line-height: var(--token-leading-label);
   --text-caption: var(--token-text-caption);
   --text-caption--line-height: var(--token-leading-caption);
+  --text-micro: var(--token-text-micro);
+  --text-micro--line-height: var(--token-leading-micro);
+  --text-metric: var(--token-text-metric);
+  --text-metric--line-height: var(--token-leading-metric);
+  --font-sans: var(--token-font-sans);
+  --font-mono: var(--token-font-mono);
+  --font-weight-regular: var(--token-weight-regular);
+  --font-weight-medium: var(--token-weight-medium);
+  --font-weight-semibold: var(--token-weight-semibold);
+  --font-weight-heading: var(--token-weight-heading);
+  --tracking-tight: var(--token-tracking-tight);
+  --tracking-snug: var(--token-tracking-snug);
+  --tracking-normal: var(--token-tracking-normal);
+  --tracking-label: var(--token-tracking-label);
+  --transition-duration-hover: var(--token-duration-hover);
+  --transition-duration-feedback: var(--token-duration-feedback);
+  --transition-duration-enter: var(--token-duration-enter);
+  --transition-duration-exit: var(--token-duration-exit);
+  --transition-duration-drawer: var(--token-duration-drawer);
+  --transition-duration-dialog: var(--token-duration-dialog);
+  --transition-duration-skeleton-pulse: var(--token-duration-skeleton-pulse);
+  --transition-duration-spinner: var(--token-duration-spinner);
+  --transition-duration-reduced: var(--token-duration-reduced);
+  --ease-standard: var(--token-ease-standard);
+  --ease-exit: var(--token-ease-exit);
+  --ease-move: var(--token-ease-move);
+  --ease-linear: var(--token-ease-linear);
+  --shadow-card: var(--token-shadow-card);
+  --shadow-raised: var(--token-shadow-raised);
+  --shadow-popover: var(--token-shadow-popover);
+  --shadow-dialog: var(--token-shadow-dialog);
+  --z-index-base: var(--token-z-base);
+  --z-index-sticky: var(--token-z-sticky);
+  --z-index-header: var(--token-z-header);
+  --z-index-bottom-bar: var(--token-z-bottom-bar);
+  --z-index-drawer-backdrop: var(--token-z-drawer-backdrop);
+  --z-index-drawer: var(--token-z-drawer);
+  --z-index-dialog-backdrop: var(--token-z-dialog-backdrop);
+  --z-index-dialog: var(--token-z-dialog);
+  --z-index-alert-backdrop: var(--token-z-alert-backdrop);
+  --z-index-alert: var(--token-z-alert);
+  --z-index-toast: var(--token-z-toast);
+  --z-index-tooltip: var(--token-z-tooltip);
+  --spacing-icon-sm: var(--token-icon-sm);
+  --spacing-icon-md: var(--token-icon-md);
+  --spacing-icon-lg: var(--token-icon-lg);
   --spacing-control-buyer: var(--token-height-buyer);
   --spacing-control-h5: var(--token-height-h5);
   --spacing-control-backend: var(--token-height-backend);
@@ -125,4 +278,102 @@
   --spacing-layout-drawer-1: var(--token-layout-drawer-1);
   --spacing-layout-drawer-2: var(--token-layout-drawer-2);
   --spacing-layout-dialog: var(--token-layout-dialog);
+  --spacing-layout-auth-card: var(--token-layout-auth-card);
+  --spacing-layout-form-max-width: var(--token-layout-form-max-width);
+}
+
+@theme {
+  --breakpoint-h5: 360px;
+  --breakpoint-compact: 600px;
+}
+
+@theme {
+  --animate-skeleton: skeleton-pulse var(--token-duration-skeleton-pulse) var(--token-ease-standard) infinite;
+  @keyframes skeleton-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+  }
+}
+
+@theme {
+  --animate-spinner: icon-spin var(--token-duration-spinner) var(--token-ease-linear) infinite;
+  @keyframes icon-spin {
+    to { transform: rotate(360deg); }
+  }
+}
+
+@utility type-display {
+  font-size: var(--token-text-h1);
+  line-height: var(--token-leading-h1);
+  font-weight: var(--token-weight-heading);
+  letter-spacing: var(--token-tracking-tight);
+  text-wrap: balance;
+}
+@utility type-page {
+  font-size: var(--token-text-h1-compact);
+  line-height: var(--token-leading-h1-compact);
+  font-weight: var(--token-weight-heading);
+  letter-spacing: var(--token-tracking-snug);
+  text-wrap: balance;
+}
+@utility type-section {
+  font-size: var(--token-text-h2);
+  line-height: var(--token-leading-h2);
+  font-weight: var(--token-weight-semibold);
+  letter-spacing: var(--token-tracking-snug);
+  text-wrap: balance;
+}
+@utility type-card {
+  font-size: var(--token-text-h3);
+  line-height: var(--token-leading-h3);
+  font-weight: var(--token-weight-semibold);
+  text-wrap: pretty;
+}
+@utility type-body {
+  font-size: var(--token-text-body);
+  line-height: var(--token-leading-body);
+  font-weight: var(--token-weight-regular);
+  text-wrap: pretty;
+}
+@utility type-body-dense {
+  font-size: var(--token-text-backend);
+  line-height: var(--token-leading-backend);
+  font-weight: var(--token-weight-regular);
+  text-wrap: pretty;
+}
+@utility type-button {
+  font-size: var(--token-text-backend);
+  line-height: var(--token-leading-backend);
+  font-weight: var(--token-weight-medium);
+}
+@utility type-label {
+  font-size: var(--token-text-label);
+  line-height: var(--token-leading-label);
+  font-weight: var(--token-weight-medium);
+  letter-spacing: var(--token-tracking-label);
+}
+@utility type-caption {
+  font-size: var(--token-text-caption);
+  line-height: var(--token-leading-caption);
+  font-weight: var(--token-weight-regular);
+  text-wrap: pretty;
+}
+@utility type-micro {
+  font-size: var(--token-text-micro);
+  line-height: var(--token-leading-micro);
+  font-weight: var(--token-weight-medium);
+}
+@utility type-metric {
+  font-size: var(--token-text-metric);
+  line-height: var(--token-leading-metric);
+  font-weight: var(--token-weight-heading);
+  letter-spacing: var(--token-tracking-snug);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@utility type-code {
+  font-family: var(--token-font-mono);
+  font-size: var(--token-text-backend);
+  line-height: var(--token-leading-backend);
+  overflow-wrap: anywhere;
 }
