@@ -32,10 +32,10 @@
 --    rolinherit=true；rolconnlimit=-1；rolvaliduntil IS NULL；角色设置（含按库设置）为空；
 --    rolpassword IS NULL。口令只有 pg_authid 可读，因此预存在角色必须由能读取 pg_authid 的
 --    执行者（超级用户）校验，否则直接失败——绝不向无法证明干净的角色发放业务角色。
--- B) 以 mall_app 为 roleid 的成员关系（谁持有 mall_app）：除初始超级用户（固定 OID 10）外，
---    只允许 PostgreSQL 在 CREATE ROLE 时自动授予创建者的那一行，且必须精确为
---    member=本次迁移执行者、grantor=初始超级用户、admin_option=true、inherit_option=false、
---    set_option=false；外部 CREATEROLE 抢注并持 ADMIN、多余持有者一律失败。
+-- B) 以 mall_app 为 roleid 的成员关系（谁持有 mall_app）：只允许 PostgreSQL 在 CREATE ROLE 时自动授予
+--    创建者的那一行，且必须精确为 member=本次迁移执行者、grantor=初始超级用户（OID 10）、
+--    admin_option=true、inherit_option=false、set_option=false；外部 CREATEROLE 抢注并持 ADMIN、
+--    任何其它持有者（包括初始超级用户本人被显式授予的 ADMIN / INHERIT / SET 行）一律失败。
 -- C) 以 mall_app 为 member 的成员关系：授予前先校验既有行必须已符合
 --    （role 属于 7 个业务角色、admin=false、inherit=false、set=true；grantor 为本次迁移执行者或
 --    初始超级用户 OID 10——PG 17 实测：超级用户在无 ADMIN option 时授予，记录的 grantor 是初始超级用户；
@@ -106,7 +106,7 @@ BEGIN
     END IF;
   END IF;
 
-  -- B) 谁持有 mall_app（roleid = mall_app）：只允许初始超级用户，或 PG 自动授予创建者的那一行。
+  -- B) 谁持有 mall_app（roleid = mall_app）：只允许 PG 在 CREATE ROLE 时自动授予创建者的那一行。
   FOR v_row IN
     SELECT mr.rolname AS member_name,
            gor.rolname AS grantor_name,
@@ -120,9 +120,6 @@ BEGIN
       JOIN pg_catalog.pg_roles gor ON gor.oid = am.grantor
      WHERE am.roleid = v_oid
   LOOP
-    IF v_row.member_oid = v_bootstrap THEN
-      CONTINUE;
-    END IF;
     IF v_row.member_oid = v_executor
        AND v_row.grantor_oid = v_bootstrap
        AND v_row.admin_option

@@ -16,11 +16,18 @@
 ## 2. 口令注入（部署侧唯一动作）
 
 ```bash
-# 口令从受控密钥服务取，不落盘、不进仓库、不进日志；scram-sha-256
-psql -h "$PGHOST" -p "$PGPORT" -U <部署超级用户> -d <库> \
-  -v ON_ERROR_STOP=1 -c "ALTER ROLE mall_app PASSWORD '<来自密钥服务>'"
+# 口令从受控密钥服务读入变量，经 stdin（heredoc）传给 psql；scram-sha-256。
+# 绝不要用 psql -c "ALTER ROLE … PASSWORD '…'"——口令会留在 argv 与 shell history 中。
+# 变量不导出到环境、不落盘、不进日志；执行期间不要 set -x，结束后立即 unset。
+read -r -s MALL_APP_PASSWORD < <(secret-service read mall_app/password)
+psql -X -h "$PGHOST" -p "$PGPORT" -U <部署超级用户> -d <库> -v ON_ERROR_STOP=1 <<SQL
+ALTER ROLE mall_app PASSWORD '$MALL_APP_PASSWORD';
+SQL
+unset MALL_APP_PASSWORD
 ```
 
+- 口令必须经 **stdin** 传入（`psql -f -` 或 heredoc），不得出现在命令行参数、环境变量转储、CI 日志或报告里。
+- 若口令含单引号等特殊字符，须按 SQL 字面量规则转义；建议使用密钥服务生成的安全字符集口令。
 - 注入前 `mall_app` 无口令，无法通过口令认证；注入后**必须**立即生效 `pg_hba` 规则（见第 3 节）。
 - 不得把口令写入迁移、仓库、CI 日志、部署清单或报告；报告中只写“已注入/未注入”。
 

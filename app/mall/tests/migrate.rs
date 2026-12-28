@@ -190,11 +190,15 @@ impl Cluster {
     }
 
     fn mall(&self, args: &[&str], migrations_dir: &Path) -> std::process::Output {
+        self.mall_as(&self.user, args, migrations_dir)
+    }
+
+    fn mall_as(&self, user: &str, args: &[&str], migrations_dir: &Path) -> std::process::Output {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_mall"));
         cmd.args(args)
             .env("PGHOST", &self.dir)
             .env("PGPORT", PORT.to_string())
-            .env("PGUSER", &self.user)
+            .env("PGUSER", user)
             .env("PGDATABASE", DB)
             .env("MALL_MIGRATIONS_DIR", migrations_dir)
             .env_remove("PGPASSWORD")
@@ -670,6 +674,69 @@ fn migration_0002_rejects_multi_grantor_membership_rows() {
     assert_0002_rejected(&cluster, "多 grantor 残留行", &out, "1");
     let err = stderr_of(&out);
     assert!(err.contains("mall_buyer"), "stderr: {err}");
+}
+
+/// DBA-02 阻塞点回归（M1 / M2）：初始超级用户本人被显式授予 mall_app 的 ADMIN / INHERIT / SET 行，
+/// 由**另一个**超级用户执行迁移时必须 fail-closed（不得放行任何 member = OID 10 的持有行）。
+#[test]
+fn migration_0002_rejects_membership_held_by_initial_superuser() {
+    let cluster = Cluster::start("0002-bootstrap-holder");
+    let baseline_only = baseline_only_migrations("bootstrap-holder");
+    let applied = cluster.mall(&["migrate"], &baseline_only);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "0001 必须先落地: {}",
+        stderr_of(&applied)
+    );
+
+    let owner = cluster.user.clone();
+    cluster.psql(DB, "CREATE ROLE ci_runner SUPERUSER LOGIN");
+    let clean = "CREATE ROLE mall_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION \
+                 NOBYPASSRLS INHERIT CONNECTION LIMIT -1";
+    let snapshot = "SELECT (SELECT count(*) FROM pg_roles) || '|' || \
+        (SELECT coalesce(string_agg(gr.rolname || '->' || mr.rolname || ':' || gor.rolname || ':' \
+            || am.admin_option || am.inherit_option || am.set_option, ',' \
+            ORDER BY gr.rolname, mr.rolname, gor.rolname), '') \
+          FROM pg_auth_members am JOIN pg_roles gr ON gr.oid = am.roleid \
+          JOIN pg_roles mr ON mr.oid = am.member JOIN pg_roles gor ON gor.oid = am.grantor) || '|' || \
+        (SELECT count(*) FROM mall_meta.schema_migrations)";
+
+    for (label, options) in [
+        ("M1 admin=true", "ADMIN TRUE, INHERIT FALSE, SET FALSE"),
+        ("M2 inherit=true", "ADMIN FALSE, INHERIT TRUE, SET TRUE"),
+    ] {
+        cluster.psql(DB, clean);
+        cluster.psql(DB, &format!("GRANT mall_app TO {owner} WITH {options}"));
+        assert_eq!(
+            cluster.scalar(&format!(
+                "SELECT count(*) FROM pg_auth_members am JOIN pg_roles gr ON gr.oid = am.roleid \
+                 JOIN pg_roles mr ON mr.oid = am.member \
+                 WHERE gr.rolname = 'mall_app' AND mr.rolname = '{owner}'"
+            )),
+            "1",
+            "{label}: 初始超级用户持有行必须确实存在"
+        );
+
+        let before = cluster.scalar(snapshot);
+        let out = cluster.mall_as("ci_runner", &["migrate"], &repo_root().join("db/migrations"));
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{label}: mall migrate 必须 exit 1，stderr: {}",
+            stderr_of(&out)
+        );
+        assert_eq!(
+            cluster.scalar(snapshot),
+            before,
+            "{label}: 失败迁移必须快照零变化（无 0002 版本行、无新增或被修改的成员关系）"
+        );
+        let err = stderr_of(&out);
+        assert!(err.contains("mall_app"), "{label}: stderr: {err}");
+
+        cluster.psql(DB, &format!("REVOKE mall_app FROM {owner}"));
+        cluster.psql(DB, "DROP ROLE mall_app");
+    }
 }
 
 #[test]
