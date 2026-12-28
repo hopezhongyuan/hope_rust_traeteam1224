@@ -263,3 +263,36 @@
   `bash ops/ci/web-check.sh` exit 0（`web-check: ALL GATES PASSED`）；`bash ops/ci/check-baseline.sh` exit 0。
 - 未验证项与风险：部署侧 `pg_hba` 顺序与密钥服务接入需按 `ops/deploy/README.md` 落地验证；GitHub Actions 未在沙箱真跑。
 - 待签核：独立 DBA 复核 + Security-01/Security-02 + QA 对新 SHA 重新四方签核（本人不自签）。
+
+## I1-02 修订三：QA-01 D-01 / Security-01 BLOCKED 整改（2026-12-28，DBA-01）
+
+- 候选 `ba8a382` 收到三方回执：Security-01 **BLOCKED**、QA-01 **BLOCKED**（同一处 D-01）、DBA-02 **PASS**、Security-02 **PASS**。
+  本轮在同一分支追加提交整改，未改写历史。
+- **D-01（高危）**：0002 精确形态分支新增必要条件 `v_executor <> v_bootstrap`——**执行者不是初始超级用户**。
+  根因：显式自授行 `t/f/f`（`GRANT mall_app TO <初始超管> WITH ADMIN TRUE, INHERIT FALSE, SET FALSE`）与创建者自动行形态完全相同，
+  当执行者就是初始超管本人时被放行（实测 exit 0、写版本行、成员关系 1 → 8，随后 `mall verify` exit 3，迁移成功而目录校验失败、状态不一致）。
+  依据：PG 17 下初始超管执行 `CREATE ROLE` 产生 0 条持有者行（DBA-02、Security-01 各自独立实测），故其执行迁移时没有任何合法理由
+  放行持有者行；不采用“预存在即拒绝”，保留低权限 `CREATEROLE` 预创建 `mall_app` 后由本人跑迁移的合法正向路径。
+- 回归用例：新增 `migration_0002_rejects_self_granted_holder_when_initial_superuser_executes`
+  （初始超管自授 4 形态 `t/f/f`、`f/t/t`、`t/f/t`、`f/f/t` × 初始超管本人执行 → exit 1、无 0002 版本行、快照零变化；
+  正向阶段：干净预存在 + 初始超管执行 → exit 0、7 条成员关系、0 条持有者行、登记后重跑 up to date）；
+  既有 `migration_0002_rejects_membership_held_by_initial_superuser` 扩展为 4 形态 × 另一超级用户执行（防回归）。
+- **部署文档（Hope 决定）**：删除 `ops/deploy/README.md` 中**全部可执行 shell/psql 代码块**，改为约束性要求清单——
+  口令只能由部署侧从受控密钥服务注入且本阶段不提供注入脚本；`pg_hba` 中 `mall_app` 的 `scram-sha-256` 规则必须排在所有 `all` 规则之前且
+  禁止 `trust`/`password`/`md5`；执行者权限前提表；预发与生产禁止执行 `mall verify`；角色枚举与 `app.*` GUC 必须来自服务端已认证会话主体、
+  不得由客户端参数决定；`MALL_MIGRATIONS_DIR` 使用绝对路径；并明确记录口令注入脚本移入后续部署任务，承接时必须解决四项
+  （`log_statement='ddl'` / `log_min_duration_statement=0` / `pg_stat_statements` 口令泄露、脚本末尾 `unset` 吞掉 `psql` 退出码、
+  `standard_conforming_strings=off` 反斜杠导致明文回显与静默口令损坏、预检权限表达式 `pg_has_role(...,'ADMIN')` 非法且
+  `SET log_min_error_statement` 为超管专属 GUC）。
+- **OBS-02**：文档措辞与根 README / 0002 头注释对齐——写明四元组例外（`member=本次执行者`、`grantor=OID 10`、
+  `admin=t / inherit=f / set=f`）与“执行者不得是初始超管”，并说明口令校验的真实判据是“执行者对 `pg_catalog.pg_authid` 有 SELECT 权限”
+  而非“执行者是不是超级用户”。
+- 未动：`app/mall/src/verify.rs`、`db/verify/expected_catalog.txt`（相对 `0b3948f` 零改动）、`Cargo.toml` / `Cargo.lock`、
+  `.github/workflows/ci.yml`、`ops/ci`；0002 除该条判据与相应注释外无功能改动。
+- 真库复验（隔离 PG 17.12，私有 socket、关 TCP、合成数据）：D-01 新用例 4 形态 × {初始超管本人, 另一超级用户} + 正向保持 **45 项全通过**；
+  原有 13 场景（9 类 fail-closed + 正向三形态）**88 项全通过**；正向/幂等/篡改重放 + 口令注入实测 **39 项全通过**。
+- 门禁：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets --locked -- -D warnings` 通过；
+  `cargo test --workspace --locked` exit 0（**137 通过** = mall 单元 76 + migrate 21 + skeleton 9 + verify 28 + 三个 crate 各 1）；
+  `bash ops/ci/web-check.sh` exit 0（`web-check: ALL GATES PASSED`）；`bash ops/ci/check-baseline.sh` exit 0（37 文件）。
+- 未验证项与风险：口令注入流程不在本阶段范围（属后续部署任务，须真实环境由运维岗主导、安全岗专项验收）；GitHub Actions 未在沙箱真跑。
+- 待签核：独立 DBA 复核 + Security-01/Security-02 + QA 对新 SHA 重新四方签核（本人不自签）。
