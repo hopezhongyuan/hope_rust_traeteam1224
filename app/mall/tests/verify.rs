@@ -246,10 +246,10 @@ fn verify_passes_on_migrated_database_and_script_rolls_back() {
     );
     assert!(
         stdout.contains(
-            "OK (70 tables, 571 columns, 451 constraints, 135 policies, 8 roles, \
+            "OK (70 tables, 571 columns, 451 constraints, 135 policies, 9 roles, \
              70 RLS enabled+forced, 851 table grants, 14 column grants, 201 indexes, \
              43 triggers, 20 functions, 27 function grants, 9 schema grants, \
-             0 default ACLs, 0 role memberships)"
+             0 default ACLs, 7 role memberships)"
         ),
         "stdout: {stdout}"
     );
@@ -472,6 +472,90 @@ fn verify_reports_mismatch_when_role_membership_is_added() {
         "stderr: {stderr}"
     );
     assert!(stderr.contains("admin_option=false"), "stderr: {stderr}");
+}
+
+#[test]
+fn verify_reports_mismatch_when_app_role_memberships_drift() {
+    let cluster = Cluster::start("app-role-memberships");
+    cluster.migrate_baseline();
+
+    let baseline = cluster.mall(&["verify"]);
+    assert_eq!(
+        baseline.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&baseline)
+    );
+
+    // 缺一条：计数与 missing 同时报出。
+    cluster.psql(DB, "REVOKE mall_jobs FROM mall_app");
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("role membership count: expected 7, found 6"),
+        "stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("missing role membership: mall_jobs -> mall_app"),
+        "stderr: {stderr}"
+    );
+    cluster.psql(
+        DB,
+        "GRANT mall_jobs TO mall_app WITH ADMIN FALSE, INHERIT FALSE, SET TRUE",
+    );
+
+    // 选项篡改：inherit_option / set_option / admin_option 任一变化都必须报错。
+    for grant in [
+        "GRANT mall_jobs TO mall_app WITH ADMIN FALSE, INHERIT TRUE, SET TRUE",
+        "GRANT mall_jobs TO mall_app WITH ADMIN FALSE, INHERIT FALSE, SET FALSE",
+        "GRANT mall_jobs TO mall_app WITH ADMIN TRUE, INHERIT FALSE, SET TRUE",
+    ] {
+        cluster.psql(DB, grant);
+        let out = cluster.mall(&["verify"]);
+        assert_eq!(
+            out.status.code(),
+            Some(3),
+            "{grant} 必须被拒绝: {}",
+            stderr_of(&out)
+        );
+        let stderr = stderr_of(&out);
+        assert!(
+            stderr.contains("missing role membership: mall_jobs -> mall_app"),
+            "stderr: {stderr}"
+        );
+        assert!(
+            stderr.contains("unexpected role membership: mall_jobs -> mall_app"),
+            "stderr: {stderr}"
+        );
+    }
+    cluster.psql(
+        DB,
+        "GRANT mall_jobs TO mall_app WITH ADMIN FALSE, INHERIT FALSE, SET TRUE",
+    );
+
+    // 多一条（业务角色之间）：计数与 unexpected 同时报出。
+    cluster.psql(DB, "GRANT mall_supplier TO mall_buyer");
+    let out = cluster.mall(&["verify"]);
+    assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));
+    let stderr = stderr_of(&out);
+    assert!(
+        stderr.contains("role membership count: expected 7, found 8"),
+        "stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("unexpected role membership: mall_supplier -> mall_buyer"),
+        "stderr: {stderr}"
+    );
+    cluster.psql(DB, "REVOKE mall_supplier FROM mall_buyer");
+
+    let restored = cluster.mall(&["verify"]);
+    assert_eq!(
+        restored.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&restored)
+    );
 }
 
 #[test]
@@ -795,10 +879,11 @@ fn verify_passes_for_low_privilege_createrole_executor_and_keeps_memberships_str
              JOIN pg_roles gr ON gr.oid=am.roleid JOIN pg_roles mr ON mr.oid=am.member \
              WHERE gr.rolname LIKE 'mall\\_%' AND mr.rolname='lowpriv'"
         ),
-        "7"
+        "8",
+        "0001 的 7 个业务角色 + 0002 的 mall_app 各产生一条自动成员关系"
     );
 
-    // 低权限执行者（owner=执行者）+ 测试超级用户 verify：允许恰好 7 条自动成员关系。
+    // 低权限执行者（owner=执行者）+ 测试超级用户 verify：允许恰好 8 条自动成员关系。
     let out = cluster.mall(&["verify"]);
     assert_eq!(out.status.code(), Some(0), "stderr: {}", stderr_of(&out));
     let stdout = stdout_of(&out);
@@ -806,8 +891,8 @@ fn verify_passes_for_low_privilege_createrole_executor_and_keeps_memberships_str
         stdout.contains("OK (70 tables, 571 columns"),
         "stdout: {stdout}"
     );
-    assert!(stdout.contains("8 roles"), "stdout: {stdout}");
-    assert!(stdout.contains("0 role memberships"), "stdout: {stdout}");
+    assert!(stdout.contains("9 roles"), "stdout: {stdout}");
+    assert!(stdout.contains("7 role memberships"), "stdout: {stdout}");
 
     // B.3/B2B-Verify.sql 要求测试超级用户：低权限同用户执行 verify 在脚本 RLS 处失败（exit 1）。
     let same_user = cluster.mall_as("lowpriv", &["verify"]);
@@ -834,7 +919,7 @@ fn verify_passes_for_low_privilege_createrole_executor_and_keeps_memberships_str
     );
     cluster.psql(DB, "REVOKE mall_admin FROM mall_buyer");
 
-    // 自动 7 条缺一条：不满足“恰好 7 条完整自动形态”，严格报错。
+    // 自动 8 条缺一条：不满足“恰好 8 条完整自动形态”，严格报错。
     let grantor = cluster.scalar(
         "SELECT gr.rolname FROM pg_auth_members am \
          JOIN pg_roles gr ON gr.oid = am.grantor \
@@ -846,9 +931,10 @@ fn verify_passes_for_low_privilege_createrole_executor_and_keeps_memberships_str
         !grantor.is_empty(),
         "missing mall_jobs -> lowpriv membership"
     );
+    // 0002 起 lowpriv 已用 mall_jobs 的 admin option 授予 mall_app，撤销自动成员关系必须 CASCADE。
     cluster.psql(
         DB,
-        &format!("REVOKE mall_jobs FROM lowpriv GRANTED BY \"{grantor}\""),
+        &format!("REVOKE mall_jobs FROM lowpriv GRANTED BY \"{grantor}\" CASCADE"),
     );
     let out = cluster.mall(&["verify"]);
     assert_eq!(out.status.code(), Some(3), "stderr: {}", stderr_of(&out));

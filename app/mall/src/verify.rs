@@ -12,8 +12,14 @@
 //!
 //! owner 别名（v4 收口 N-1）：仅当基线全部对象（表/函数/schema）属主一致且 live 全部对象
 //! 属主一致等于同一个非应用角色时启用；映射后用不可碰撞的 owner 哨兵逐条精确比对 ACL，
-//! 不以计数中性放行。低权限 CREATEROLE 执行者（owner=执行者）在严格满足“恰好 7 条
+//! 不以计数中性放行。低权限 CREATEROLE 执行者（owner=执行者）在严格满足“恰好 8 条
 //! `mall_* → 执行者` 自动成员关系”时允许其自动成员关系（v4 收口 N-3），其余成员关系一律严格比对。
+//!
+//! 成员关系基线（I1-02 / 迁移 0002）：`db/verify/expected_catalog.txt` 记录 0002 建立的
+//! 7 条 `mall_* → mall_app`（admin_option=false、inherit_option=false、set_option=true）。
+//! role/member 与三个选项逐条严格比对；grantor 只允许一种差异——基线 grantor 为基线属主
+//! （迁移执行者）且 live grantor 为合法环境角色（初始超级用户 / verify 连接角色 / 统一属主），
+//! 跨环境迁移执行者不同不误报；多余、缺失、选项被改一律 exit 3。
 //!
 //! 覆盖范围：上述维度；不覆盖（登记后续项，v4 仅声明）：mall 内视图/序列、其它 schema 表、
 //! 新 schema、扩展、角色其它属性（密码/rolconfig/注释等，N-2 已明确列出的属性除外）等。
@@ -62,6 +68,11 @@ const SYSTEM_PREDEFINED_ROLES: &[&str] = &[
 
 /// 属主 ACL 规范化哨兵：PostgreSQL 角色名不可能包含 NUL，清单解析也拒绝 NUL，故不会与真实角色碰撞。
 const OWNER_SENTINEL: &str = "\u{0}owner";
+
+/// 迁移创建的 `mall_*` 角色总数：0001 的 7 个业务角色 + 0002 的应用连接角色 `mall_app`。
+/// 低权限 CREATEROLE 执行者会为其中每一个角色自动获得一条成员关系（PostgreSQL 17），
+/// 条数必须恰好一致，缺条或多条都不放行。
+const MIGRATION_CREATED_MALL_ROLES: usize = 8;
 
 fn is_system_predefined_role(name: &str) -> bool {
     SYSTEM_PREDEFINED_ROLES.contains(&name)
@@ -1577,6 +1588,8 @@ struct CatalogNormalization {
     owner_alias: Option<String>,
     normalized_roles: BTreeMap<String, RoleDef>,
     effective_memberships: BTreeSet<RoleMembership>,
+    /// 合法环境角色（初始超级用户 / verify 连接角色 / 统一属主）：成员关系 grantor 的唯一容许差异。
+    env_grantors: BTreeSet<String>,
 }
 
 fn expected_owners_uniform(expected: &ExpectedCatalog) -> bool {
@@ -1668,9 +1681,10 @@ fn auto_membership_shape_match(
 }
 
 /// 低权限 CREATEROLE 执行者（非超级用户且 CREATE ROLE，owner=执行者）在 PostgreSQL 17
-/// 创建 7 个 mall_* 角色时会自动获得成员关系；仅当 live 恰好存在 7 条完整自动形态
-/// （member=执行者、inherit_option=false、set_option=false；grantor=初始超级用户且
-/// admin_option=true，或 DBA-01 描述的 grantor=执行者且 admin_option=false）时才允许排除。
+/// 创建 8 个 mall_* 角色（0001 的 7 个业务角色 + 0002 的 mall_app）时会自动获得成员关系；
+/// 仅当 live 恰好存在 8 条完整自动形态（member=执行者、inherit_option=false、
+/// set_option=false；grantor=初始超级用户且 admin_option=true，或 DBA-01 描述的
+/// grantor=执行者且 admin_option=false）时才允许排除。
 fn allowed_auto_memberships(
     expected: &ExpectedCatalog,
     live: &LiveCatalog,
@@ -1692,7 +1706,7 @@ fn allowed_auto_memberships(
         .filter(|name| name.as_str() != expected.schema_owner && name.starts_with("mall_"))
         .map(String::as_str)
         .collect();
-    if auto_roles.len() != 7 {
+    if auto_roles.len() != MIGRATION_CREATED_MALL_ROLES {
         return empty;
     }
     for dba_shape in [false, true] {
@@ -1764,7 +1778,29 @@ fn normalize_catalog(expected: &ExpectedCatalog, live: &LiveCatalog) -> CatalogN
         owner_alias,
         normalized_roles,
         effective_memberships,
+        env_grantors: env_live_roles,
     }
+}
+
+/// 成员关系逐条匹配：role/member 与 admin/inherit/set 三个选项必须完全一致；
+/// grantor 只允许一种差异——基线 grantor 为基线属主（迁移执行者）且 live grantor 为
+/// 合法环境角色，避免不同环境迁移执行者不同造成误报。任何其它 grantor 差异一律不匹配。
+fn membership_matches(
+    expected: &RoleMembership,
+    live: &RoleMembership,
+    env_grantors: &BTreeSet<String>,
+    baseline_owner: &str,
+) -> bool {
+    if expected.role != live.role
+        || expected.member != live.member
+        || expected.admin_option != live.admin_option
+        || expected.inherit_option != live.inherit_option
+        || expected.set_option != live.set_option
+    {
+        return false;
+    }
+    expected.grantor == live.grantor
+        || (expected.grantor == baseline_owner && env_grantors.contains(&live.grantor))
 }
 
 #[cfg(test)]
@@ -2099,21 +2135,34 @@ fn compare_catalogs_with_normalization(
             normalization.effective_memberships.len()
         ));
     }
+    // 逐条一对一匹配：每条基线成员关系必须恰好消费一条 live 行（计数一致时不留多余行），
+    // 因此多余、缺失与选项/角色篡改都会被报出，且不会因 grantor 归一而吞掉重复行。
+    let mut unmatched_live: Vec<&RoleMembership> =
+        normalization.effective_memberships.iter().collect();
     for membership in &expected.role_memberships {
-        if !normalization.effective_memberships.contains(membership) {
-            issues.push(format!(
+        let matched = unmatched_live.iter().position(|live| {
+            membership_matches(
+                membership,
+                live,
+                &normalization.env_grantors,
+                &expected.schema_owner,
+            )
+        });
+        match matched {
+            Some(index) => {
+                unmatched_live.remove(index);
+            }
+            None => issues.push(format!(
                 "missing role membership: {}",
                 describe_role_membership(membership)
-            ));
+            )),
         }
     }
-    for membership in &normalization.effective_memberships {
-        if !expected.role_memberships.contains(membership) {
-            issues.push(format!(
-                "unexpected role membership: {}",
-                describe_role_membership(membership)
-            ));
-        }
+    for membership in unmatched_live {
+        issues.push(format!(
+            "unexpected role membership: {}",
+            describe_role_membership(membership)
+        ));
     }
 
     if live.rls_enabled != expected.rls_enabled {
@@ -2781,6 +2830,42 @@ mod tests {
         rewrite_owner_grants(live, from, to);
     }
 
+    /// 把一组成员关系的 grantor 换成给定角色（模拟不同环境迁移执行者）。
+    fn memberships_with_grantor(
+        memberships: &BTreeSet<RoleMembership>,
+        grantor: &str,
+    ) -> BTreeSet<RoleMembership> {
+        memberships
+            .iter()
+            .map(|membership| RoleMembership {
+                grantor: grantor.to_owned(),
+                ..membership.clone()
+            })
+            .collect()
+    }
+
+    /// 低权限 CREATEROLE 执行者为每个迁移创建的 `mall_*` 角色自动获得的成员关系。
+    fn auto_memberships_for(
+        expected: &ExpectedCatalog,
+        executor: &str,
+        grantor: &str,
+        admin_option: bool,
+    ) -> BTreeSet<RoleMembership> {
+        expected
+            .roles
+            .keys()
+            .filter(|name| name.starts_with("mall_"))
+            .map(|role| RoleMembership {
+                role: role.clone(),
+                member: executor.to_owned(),
+                grantor: grantor.to_owned(),
+                admin_option,
+                inherit_option: false,
+                set_option: false,
+            })
+            .collect()
+    }
+
     const MINIMAL_MANIFEST: &str = "tables\t1\n\
         table_owners\t1\n\
         schemas\t1\n\
@@ -2810,7 +2895,7 @@ mod tests {
         assert_eq!(expected.table_owners_count, 70);
         assert_eq!(expected.schemas_count, 1);
         assert_eq!(expected.columns_count, 571);
-        assert_eq!(expected.roles_count, 8);
+        assert_eq!(expected.roles_count, 9);
         assert_eq!(expected.rls_enabled, 70);
         assert_eq!(expected.rls_forced, 70);
         assert_eq!(expected.constraints_count, 451);
@@ -2823,7 +2908,7 @@ mod tests {
         assert_eq!(expected.function_grants_count, 27);
         assert_eq!(expected.schema_grants_count, 9);
         assert_eq!(expected.default_acls_count, 0);
-        assert_eq!(expected.role_memberships_count, 0);
+        assert_eq!(expected.role_memberships_count, 7);
 
         assert_eq!(expected.schema_owner, "trae");
         assert_eq!(
@@ -3011,6 +3096,150 @@ mod tests {
     }
 
     #[test]
+    fn app_role_memberships_are_strict_except_env_grantor() {
+        let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
+        assert_eq!(expected.role_memberships_count, 7);
+        let roles: BTreeSet<&str> = expected
+            .role_memberships
+            .iter()
+            .map(|membership| membership.role.as_str())
+            .collect();
+        assert_eq!(
+            roles,
+            BTreeSet::from([
+                "mall_admin",
+                "mall_buyer",
+                "mall_callback",
+                "mall_command",
+                "mall_finance",
+                "mall_jobs",
+                "mall_supplier",
+            ])
+        );
+        for membership in &expected.role_memberships {
+            assert_eq!(membership.member, "mall_app");
+            assert_eq!(membership.grantor, expected.schema_owner);
+            assert!(!membership.admin_option);
+            assert!(!membership.inherit_option);
+            assert!(membership.set_option);
+        }
+        let app = expected.roles.get("mall_app").expect("mall_app role");
+        assert!(app.can_login);
+        assert!(!app.superuser);
+        assert!(!app.bypass_rls);
+        assert!(!app.create_role);
+        assert!(!app.create_db);
+        assert!(!app.replication);
+        assert_eq!(app.conn_limit, -1);
+        assert_eq!(app.valid_until, "-");
+
+        let original = expected
+            .role_memberships
+            .iter()
+            .next()
+            .expect("membership")
+            .clone();
+
+        // grantor 为合法环境角色（verify 连接角色）：允许。
+        let mut live = live_from_expected(&expected);
+        live.current_user = "verifier".to_owned();
+        live.role_memberships = memberships_with_grantor(&expected.role_memberships, "verifier");
+        assert!(
+            compare_catalogs(&expected, &live).is_empty(),
+            "env grantor must pass"
+        );
+
+        // grantor 为非环境角色：必须报错。
+        let mut live = live_from_expected(&expected);
+        live.role_memberships = memberships_with_grantor(&expected.role_memberships, "zz_grantor");
+        let issues = compare_catalogs(&expected, &live);
+        assert!(
+            issues.iter().any(|issue| issue.starts_with(&format!(
+                "missing role membership: {} -> mall_app",
+                original.role
+            ))),
+            "issues: {issues:?}"
+        );
+
+        // 缺一条：计数 + missing。
+        let mut live = live_from_expected(&expected);
+        assert!(live.role_memberships.remove(&original));
+        let issues = compare_catalogs(&expected, &live);
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue == "role membership count: expected 7, found 6"),
+            "issues: {issues:?}"
+        );
+        assert!(issues.iter().any(|issue| issue.starts_with(&format!(
+            "missing role membership: {} -> mall_app",
+            original.role
+        ))));
+
+        // 多一条（业务角色之间）：计数 + unexpected。
+        let mut live = live_from_expected(&expected);
+        live.role_memberships.insert(RoleMembership {
+            role: "mall_admin".to_owned(),
+            member: "mall_buyer".to_owned(),
+            grantor: expected.schema_owner.clone(),
+            admin_option: false,
+            inherit_option: true,
+            set_option: true,
+        });
+        let issues = compare_catalogs(&expected, &live);
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue == "role membership count: expected 7, found 8"),
+            "issues: {issues:?}"
+        );
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue
+                    .starts_with("unexpected role membership: mall_admin -> mall_buyer"))
+        );
+
+        // 选项被改（inherit_option=true）：missing + unexpected，计数不变。
+        let mut live = live_from_expected(&expected);
+        assert!(live.role_memberships.remove(&original));
+        live.role_memberships.insert(RoleMembership {
+            inherit_option: true,
+            ..original.clone()
+        });
+        let issues = compare_catalogs(&expected, &live);
+        assert!(issues.iter().any(|issue| issue.starts_with(&format!(
+            "missing role membership: {} -> mall_app",
+            original.role
+        ))));
+        assert!(issues.iter().any(|issue| {
+            issue.starts_with(&format!(
+                "unexpected role membership: {} -> mall_app",
+                original.role
+            )) && issue.contains("inherit_option=true")
+        }));
+
+        // 同一 (role, member) 的重复行（另一个环境 grantor）不得被 grantor 归一吞掉。
+        let mut live = live_from_expected(&expected);
+        live.current_user = "verifier".to_owned();
+        live.role_memberships.insert(RoleMembership {
+            grantor: "verifier".to_owned(),
+            ..original.clone()
+        });
+        let issues = compare_catalogs(&expected, &live);
+        assert!(
+            issues
+                .iter()
+                .any(|issue| issue == "role membership count: expected 7, found 8"),
+            "issues: {issues:?}"
+        );
+        assert!(issues.iter().any(|issue| issue.starts_with(&format!(
+            "unexpected role membership: {} -> mall_app",
+            original.role
+        ))));
+    }
+
+    #[test]
     fn migration_executor_alias_accepts_current_user_as_baseline_owner() {
         let expected = parse_expected_catalog(EXPECTED_CATALOG).expect("catalog fixture");
         let mut live = live_from_expected(&expected);
@@ -3082,6 +3311,8 @@ mod tests {
             .clone();
         executor_role.name = "ci_runner".to_owned();
         live.roles.insert("ci_runner".to_owned(), executor_role);
+        // 迁移执行者即 ci_runner：0002 建立的成员关系 grantor 随之变化，只允许这一种差异。
+        live.role_memberships = memberships_with_grantor(&expected.role_memberships, "ci_runner");
         let issues = compare_catalogs(&expected, &live);
         assert!(issues.is_empty(), "issues: {issues:?}");
     }
@@ -3194,20 +3425,9 @@ mod tests {
         live.current_user = baseline_owner.clone();
         live.bootstrap_superuser = Some(baseline_owner.clone());
         rewrite_uniform_owner(&mut live, &baseline_owner, executor);
-        let auto_memberships: BTreeSet<RoleMembership> = expected
-            .roles
-            .keys()
-            .filter(|name| name.starts_with("mall_"))
-            .map(|role| RoleMembership {
-                role: role.clone(),
-                member: executor.to_owned(),
-                grantor: baseline_owner.clone(),
-                admin_option: true,
-                inherit_option: false,
-                set_option: false,
-            })
-            .collect();
-        live.role_memberships = auto_memberships.clone();
+        let auto_memberships = auto_memberships_for(&expected, executor, &baseline_owner, true);
+        let app_memberships = memberships_with_grantor(&expected.role_memberships, executor);
+        live.role_memberships = auto_memberships.union(&app_memberships).cloned().collect();
         let issues = compare_catalogs(&expected, &live);
         assert!(issues.is_empty(), "issues: {issues:?}");
 
@@ -3231,10 +3451,10 @@ mod tests {
         tampered.current_user = baseline_owner.clone();
         tampered.bootstrap_superuser = Some(baseline_owner.clone());
         rewrite_uniform_owner(&mut tampered, &baseline_owner, executor);
-        let mut incomplete = auto_memberships;
+        let mut incomplete = auto_memberships.clone();
         let removed = incomplete.iter().next().cloned().expect("auto row");
         incomplete.remove(&removed);
-        tampered.role_memberships = incomplete;
+        tampered.role_memberships = incomplete.union(&app_memberships).cloned().collect();
         let issues = compare_catalogs(&expected, &tampered);
         assert!(issues
             .iter()
@@ -3269,18 +3489,12 @@ mod tests {
         live.current_user = baseline_owner.clone();
         live.bootstrap_superuser = Some(baseline_owner.clone());
         rewrite_uniform_owner(&mut live, &baseline_owner, executor);
-        live.role_memberships = expected
-            .roles
-            .keys()
-            .filter(|name| name.starts_with("mall_"))
-            .map(|role| RoleMembership {
-                role: role.clone(),
-                member: executor.to_owned(),
-                grantor: baseline_owner.clone(),
-                admin_option: true,
-                inherit_option: false,
-                set_option: false,
-            })
+        live.role_memberships = auto_memberships_for(&expected, executor, &baseline_owner, true)
+            .union(&memberships_with_grantor(
+                &expected.role_memberships,
+                executor,
+            ))
+            .cloned()
             .collect();
 
         // 将 owner 的 SELECT 授权换给与基线属主同名的真实角色 trae（verify 连接角色）：
@@ -3335,18 +3549,12 @@ mod tests {
         live.current_user = baseline_owner.clone();
         live.bootstrap_superuser = Some(baseline_owner.clone());
         rewrite_uniform_owner(&mut live, &baseline_owner, executor);
-        live.role_memberships = expected
-            .roles
-            .keys()
-            .filter(|name| name.starts_with("mall_"))
-            .map(|role| RoleMembership {
-                role: role.clone(),
-                member: executor.to_owned(),
-                grantor: executor.to_owned(),
-                admin_option: false,
-                inherit_option: false,
-                set_option: false,
-            })
+        live.role_memberships = auto_memberships_for(&expected, executor, executor, false)
+            .union(&memberships_with_grantor(
+                &expected.role_memberships,
+                executor,
+            ))
+            .cloned()
             .collect();
         let issues = compare_catalogs(&expected, &live);
         assert!(issues.is_empty(), "issues: {issues:?}");
@@ -3440,6 +3648,7 @@ mod tests {
         };
         live.roles.insert("runner".to_owned(), runner_role);
         rewrite_uniform_owner(&mut live, &baseline_owner, "runner");
+        live.role_memberships = memberships_with_grantor(&expected.role_memberships, "runner");
         let issues = compare_catalogs(&expected, &live);
         assert!(issues.is_empty(), "issues: {issues:?}");
     }

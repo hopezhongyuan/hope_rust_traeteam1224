@@ -73,9 +73,10 @@ cargo run -p mall -- verify
 ```
 
 `mall verify` 退出码：`0` 通过（70 表 / 571 字段 / 451 约束 / 135 策略 / 201 索引 / 43 触发器 /
-20 函数 / 8 角色（全部非系统角色，含基线属主角色与 7 个 `mall_*` 角色）/ 70 表 RLS+FORCE /
-851 表级授权（含属主显式 ACL）/ 14 列级授权 / 27 函数授权 / 9 schema 授权 / 0 default ACL /
-0 条涉及非系统角色的成员关系，含表/函数/schema 属主、列类型与默认值、策略全量表达式、全部非系统角色
+20 函数 / 9 角色（全部非系统角色，含基线属主角色、7 个 `mall_*` 业务角色与 0002 的应用连接角色 `mall_app`）/
+70 表 RLS+FORCE / 851 表级授权（含属主显式 ACL）/ 14 列级授权 / 27 函数授权 / 9 schema 授权 /
+0 default ACL / 7 条 `mall_* → mall_app` 成员关系（`admin_option=false`、`inherit_option=false`、
+`set_option=true`），含表/函数/schema 属主、列类型与默认值、策略全量表达式、全部非系统角色
 属性（LOGIN/SUPERUSER/BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION/INHERIT/CONNLIMIT/VALID UNTIL）、
 全部涉及非系统角色的 `pg_auth_members`（role/member/grantor/admin_option/inherit_option/set_option）
 与 `pg_default_acl`；`1` Verify 脚本执行失败或运行期/清单夹具错误；`2` 配置错误（缺 `PGHOST` 等，
@@ -93,14 +94,38 @@ v4 比对规则（DBA-01 N-1/N-2/N-3/N-4）：
   记录全部 role 或 member 为非系统角色的 `pg_auth_members`。新建角色（含 `zz_shadow LOGIN SUPERUSER`）、
   向 `mall_*` 角色授予 `pg_read_all_data` / `pg_monitor` 均 exit 3。
 - **低权限 CREATEROLE 执行者（N-3）**：迁移由非超级用户 CREATEROLE 角色执行（owner=执行者）时，
-  仅允许“恰好 7 条 `mall_* → 执行者`、`inherit_option=false`、`set_option=false`、grantor=初始超级用户且
-  `admin_option=true`（兼容 DBA 描述形态：grantor=执行者且 `admin_option=false`）”的自动成员关系；
-  其他任何成员关系、缺条或选项变化一律 exit 3。`B2B-Verify.sql` 按 B.3 要求测试超级用户执行，
-  低权限执行者同用户运行 verify 会在脚本 RLS 处失败（exit 1），请用测试超级用户验证。
+  仅允许“恰好 8 条 `mall_* → 执行者`（0001 的 7 个业务角色 + 0002 的 `mall_app`）、`inherit_option=false`、
+  `set_option=false`、grantor=初始超级用户且 `admin_option=true`（兼容 DBA 描述形态：grantor=执行者且
+  `admin_option=false`）”的自动成员关系；其他任何成员关系、缺条或选项变化一律 exit 3。`B2B-Verify.sql`
+  按 B.3 要求测试超级用户执行，低权限执行者同用户运行 verify 会在脚本 RLS 处失败（exit 1），请用测试超级用户验证。
+- **成员关系 grantor 归一（I1-02）**：role/member 与 `admin_option`/`inherit_option`/`set_option` 逐条严格比对；
+  grantor 只允许一种差异——基线 grantor 为基线属主（迁移执行者）且 live grantor 为合法环境角色
+  （初始超级用户 / verify 连接角色 / 统一属主）。匹配是一对一消费（计数一致时不留多余行），
+  多余、缺失、选项被改一律 exit 3，重复行（同一 role/member、另一 grantor）不会被归一吞掉。
 - **覆盖与不覆盖（N-4，仅声明）**：覆盖范围 = 上述 `mall` 普通表、函数、schema、ACL、索引/触发器、
   default ACL、全部非系统角色与成员关系；**不覆盖（登记后续项，本轮不实现）**：`mall` 内视图/序列
   （`relkind<>'r'`）、其它 schema 的表与对象、新建 schema、扩展（`pg_extension`）、角色密码/`rolconfig`/
   注释等其他属性（N-2 已列出的角色属性除外）等，请勿视为 PostgreSQL 实例全量安全基线。
+
+### 应用连接角色与成员关系（迁移 `0002_app_role_memberships.sql` · I1-02 / Q-01）
+
+- **问题**：0001 的 7 个业务角色都是 NOLOGIN，且 PostgreSQL 17 在 `CREATE ROLE` 时授予创建者的自动成员关系是
+  `inherit_option=false`、`set_option=false`——应用连接角色既不能继承权限也无法 `SET ROLE`，RLS 无法按业务角色生效。
+- **连接角色**：由 0002 创建 `mall_app`（`LOGIN`、`NOSUPERUSER/NOCREATEDB/NOCREATEROLE/NOREPLICATION/NOBYPASSRLS`、
+  无口令），不依赖部署侧提供角色（否则 `mall verify` 的目录基线无法确定）。**口令只能由部署侧从受控密钥服务注入**
+  （scram-sha-256），迁移与仓库不含任何口令；`pg_hba` 不得对 `mall_app` 使用 `trust`。
+- **成员关系**：7 条 `mall_* → mall_app`，选项统一 `admin_option=false`、`inherit_option=false`、`set_option=true`。
+  - `SET TRUE`（必需）：应用在事务内 `SET LOCAL ROLE <业务角色>` 后 `current_user` 即该角色，`TO <业务角色>` 的
+    RLS 策略与表/列授权按该角色生效；未 `SET ROLE` 时 `mall_app` 自身没有任何 `mall` 权限，误用即
+    `permission denied`（fail-closed）。
+  - `INHERIT FALSE`（必需）：若为 TRUE，不 `SET ROLE` 即取得 7 个角色的权限并集，且所有 `TO <业务角色>` 的策略取并集——
+    其中 `mall_command` 的 `coordinated` 策略 `USING(true)` 会让 70 张表全部行可见（PG 17.12 实测），RLS 形同虚设。
+  - `ADMIN FALSE`：应用连接角色不得把业务角色再授予他人。`mall_app` 不直接持有任何 `mall` 对象权限。
+- **幂等**：角色不存在才创建；已存在则校验安全属性（必须 `LOGIN` 且非 `SUPERUSER/BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION`），
+  不符立即失败，绝不向越权角色发放业务角色成员关系；`GRANT` 重复执行只更新既有成员关系的选项（实测收敛回
+  `false/false/true`），不产生重复行。脚本不含事务语句，事务与版本行由迁移器统一包裹。
+- **verify 基线变化**：角色 8 → 9、成员关系 0 → 7；`role/member` 与三个选项逐条严格比对，grantor 只允许“基线 grantor=基线属主
+  且 live grantor 为合法环境角色”这一种差异，多余、缺失、选项被改一律 exit 3。
 
 verify 的目录读取固定在只读事务中 `SET LOCAL search_path = pg_catalog`
 且全部 catalog 查询 schema 限定，不受库级 `search_path` 污染；SQL 规范化按词法保留字面量（单引号/E 字符串、
@@ -109,7 +134,7 @@ verify 的目录读取固定在只读事务中 `SET LOCAL search_path = pg_catal
 基线清单只读再生成（人工复核后提交，不接 CI 自动改写）：
 
 ```bash
-# 对以测试超级用户完成 0001 迁移的隔离 PG17 库执行（仅 SELECT，不写库、不写仓库文件）
+# 对以测试超级用户完成 0001 与 0002 迁移的隔离 PG17 库执行（仅 SELECT，不写库、不写仓库文件）
 # PGHOST=<Unix socket 目录> PGPORT=<端口> PGUSER=<测试超级用户> PGDATABASE=<隔离库> \
 #   python3 db/verify/regenerate_expected_catalog.py > /tmp/expected_catalog.txt
 # 人工 diff/复核后自行覆盖 db/verify/expected_catalog.txt 并提交

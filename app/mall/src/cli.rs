@@ -8,12 +8,14 @@ pub const USAGE: &str = "usage: mall <serve|migrate|verify|--help>
              --status   list applied and pending migrations without changing anything
              --dry-run  show what would be applied without changing anything
   verify   run B2B-Verify.sql then compare catalog (70 tables / 571 columns / 451 constraints /
-           135 policies / 8 roles (all non-system roles + LOGIN/SUPERUSER/BYPASSRLS/CREATEROLE/
+           135 policies / 9 roles (all non-system roles + LOGIN/SUPERUSER/BYPASSRLS/CREATEROLE/
            CREATEDB/REPLICATION/INHERIT/CONNLIMIT/VALID UNTIL) / RLS FORCE / owners (uniform owner
            alias only) / table+column+function+schema ACL incl owner explicit ACL / indexes /
-           triggers / functions / default ACL / all non-system role memberships incl options;
-           search_path=pg_catalog). Not covered: mall views/sequences, other schemas, new schemas,
-           extensions, other role attributes. target from PGHOST, PGPORT, PGUSER, PGDATABASE;
+           triggers / functions / default ACL / all non-system role memberships incl options
+           (baseline: 7 mall_* -> mall_app with admin=false, inherit=false, set=true; grantor
+           must be the baseline owner or a legal environment role); search_path=pg_catalog).
+           Not covered: mall views/sequences, other schemas, new schemas, extensions, other role
+           attributes. target from PGHOST, PGPORT, PGUSER, PGDATABASE;
            exit 0 pass / 1 script failed / 3 catalog mismatch
   --help   show this help";
 

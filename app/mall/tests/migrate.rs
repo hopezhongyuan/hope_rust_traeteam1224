@@ -138,6 +138,29 @@ impl Cluster {
         self.psql(DB, sql)
     }
 
+    /// 以 psql 直接重放迁移文件（用于验证脚本自身的幂等性，不经过迁移器版本表）。
+    fn psql_file(&self, path: &Path) -> std::process::Output {
+        tool(
+            "psql",
+            &[
+                "-X",
+                "-q",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-h",
+                self.dir.to_str().expect("utf-8 path"),
+                "-p",
+                &PORT.to_string(),
+                "-U",
+                &self.user,
+                "-d",
+                DB,
+                "-f",
+                path.to_str().expect("utf-8 path"),
+            ],
+        )
+    }
+
     fn schema_dump(&self) -> String {
         let out = tool(
             "pg_dump",
@@ -240,6 +263,7 @@ fn baseline_migration_applies_and_second_run_changes_nothing() {
     let cluster = Cluster::start("baseline");
     let migrations = repo_root().join("db/migrations");
     let baseline = migrations.join("0001_baseline_v1_3.sql");
+    let app_roles = migrations.join("0002_app_role_memberships.sql");
 
     let first = cluster.mall(&["migrate"], &migrations);
     assert_eq!(
@@ -250,6 +274,10 @@ fn baseline_migration_applies_and_second_run_changes_nothing() {
     );
     let out = stdout_of(&first);
     assert!(out.contains("applied 0001_baseline_v1_3"), "stdout: {out}");
+    assert!(
+        out.contains("applied 0002_app_role_memberships"),
+        "stdout: {out}"
+    );
     assert!(out.contains("advisory_lock_key="), "stdout: {out}");
 
     // 冻结口径：70 表 / 571 字段 / 7 个 NOLOGIN 角色 / 70 表全部启用 RLS
@@ -274,25 +302,68 @@ fn baseline_migration_applies_and_second_run_changes_nothing() {
         "70"
     );
 
-    // 版本行：版本 / 校验和 / 应用时间 / 执行者 / 耗时
-    let rows = cluster.scalar(
-        "SELECT version || '|' || checksum || '|' || (applied_at IS NOT NULL)::text || '|' || applied_by || '|' || (duration_ms >= 0)::text FROM mall_meta.schema_migrations",
-    );
-    let fields: Vec<&str> = rows.split('|').collect();
-    assert_eq!(fields.len(), 5, "rows: {rows}");
-    assert_eq!(fields[0], "0001_baseline_v1_3");
+    // 0002：应用连接角色 mall_app（LOGIN、最小属性、无口令）与 7 条 SET-only 成员关系
     assert_eq!(
-        fields[1],
-        sha256_of(&baseline),
-        "checksum 必须等于文件字节 sha256"
+        cluster.scalar(
+            "SELECT count(*) FROM pg_roles WHERE rolname='mall_app' AND rolcanlogin AND NOT rolsuper \
+             AND NOT rolbypassrls AND NOT rolcreaterole AND NOT rolcreatedb AND NOT rolreplication \
+             AND rolconnlimit = -1 AND rolvaliduntil IS NULL \
+             AND (SELECT rolpassword IS NULL FROM pg_authid WHERE rolname='mall_app')"
+        ),
+        "1"
     );
-    assert_eq!(fields[2], "true");
-    assert_eq!(fields[3], cluster.user);
-    assert_eq!(fields[4], "true");
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am \
+             JOIN pg_roles gr ON gr.oid = am.roleid JOIN pg_roles mr ON mr.oid = am.member \
+             WHERE mr.rolname = 'mall_app' AND gr.rolname LIKE 'mall\\_%' \
+               AND NOT am.admin_option AND NOT am.inherit_option AND am.set_option"
+        ),
+        "7"
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_auth_members am JOIN pg_roles mr ON mr.oid = am.member \
+             WHERE mr.rolname = 'mall_app'"
+        ),
+        "7",
+        "mall_app 不得有 7 条以外的成员关系"
+    );
+    assert_eq!(
+        cluster.scalar(
+            "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+             CROSS JOIN LATERAL aclexplode(c.relacl) a JOIN pg_roles r ON r.oid = a.grantee \
+             WHERE n.nspname = 'mall' AND r.rolname = 'mall_app'"
+        ),
+        "0",
+        "mall_app 不得直接持有 mall 对象权限"
+    );
+
+    // 版本行：版本 / 校验和 / 应用时间 / 执行者 / 耗时
+    for (version, path) in [
+        ("0001_baseline_v1_3", &baseline),
+        ("0002_app_role_memberships", &app_roles),
+    ] {
+        let rows = cluster.scalar(&format!(
+            "SELECT version || '|' || checksum || '|' || (applied_at IS NOT NULL)::text || '|' || applied_by || '|' || (duration_ms >= 0)::text \
+             FROM mall_meta.schema_migrations WHERE version = '{version}'"
+        ));
+        let fields: Vec<&str> = rows.split('|').collect();
+        assert_eq!(fields.len(), 5, "rows: {rows}");
+        assert_eq!(fields[0], version);
+        assert_eq!(
+            fields[1],
+            sha256_of(path),
+            "checksum 必须等于文件字节 sha256"
+        );
+        assert_eq!(fields[2], "true");
+        assert_eq!(fields[3], cluster.user);
+        assert_eq!(fields[4], "true");
+    }
 
     let dump_before = cluster.schema_dump();
     let row_before = cluster.scalar(
-        "SELECT version || '|' || checksum || '|' || applied_at::text || '|' || applied_by || '|' || duration_ms::text FROM mall_meta.schema_migrations",
+        "SELECT version || '|' || checksum || '|' || applied_at::text || '|' || applied_by || '|' || duration_ms::text FROM mall_meta.schema_migrations ORDER BY version",
     );
 
     let second = cluster.mall(&["migrate"], &migrations);
@@ -305,18 +376,65 @@ fn baseline_migration_applies_and_second_run_changes_nothing() {
     let out = stdout_of(&second);
     assert!(out.contains("up to date"), "stdout: {out}");
     assert!(!out.contains("applied 0001"), "stdout: {out}");
+    assert!(!out.contains("applied 0002"), "stdout: {out}");
 
     assert_eq!(cluster.schema_dump(), dump_before, "二次执行必须零变更");
     assert_eq!(
         cluster.scalar(
-            "SELECT version || '|' || checksum || '|' || applied_at::text || '|' || applied_by || '|' || duration_ms::text FROM mall_meta.schema_migrations"
+            "SELECT version || '|' || checksum || '|' || applied_at::text || '|' || applied_by || '|' || duration_ms::text FROM mall_meta.schema_migrations ORDER BY version"
         ),
         row_before
     );
     assert_eq!(
         cluster.scalar("SELECT count(*) FROM mall_meta.schema_migrations"),
-        "1"
+        "2"
     );
+}
+
+#[test]
+fn replaying_0002_is_idempotent_and_converges_tampered_options() {
+    let cluster = Cluster::start("replay-0002");
+    let migrations = repo_root().join("db/migrations");
+    let applied = cluster.mall(&["migrate"], &migrations);
+    assert_eq!(
+        applied.status.code(),
+        Some(0),
+        "stderr: {}",
+        stderr_of(&applied)
+    );
+
+    let state = "SELECT (SELECT count(*) FROM pg_auth_members am JOIN pg_roles mr ON mr.oid = am.member \
+                 WHERE mr.rolname = 'mall_app') || '|' || \
+                 (SELECT coalesce(string_agg(gr.rolname || am.admin_option || am.inherit_option || am.set_option, ',' ORDER BY gr.rolname), '') \
+                  FROM pg_auth_members am JOIN pg_roles gr ON gr.oid = am.roleid JOIN pg_roles mr ON mr.oid = am.member \
+                  WHERE mr.rolname = 'mall_app') || '|' || \
+                 (SELECT count(*) FROM pg_roles WHERE rolname = 'mall_app')";
+    let before = cluster.scalar(state);
+    assert!(before.starts_with("7|"), "state: {before}");
+
+    let replay = cluster.psql_file(&migrations.join("0002_app_role_memberships.sql"));
+    assert_eq!(
+        replay.status.code(),
+        Some(0),
+        "重放 0002 必须成功: {}",
+        String::from_utf8_lossy(&replay.stderr)
+    );
+    assert_eq!(cluster.scalar(state), before, "重放必须零变更");
+
+    // 选项被篡改后重放：收敛回 admin=false / inherit=false / set=true，且不产生重复行。
+    cluster.psql(
+        DB,
+        "GRANT mall_jobs TO mall_app WITH ADMIN TRUE, INHERIT TRUE, SET FALSE",
+    );
+    assert_ne!(cluster.scalar(state), before, "篡改必须先改变状态");
+    let replay = cluster.psql_file(&migrations.join("0002_app_role_memberships.sql"));
+    assert_eq!(
+        replay.status.code(),
+        Some(0),
+        "重放 0002 必须成功: {}",
+        String::from_utf8_lossy(&replay.stderr)
+    );
+    assert_eq!(cluster.scalar(state), before, "重放必须收敛回基线状态");
 }
 
 #[test]

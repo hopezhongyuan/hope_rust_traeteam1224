@@ -2,10 +2,10 @@
 """只读再生成 `db/verify/expected_catalog.txt`（人工复核/提交，不接 CI 自动改写）。
 
 用法：
-  PGHOST=<Unix socket 目录> PGPORT=<端口> PGUSER=<测试超级用户/迁移执行者> PGDATABASE=<已迁移 0001 的隔离库> \
+  PGHOST=<Unix socket 目录> PGPORT=<端口> PGUSER=<测试超级用户/迁移执行者> PGDATABASE=<已迁移 0001+0002 的隔离库> \
     python3 db/verify/regenerate_expected_catalog.py > /tmp/expected_catalog.txt
   人工 diff/复核后自行覆盖并提交；脚本只执行 SELECT，不写数据库、不写仓库文件、不自动提交。
-  基线须用超级用户执行 0001 迁移后生成（owner=基线属主、无低权限 CREATEROLE 自动成员关系）。
+  基线须用超级用户执行 0001 与 0002 迁移后生成（owner=基线属主、无低权限 CREATEROLE 自动成员关系）。
 
 约束：
   - 仅连接 PostgreSQL 17；连接会话设置 search_path=pg_catalog，所有 catalog 查询完全限定；
@@ -457,12 +457,12 @@ def main() -> int:
 
     lines: list[str] = [
         "# mall verify 目录基线 v4（表/owner / 列定义 / 约束 / 策略 / 索引 / 触发器 / 函数 / RLS / ACL / 全非系统角色与属性 / 成员关系）",
-        "# 生成方式：只读脚本 db/verify/regenerate_expected_catalog.py 在 PostgreSQL 17 用测试超级用户执行 0001 基线迁移后导出（会话 search_path=pg_catalog）",
-        f"# 口径：{table_count} 表 / {len(columns)} 列 / {len(constraints)} 约束 / {len(policies)} 策略 / {len(indexes)} 索引 / {len(triggers)} 触发器 / {len(functions)} 函数 / {len(function_grants)} 函数授权 / {len(roles)} 角色（全部非系统角色，含基线属主角色） / {table_count} 表 RLS+FORCE / {len(table_grants)} 表级授权 / {len(column_grants)} 列级授权 / {len(schema_grants)} schema 授权 / {len(default_acls)} default ACL / {len(role_memberships)} 角色成员关系",
-        "# 注意：本文件格式已由 I0-04 v4 扩展（N-2 全非系统角色+全部属性/成员关系选项、N-3 自动成员关系规则）；待 DBA-01 复核。",
+        "# 生成方式：只读脚本 db/verify/regenerate_expected_catalog.py 在 PostgreSQL 17 用测试超级用户执行 0001 与 0002 迁移后导出（会话 search_path=pg_catalog）",
+        f"# 口径：{table_count} 表 / {len(columns)} 列 / {len(constraints)} 约束 / {len(policies)} 策略 / {len(indexes)} 索引 / {len(triggers)} 触发器 / {len(functions)} 函数 / {len(function_grants)} 函数授权 / {len(roles)} 角色（全部非系统角色，含基线属主角色与 0002 的应用连接角色 mall_app） / {table_count} 表 RLS+FORCE / {len(table_grants)} 表级授权 / {len(column_grants)} 列级授权 / {len(schema_grants)} schema 授权 / {len(default_acls)} default ACL / {len(role_memberships)} 角色成员关系",
+        "# 注意：本文件格式已由 I0-04 v4 扩展（N-2 全非系统角色+全部属性/成员关系选项、N-3 自动成员关系规则）；I1-02（迁移 0002）新增应用连接角色 mall_app、7 条 mall_* → mall_app 成员关系基线与 grantor 环境归一规则；待 DBA-01 复核。",
         "# owner 别名口径（I0-04 v4 N-1）：仅当基线全部对象（70 表/20 函数/schema mall）属主一致且 live 全部对象属主一致等于同一个非应用角色（且非预置系统角色）时启用；映射后用 owner 哨兵逐条精确比对表级/列级/函数/schema ACL（含 owner 显式 ACL），不以计数中性放行。",
-        "# 角色口径（I0-04 v4 N-2）：记录全部非预置系统角色（名称 + LOGIN/SUPERUSER/BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION/INHERIT/CONNLIMIT/VALID UNTIL）；预置 pg_* 角色以显式白名单排除；跨环境验证时基线属主角色与 live 初始超级用户/统一属主/验证连接角色按环境角色规则对应，其余角色严格逐项比对。",
-        "# 成员关系口径（I0-04 v4 N-2/N-3）：记录全部 role 或 member 为非预置系统角色的 pg_auth_members（role/member/grantor/admin_option/inherit_option/set_option）；仅当低权限 CREATEROLE 执行者（owner=执行者且非超级用户）严格满足“恰好 7 条 mall_* → 执行者、inherit_option=false、set_option=false、grantor=初始超级用户且 admin_option=true（或兼容 DBA 描述：grantor=执行者且 admin_option=false）”时允许该自动成员关系，其他成员关系一律严格比对。",
+        "# 角色口径（I0-04 v4 N-2）：记录全部非预置系统角色（名称 + LOGIN/SUPERUSER/BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION/INHERIT/CONNLIMIT/VALID UNTIL）；预置 pg_* 角色以显式白名单排除；跨环境验证时基线属主角色与 live 初始超级用户/统一属主/验证连接角色按环境角色规则对应，其余角色严格逐项比对。mall_app 为 0002 创建的应用连接角色（LOGIN、无口令；口令与 rolconfig 不纳入基线）。",
+        "# 成员关系口径（I0-04 v4 N-2/N-3 + I1-02）：记录全部 role 或 member 为非预置系统角色的 pg_auth_members（role/member/grantor/admin_option/inherit_option/set_option）。基线含 0002 建立的 7 条 mall_* → mall_app（admin_option=false、inherit_option=false、set_option=true）；role/member 与三个选项逐条严格比对，grantor 仅允许“基线 grantor=基线属主且 live grantor 为合法环境角色（初始超级用户/verify 连接角色/统一属主）”这一种差异，多余、缺失、选项变化一律 exit 3。仅当低权限 CREATEROLE 执行者（owner=执行者且非超级用户）严格满足“恰好 8 条 mall_* → 执行者（0001 的 7 个业务角色 + 0002 的 mall_app）、inherit_option=false、set_option=false、grantor=初始超级用户且 admin_option=true（或兼容 DBA 描述：grantor=执行者且 admin_option=false）”时允许该自动成员关系。",
         "# 规范化口径：仅折叠 SQL 字面量外空白；单引号/E 字符串、双引号标识符、dollar-quoted 函数体内部空白原样保留；字段转义 \\\\ \\n \\r \\t；空表达式为 -；角色 VALID UNTIL 为空为 -（UTC ISO8601）。",
         "# 覆盖范围：mall schema 普通表（relkind='r'）列表/属主/列定义/约束/策略/RLS/ACL、索引、触发器、函数定义与属主/ACL、schema mall 授权、pg_default_acl、全部非系统角色与涉及非系统角色的成员关系。",
         "# 不覆盖项（N-4 仅声明，登记后续项本轮不实现）：mall 内视图/序列（relkind<>'r'）、其它 schema 的表与对象、新建 schema、扩展（pg_extension）、角色密码/rolconfig/注释等其他属性（N-2 已列出的角色属性除外）、行级安全表达式外的对象安全属性等；请勿将本清单视为 PostgreSQL 实例全量安全基线。",

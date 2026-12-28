@@ -171,3 +171,25 @@
 - N-3 低权限 CREATEROLE 执行者：实测 PG 17.12 自动生成 7 条 `mall_* → 执行者`（member=执行者、grantor=初始超级用户 OID 10、admin_option=true、inherit_option=false、set_option=false）；仅当 owner=执行者且执行者为非超级用户 CREATEROLE 时允许恰好 7 条完整自动形态（同时兼容 DBA 描述 grantor=执行者且 admin_option=false，选项仍须 false/false；其余任何成员关系/缺条/选项变化 exit 3）。跨环境角色规则：基线属主角色与 live 初始超级用户/统一属主/verify 连接角色作为环境角色对应，其余非系统角色严格逐项比对属性。超级用户执行（owner=基线属主）、低权限 CREATEROLE 执行（verify 用测试超级用户）、verify 用户 ≠ 属主三形态均 exit 0。同用户低权限 verify 实测 exit 1（B2B-Verify.sql 按 B.3 要求测试超级用户，脚本首段插入受 FORCE RLS 拒绝），已在 README 故障表列明，非目录比对缺陷。
 - N-4 声明：基线文件头、`cli.rs` USAGE、README 明确覆盖范围与不覆盖项；不覆盖项登记后续项本轮不实现：`mall` 内视图/序列、其它 schema 表/对象、新 schema、扩展、角色密码/rolconfig/注释等其他属性（N-2 已列属性除外）等。注：N-4 示例中的“角色 CONNLIMIT/VALID UNTIL”与 N-2 强制要求记录该属性冲突，按 N-2 必修项实现并纳入覆盖范围，其余未列角色属性归入不覆盖项。
 - 清单与测试：`db/verify/expected_catalog.txt` 更新为 v4（8 角色、新角色/成员关系字段，解析 fail-closed 并拒绝 NUL，补充角色字段/成员关系字段负例）；`regenerate_expected_catalog.py` 同步白名单/属性/选项并复跑 diff 为 0；新增 8 个真库集成测试（N-1 表/函数/schema 属主、计数中性换授权，N-2 新 SUPERUSER 角色、pg_read_all_data、pg_monitor，N-3 低权限执行者正向+额外/缺条成员关系负向+同用户 exit 1）与相应单元测试。**v4 清单待 DBA-01 复核。**
+
+## I1-02 应用角色成员关系（2026-12-28，DBA-01）
+
+- 分支 `feat/i1-02-roles`（自 `main = b1b5332` 起，单提交）；未合并 main、未改 CI 配置、未新增生产依赖、未改 `docs/baseline` 只读镜像。
+- 迁移 `db/migrations/0002_app_role_memberships.sql`（编号 0002，幂等、不含事务语句、不含任何口令）：
+  - 创建应用连接角色 `mall_app`（`LOGIN`、`NOSUPERUSER/NOCREATEDB/NOCREATEROLE/NOREPLICATION/NOBYPASSRLS`，无口令）；
+  - 建立 7 条 `mall_* → mall_app` 成员关系，选项统一 `admin_option=false`、`inherit_option=false`、`set_option=true`；
+  - 角色已存在时校验安全属性（必须 LOGIN 且非 SUPERUSER/BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION），不符立即失败；`GRANT` 重复执行只更新选项。
+- 设计决定（Q-01）：
+  - 连接角色由迁移创建而非部署侧提供（否则 `mall verify` 目录基线无法确定）；**口令只能由部署侧从受控密钥服务注入**（scram-sha-256），`pg_hba` 不得对 `mall_app` 用 `trust`。
+  - `SET TRUE` 使应用在事务内 `SET LOCAL ROLE <业务角色>` 后 RLS 与授权按该角色生效；未 `SET ROLE` 时 `mall_app` 无任何 `mall` 权限（fail-closed）。
+  - `INHERIT FALSE`：`INHERIT TRUE` 会让 `mall_app` 不 `SET ROLE` 即取 7 角色权限与策略并集，`mall_command` 的 `coordinated` `USING(true)` 使 70 张表全行可见（PG 17.12 实测反证）。
+  - `ADMIN FALSE`；`mall_app` 不直接持有任何 `mall` 对象权限。
+- `mall verify` 基线变化：角色 8 → 9、成员关系 0 → 7（口径：role/member 与三个选项逐条严格比对，grantor 仅允许“基线 grantor=基线属主且 live grantor 为合法环境角色”这一种差异，一对一匹配不吞重复行）；N-3 自动成员关系口径 7 → 8 条；`db/verify/expected_catalog.txt` 由只读脚本在真库再生成后人工复核覆盖（diff 仅口径行、角色数、成员关系数、`mall_app` 角色行与 7 条成员关系行）。
+- 真库验证（隔离 PG 17.12，私有 socket、关闭 TCP、合成数据）：
+  - 超级用户执行者：迁移前 `mall_app=0`/成员关系 0 → 迁移后 `mall_app` 属性与 7 条 `false/false/true` 成员关系、`mall_app` 直接权限 0；`mall verify` exit 0（`9 roles … 7 role memberships`）；二次 `mall migrate` up to date 且 schema dump 不变；直接重放 0002 两次零变更；负例多一条/缺一条/`inherit`·`set`·`admin` 选项篡改均 exit 3。
+  - 另一超级用户执行者（grantor ≠ 基线属主）+ verify as 基线属主：exit 0（grantor 环境归一）。
+  - 低权限 CREATEROLE 执行者：8 条自动成员关系（含 `mall_app → lowpriv`）+ 7 条 `grantor=lowpriv` 成员关系，verify exit 0；额外成员关系与自动成员关系缺一条均 exit 3。
+  - 应用角色实测：未 `SET ROLE` 报 `permission denied for schema mall`；`SET LOCAL ROLE mall_buyer` + `app.user_id`/`app.buyer_id` 只看到自己的 1 行；`SET LOCAL ROLE mall_command` 看到全量 2 行；`SET ROLE pg_monitor` 被拒。
+- 门禁：`bash ops/ci/web-check.sh` exit 0（`web-check: ALL GATES PASSED`；Vitest 10 文件 / 106 用例；gen:check、typecheck、lint、build 通过；cargo fmt/clippy 通过；`cargo test --workspace --locked` 130 通过 = mall 单元 76 + migrate 14 + skeleton 9 + verify 28 + 三个 crate 各 1；`check-embedded` 11 文件）。
+- 未验证项与风险：部署侧口令注入与 `pg_hba` 策略不在本轮范围（部署任务）；“同一 role/member、另一 grantor 的重复行”在 PG 17.12 无法用 `GRANT` 构造（实测只发 NOTICE、不新增行），该路径仅由单元测试覆盖；GitHub Actions 未在沙箱真跑。
+- 待签核：独立 DBA 复核 + Security-01/Security-02 + QA 对同一 SHA 签核（本人不自签）。

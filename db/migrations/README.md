@@ -3,3 +3,5 @@
 - 唯一迁移序列为 `db/migrations/NNNN_<slug>.sql`（4 位连续编号、只追加、不可跳号），不设顶层 `migrations/`。
 - 迁移编号由 DBA-01 统一分配；I0-01 只创建本目录与说明，不创建任何编号迁移文件。
 - 迁移机制与版本表 `mall_meta.schema_migrations` 见冻结决议 D-03；`0001_baseline_v1_3.sql` 由 I0-02 落地。
+- `0002_app_role_memberships.sql` 由 I1-02（Q-01，DBA-01）落地：创建应用连接角色 `mall_app`（LOGIN、无口令，口令由部署侧注入）
+  并建立 7 条 `mall_* → mall_app` 成员关系（`admin_option=false`、`inherit_option=false`、`set_option=true`）；脚本幂等、不含事务语句。
