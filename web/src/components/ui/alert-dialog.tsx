@@ -49,14 +49,14 @@ const AlertDialogContent = forwardRef<
           }
         }}
         className={cn(
-          'pointer-events-none fixed inset-0 z-alert flex items-center justify-center p-4 outline-none',
+          'anim-pop pointer-events-none fixed inset-0 z-alert flex items-center justify-center p-4 outline-none',
           className,
         )}
         {...props}
       >
         <div
           ref={wrapperRef}
-          className="anim-pop pointer-events-auto flex max-h-[min(85dvh,calc(100dvh-32px))] w-[480px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-overlay border border-line bg-surface shadow-dialog"
+          className="pointer-events-auto flex max-h-[min(85dvh,calc(100dvh-32px))] w-[480px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-overlay border border-line bg-surface shadow-dialog"
         >
           <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">{children}</div>
         </div>

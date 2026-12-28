@@ -117,7 +117,10 @@ html[data-surface='admin'],
     animation: enter-out var(--token-duration-exit) var(--token-ease-exit) both;
   }
 
-  .anim-fade[data-state='open'] {
+  /* Radix Tooltip 打开态 data-state 为 delayed-open / instant-open（非 open），两者与 open 一并覆盖。 */
+  .anim-fade[data-state='open'],
+  .anim-fade[data-state='delayed-open'],
+  .anim-fade[data-state='instant-open'] {
     animation: tooltip-fade-in var(--token-duration-feedback) var(--token-ease-standard) both;
   }
   .anim-fade[data-state='closed'] {

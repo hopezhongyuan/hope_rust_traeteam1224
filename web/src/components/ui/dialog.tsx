@@ -99,12 +99,12 @@ const DialogContent = forwardRef<HTMLDivElement, DialogContentProps>(
         <DialogPrimitive.Content
           ref={ref}
           className={cn(
-            'pointer-events-none fixed inset-0 z-dialog flex items-center justify-center p-4 outline-none',
+            'anim-pop pointer-events-none fixed inset-0 z-dialog flex items-center justify-center p-4 outline-none',
             className,
           )}
           {...props}
         >
-          <div className="anim-pop pointer-events-auto relative flex max-h-[min(85dvh,calc(100dvh-32px))] w-full max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-overlay border border-line bg-surface shadow-dialog sm:w-layout-dialog">
+          <div className="pointer-events-auto relative flex max-h-[min(85dvh,calc(100dvh-32px))] w-full max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-overlay border border-line bg-surface shadow-dialog sm:w-layout-dialog">
             <DialogPrimitive.Close
               aria-label={ariaClose}
               className="absolute right-4 top-4 z-sticky flex size-9 items-center justify-center rounded-control text-muted transition-colors duration-feedback hover:bg-fill hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus max-compact:size-11"
