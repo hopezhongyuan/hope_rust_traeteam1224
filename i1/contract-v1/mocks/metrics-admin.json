@@ -1,0 +1,29 @@
+{
+  "as_of": "2027-01-10T10:02:00Z",
+  "currency": "USD",
+  "sales_minor": 0,
+  "refunded_minor": 0,
+  "counters": [
+    {
+      "label": "applications_pending",
+      "value": 1,
+      "filter": {
+        "state": "pending"
+      }
+    },
+    {
+      "label": "users_locked",
+      "value": 1,
+      "filter": {
+        "state": "locked"
+      }
+    },
+    {
+      "label": "deliveries_failed",
+      "value": 1,
+      "filter": {
+        "state": "failed"
+      }
+    }
+  ]
+}

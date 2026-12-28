@@ -1,0 +1,39 @@
+{
+  "items": [
+    {
+      "country": "CN",
+      "admission": "open",
+      "version": 1,
+      "required_fields": [
+        "legal_name",
+        "registration_no",
+        "contact",
+        "phone",
+        "business_license",
+        "unified_social_credit_code"
+      ]
+    },
+    {
+      "country": "VN",
+      "admission": "invite",
+      "version": 2,
+      "required_fields": [
+        "legal_name",
+        "registration_no",
+        "contact",
+        "phone",
+        "business_license"
+      ]
+    },
+    {
+      "country": "BR",
+      "admission": "interest",
+      "version": 1,
+      "required_fields": [
+        "legal_name",
+        "contact"
+      ]
+    }
+  ],
+  "next_cursor": "eyJ2IjoxLCJrIjoiMjAyNy0wMS0xMVQwODozMDowMFoifQ"
+}

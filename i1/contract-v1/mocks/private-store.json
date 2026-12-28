@@ -1,0 +1,18 @@
+{
+  "version": "s2",
+  "store": {
+    "id": "11111111-2222-4333-8444-000000000023",
+    "merchant_id": "11111111-2222-4333-8444-000000000022",
+    "title": "Hengda Machinery",
+    "slug": "hengda-machinery",
+    "description": "Precision machining and industrial components from Ningbo, China.",
+    "verified": true,
+    "ship_from": [
+      "CN"
+    ],
+    "verification_scope": [
+      "business_license",
+      "unified_social_credit_code"
+    ]
+  }
+}

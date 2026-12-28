@@ -1,0 +1,497 @@
+{
+  "source_spec": "/home/trae/b2b/source/extracted/TRAE-B2B-BL1/BL-1/B2B-OpenAPI.json",
+  "source_operations_csv": "/home/trae/b2b/source/extracted/TRAE-B2B-BL1/Plan/Operations.csv",
+  "openapi": "3.1.0",
+  "info_version": "1.1.0",
+  "counts": {
+    "source": "BL-1 / B2B-OpenAPI.json (OpenAPI 3.1.0, info.version 1.1.0)",
+    "scope": "Plan/Operations.csv 中「最早页面轮次 == I1」的 56 个操作",
+    "extraction": "只读深拷贝；未新增/删除/改写任何字段、枚举、示例或扩展",
+    "operations": 56,
+    "paths": 49,
+    "schemas": 61,
+    "parameters": 5,
+    "responses": 8
+  },
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/addresses",
+      "operationId": "getAddresses",
+      "x_access": "buyer",
+      "x_permission": "buyer.getAddresses",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/addresses",
+      "operationId": "postAddresses",
+      "x_access": "buyer",
+      "x_permission": "buyer.postAddresses",
+      "x_rules": []
+    },
+    {
+      "method": "DELETE",
+      "path": "/addresses/{id}",
+      "operationId": "deleteAddressesId",
+      "x_access": "buyer",
+      "x_permission": "buyer.deleteAddressesId",
+      "x_rules": []
+    },
+    {
+      "method": "PUT",
+      "path": "/addresses/{id}",
+      "operationId": "putAddressesId",
+      "x_access": "buyer",
+      "x_permission": "buyer.putAddressesId",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/applications",
+      "operationId": "getAdminApplications",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.getAdminApplications",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/applications/{id}",
+      "operationId": "getAdminApplicationsId",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.getAdminApplicationsId",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/admin/applications/{id}/review",
+      "operationId": "postAdminApplicationsIdReview",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.postAdminApplicationsIdReview",
+      "x_rules": [
+        "S04",
+        "S05",
+        "S08",
+        "S09"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/audit",
+      "operationId": "getAdminAudit",
+      "x_access": "admin:security",
+      "x_permission": "admin:security.getAdminAudit",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/admin/auth/login",
+      "operationId": "postAdminAuthLogin",
+      "x_access": "public",
+      "x_permission": null,
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/dashboard",
+      "operationId": "getAdminDashboard",
+      "x_access": "admin:operations",
+      "x_permission": "admin:operations.getAdminDashboard",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/deliveries",
+      "operationId": "getAdminDeliveries",
+      "x_access": "admin:operations",
+      "x_permission": "admin:operations.getAdminDeliveries",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/admin/deliveries/{id}/replay",
+      "operationId": "postAdminDeliveriesIdReplay",
+      "x_access": "admin:operations",
+      "x_permission": "admin:operations.postAdminDeliveriesIdReplay",
+      "x_rules": [
+        "T07"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/admin/merchants",
+      "operationId": "getAdminMerchants",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.getAdminMerchants",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/merchants/{id}",
+      "operationId": "getAdminMerchantsId",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.getAdminMerchantsId",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/admin/merchants/{id}/resume",
+      "operationId": "postAdminMerchantsIdResume",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.postAdminMerchantsIdResume",
+      "x_rules": [
+        "S11"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/merchants/{id}/suspend",
+      "operationId": "postAdminMerchantsIdSuspend",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.postAdminMerchantsIdSuspend",
+      "x_rules": [
+        "S10"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/role-grants",
+      "operationId": "postAdminRoleGrants",
+      "x_access": "admin:security",
+      "x_permission": "admin:security.postAdminRoleGrants",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/admin/role-revocations",
+      "operationId": "postAdminRoleRevocations",
+      "x_access": "admin:security",
+      "x_permission": "admin:security.postAdminRoleRevocations",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/roles",
+      "operationId": "getAdminRoles",
+      "x_access": "admin:security",
+      "x_permission": "admin:security.getAdminRoles",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/admin/roles",
+      "operationId": "postAdminRoles",
+      "x_access": "admin:security",
+      "x_permission": "admin:security.postAdminRoles",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/settings",
+      "operationId": "getAdminSettings",
+      "x_access": "admin:operations",
+      "x_permission": "admin:operations.getAdminSettings",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/admin/settings",
+      "operationId": "postAdminSettings",
+      "x_access": "admin:operations",
+      "x_permission": "admin:operations.postAdminSettings",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users",
+      "operationId": "getAdminUsers",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.getAdminUsers",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/users/{id}",
+      "operationId": "getAdminUsersId",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.getAdminUsersId",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/{id}/close",
+      "operationId": "postAdminUsersIdClose",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.postAdminUsersIdClose",
+      "x_rules": [
+        "U04"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/{id}/lock",
+      "operationId": "postAdminUsersIdLock",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.postAdminUsersIdLock",
+      "x_rules": [
+        "U02"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/admin/users/{id}/unlock",
+      "operationId": "postAdminUsersIdUnlock",
+      "x_access": "admin:review",
+      "x_permission": "admin:review.postAdminUsersIdUnlock",
+      "x_rules": [
+        "U03"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/auth/email-verifications",
+      "operationId": "postAuthEmailVerifications",
+      "x_access": "public",
+      "x_permission": null,
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login",
+      "operationId": "postAuthLogin",
+      "x_access": "public",
+      "x_permission": null,
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout",
+      "operationId": "postAuthLogout",
+      "x_access": "shared",
+      "x_permission": "shared.postAuthLogout",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/auth/password-resets",
+      "operationId": "postAuthPasswordResets",
+      "x_access": "public",
+      "x_permission": null,
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "operationId": "postAuthRegister",
+      "x_access": "public",
+      "x_permission": null,
+      "x_rules": [
+        "U01"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/auth/reset-password",
+      "operationId": "postAuthResetPassword",
+      "x_access": "public",
+      "x_permission": null,
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/auth/verify-email",
+      "operationId": "postAuthVerifyEmail",
+      "x_access": "public",
+      "x_permission": null,
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/files",
+      "operationId": "postFiles",
+      "x_access": "shared",
+      "x_permission": "shared.postFiles",
+      "x_rules": [
+        "U05"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/files/{id}",
+      "operationId": "getFilesId",
+      "x_access": "shared",
+      "x_permission": "shared.getFilesId",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/files/{id}/download",
+      "operationId": "getFilesIdDownload",
+      "x_access": "shared",
+      "x_permission": "shared.getFilesIdDownload",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/markets",
+      "operationId": "getMarkets",
+      "x_access": "public",
+      "x_permission": null,
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/me",
+      "operationId": "getMe",
+      "x_access": "buyer",
+      "x_permission": "buyer.getMe",
+      "x_rules": []
+    },
+    {
+      "method": "PUT",
+      "path": "/me/company",
+      "operationId": "putMeCompany",
+      "x_access": "buyer",
+      "x_permission": "buyer.putMeCompany",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/notifications",
+      "operationId": "getNotifications",
+      "x_access": "shared",
+      "x_permission": "shared.getNotifications",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/notifications/{id}/read",
+      "operationId": "postNotificationsIdRead",
+      "x_access": "shared",
+      "x_permission": "shared.postNotificationsIdRead",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/session",
+      "operationId": "getSession",
+      "x_access": "shared",
+      "x_permission": "shared.getSession",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/supplier/applications",
+      "operationId": "getSupplierApplications",
+      "x_access": "supplier",
+      "x_permission": "supplier.getSupplierApplications",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/supplier/applications",
+      "operationId": "postSupplierApplications",
+      "x_access": "supplier",
+      "x_permission": "supplier.postSupplierApplications",
+      "x_rules": [
+        "S02",
+        "S06"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/supplier/applications/{id}",
+      "operationId": "getSupplierApplicationsId",
+      "x_access": "supplier",
+      "x_permission": "supplier.getSupplierApplicationsId",
+      "x_rules": []
+    },
+    {
+      "method": "PUT",
+      "path": "/supplier/applications/{id}",
+      "operationId": "putSupplierApplicationsId",
+      "x_access": "supplier",
+      "x_permission": "supplier.putSupplierApplicationsId",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/supplier/applications/{id}/submit",
+      "operationId": "postSupplierApplicationsIdSubmit",
+      "x_access": "supplier",
+      "x_permission": "supplier.postSupplierApplicationsIdSubmit",
+      "x_rules": [
+        "S03",
+        "S07"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/supplier/auth/login",
+      "operationId": "postSupplierAuthLogin",
+      "x_access": "public",
+      "x_permission": null,
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/supplier/auth/register",
+      "operationId": "postSupplierAuthRegister",
+      "x_access": "public",
+      "x_permission": null,
+      "x_rules": [
+        "U01"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/supplier/dashboard",
+      "operationId": "getSupplierDashboard",
+      "x_access": "supplier",
+      "x_permission": "supplier.getSupplierDashboard",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/supplier/intents",
+      "operationId": "postSupplierIntents",
+      "x_access": "supplier",
+      "x_permission": "supplier.postSupplierIntents",
+      "x_rules": [
+        "S01"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/supplier/merchant",
+      "operationId": "getSupplierMerchant",
+      "x_access": "supplier",
+      "x_permission": "supplier.getSupplierMerchant",
+      "x_rules": []
+    },
+    {
+      "method": "POST",
+      "path": "/supplier/session/store",
+      "operationId": "postSupplierSessionStore",
+      "x_access": "supplier",
+      "x_permission": "supplier.postSupplierSessionStore",
+      "x_rules": []
+    },
+    {
+      "method": "GET",
+      "path": "/supplier/store",
+      "operationId": "getSupplierStore",
+      "x_access": "supplier",
+      "x_permission": "supplier.getSupplierStore",
+      "x_rules": []
+    },
+    {
+      "method": "PUT",
+      "path": "/supplier/store",
+      "operationId": "putSupplierStore",
+      "x_access": "supplier",
+      "x_permission": "supplier.putSupplierStore",
+      "x_rules": []
+    }
+  ]
+}

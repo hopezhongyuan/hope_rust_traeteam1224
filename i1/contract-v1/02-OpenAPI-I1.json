@@ -1,0 +1,7068 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "海外 B2B 采购商城 REST API",
+    "version": "1.1.0",
+    "description": "Rust 单体 mall。采购商、供应商、平台及渠道接入。服务地址相对于各自入口主机。支付回调仅定义联调适配协议。"
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "tags": [
+    {
+      "name": "公开与认证"
+    },
+    {
+      "name": "共享会话与附件"
+    },
+    {
+      "name": "采购商"
+    },
+    {
+      "name": "供应商"
+    },
+    {
+      "name": "平台·operations"
+    },
+    {
+      "name": "平台·review"
+    },
+    {
+      "name": "平台·security"
+    }
+  ],
+  "paths": {
+    "/markets": {
+      "get": {
+        "operationId": "getMarkets",
+        "summary": "地区准入及资料模板",
+        "tags": [
+          "公开与认证"
+        ],
+        "description": "地区准入及资料模板。",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "market",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[A-Z]{2}$"
+            },
+            "description": "market"
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "locale"
+          },
+          {
+            "name": "destination",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[A-Z]{2}$"
+            },
+            "description": "destination"
+          }
+        ],
+        "x-access": "public",
+        "x-rules": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "operationId": "postAuthRegister",
+        "summary": "注册买家账号并发送验证邮件",
+        "tags": [
+          "公开与认证"
+        ],
+        "description": "注册买家账号并发送验证邮件。对应规则 U01，多规则按分支适用。",
+        "security": [],
+        "parameters": [],
+        "x-access": "public",
+        "x-rules": [
+          "U01"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignUp"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "postAuthLogin",
+        "summary": "买家登录并换发会话",
+        "tags": [
+          "公开与认证"
+        ],
+        "description": "买家登录并换发会话。",
+        "security": [],
+        "parameters": [],
+        "x-access": "public",
+        "x-rules": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "对应主机会话，Secure、HttpOnly、SameSite=Lax、Path=/，注销时过期"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/supplier/auth/register": {
+      "post": {
+        "operationId": "postSupplierAuthRegister",
+        "summary": "注册供应商申请账号",
+        "tags": [
+          "公开与认证"
+        ],
+        "description": "注册供应商申请账号。对应规则 U01，多规则按分支适用。",
+        "security": [],
+        "parameters": [],
+        "x-access": "public",
+        "x-rules": [
+          "U01"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignUp"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/supplier/auth/login": {
+      "post": {
+        "operationId": "postSupplierAuthLogin",
+        "summary": "供应商登录；未批准仅开放入驻相关能力",
+        "tags": [
+          "公开与认证"
+        ],
+        "description": "供应商登录；未批准仅开放入驻相关能力。",
+        "security": [],
+        "parameters": [],
+        "x-access": "public",
+        "x-rules": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "对应主机会话，Secure、HttpOnly、SameSite=Lax、Path=/，注销时过期"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/auth/login": {
+      "post": {
+        "operationId": "postAdminAuthLogin",
+        "summary": "平台登录，强制多因素验证",
+        "tags": [
+          "公开与认证"
+        ],
+        "description": "平台登录，强制多因素验证。",
+        "security": [],
+        "parameters": [],
+        "x-access": "public",
+        "x-rules": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminLogin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "对应主机会话，Secure、HttpOnly、SameSite=Lax、Path=/，注销时过期"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/email-verifications": {
+      "post": {
+        "operationId": "postAuthEmailVerifications",
+        "summary": "发送新令牌，统一答复避免暴露账号",
+        "tags": [
+          "公开与认证"
+        ],
+        "description": "发送新令牌，统一答复避免暴露账号。",
+        "security": [],
+        "parameters": [],
+        "x-access": "public",
+        "x-rules": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Email"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/verify-email": {
+      "post": {
+        "operationId": "postAuthVerifyEmail",
+        "summary": "一次性验证邮箱，超时或重放拒绝",
+        "tags": [
+          "公开与认证"
+        ],
+        "description": "一次性验证邮箱，超时或重放拒绝。",
+        "security": [],
+        "parameters": [],
+        "x-access": "public",
+        "x-rules": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Redeem"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/password-resets": {
+      "post": {
+        "operationId": "postAuthPasswordResets",
+        "summary": "发起密码重置",
+        "tags": [
+          "公开与认证"
+        ],
+        "description": "发起密码重置。",
+        "security": [],
+        "parameters": [],
+        "x-access": "public",
+        "x-rules": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Email"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/reset-password": {
+      "post": {
+        "operationId": "postAuthResetPassword",
+        "summary": "更新密码并撤销旧会话",
+        "tags": [
+          "公开与认证"
+        ],
+        "description": "更新密码并撤销旧会话。",
+        "security": [],
+        "parameters": [],
+        "x-access": "public",
+        "x-rules": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordReset"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/session": {
+      "get": {
+        "operationId": "getSession",
+        "summary": "当前会话、CSRF令牌和权限",
+        "tags": [
+          "共享会话与附件"
+        ],
+        "description": "当前会话、CSRF令牌和权限。角色范围 shared。",
+        "security": [
+          {
+            "buyer": []
+          },
+          {
+            "supplier": []
+          },
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [],
+        "x-access": "shared",
+        "x-rules": [],
+        "x-permission": "shared.getSession",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "postAuthLogout",
+        "summary": "注销当前主机的会话",
+        "tags": [
+          "共享会话与附件"
+        ],
+        "description": "注销当前主机的会话。角色范围 shared。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "buyer": []
+          },
+          {
+            "supplier": []
+          },
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          }
+        ],
+        "x-access": "shared",
+        "x-rules": [],
+        "x-permission": "shared.postAuthLogout",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "对应主机会话，Secure、HttpOnly、SameSite=Lax、Path=/，注销时过期"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/files": {
+      "post": {
+        "operationId": "postFiles",
+        "summary": "上传文件进入扫描，限制类型和大小",
+        "tags": [
+          "共享会话与附件"
+        ],
+        "description": "上传文件进入扫描，限制类型和大小。角色范围 shared。命令执行后按事务结果刷新资源。对应规则 U05，多规则按分支适用。",
+        "security": [
+          {
+            "buyer": []
+          },
+          {
+            "supplier": []
+          },
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "shared",
+        "x-rules": [
+          "U05"
+        ],
+        "x-permission": "shared.postFiles",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Upload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/File"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/files/{id}": {
+      "get": {
+        "operationId": "getFilesId",
+        "summary": "查询扫描结果，blocked禁止引用",
+        "tags": [
+          "共享会话与附件"
+        ],
+        "description": "查询扫描结果，blocked禁止引用。角色范围 shared。",
+        "security": [
+          {
+            "buyer": []
+          },
+          {
+            "supplier": []
+          },
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          }
+        ],
+        "x-access": "shared",
+        "x-rules": [],
+        "x-permission": "shared.getFilesId",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/File"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/files/{id}/download": {
+      "get": {
+        "operationId": "getFilesIdDownload",
+        "summary": "复核用途和单据关系后签发短时地址",
+        "tags": [
+          "共享会话与附件"
+        ],
+        "description": "复核用途和单据关系后签发短时地址。角色范围 shared。",
+        "security": [
+          {
+            "buyer": []
+          },
+          {
+            "supplier": []
+          },
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          }
+        ],
+        "x-access": "shared",
+        "x-rules": [],
+        "x-permission": "shared.getFilesIdDownload",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Link"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "operationId": "getNotifications",
+        "summary": "仅当前用户的站内信",
+        "tags": [
+          "共享会话与附件"
+        ],
+        "description": "仅当前用户的站内信。角色范围 shared。",
+        "security": [
+          {
+            "buyer": []
+          },
+          {
+            "supplier": []
+          },
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "unread",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "unread"
+          }
+        ],
+        "x-access": "shared",
+        "x-rules": [],
+        "x-permission": "shared.getNotifications",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/notifications/{id}/read": {
+      "post": {
+        "operationId": "postNotificationsIdRead",
+        "summary": "标记本人消息已读",
+        "tags": [
+          "共享会话与附件"
+        ],
+        "description": "标记本人消息已读。角色范围 shared。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "buyer": []
+          },
+          {
+            "supplier": []
+          },
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "shared",
+        "x-rules": [],
+        "x-permission": "shared.postNotificationsIdRead",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "operationId": "getMe",
+        "summary": "采购档案与验证状态",
+        "tags": [
+          "采购商"
+        ],
+        "description": "采购档案与验证状态。角色范围 buyer。",
+        "security": [
+          {
+            "buyer": []
+          }
+        ],
+        "parameters": [],
+        "x-access": "buyer",
+        "x-rules": [],
+        "x-permission": "buyer.getMe",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/me/company": {
+      "put": {
+        "operationId": "putMeCompany",
+        "summary": "保存企业信息，采购前须补齐",
+        "tags": [
+          "采购商"
+        ],
+        "description": "保存企业信息，采购前须补齐。角色范围 buyer。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "buyer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "buyer",
+        "x-rules": [],
+        "x-permission": "buyer.putMeCompany",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/addresses": {
+      "get": {
+        "operationId": "getAddresses",
+        "summary": "本人地址簿",
+        "tags": [
+          "采购商"
+        ],
+        "description": "本人地址簿。角色范围 buyer。",
+        "security": [
+          {
+            "buyer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "x-access": "buyer",
+        "x-rules": [],
+        "x-permission": "buyer.getAddresses",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postAddresses",
+        "summary": "新建地址，按国家校验州省和邮编",
+        "tags": [
+          "采购商"
+        ],
+        "description": "新建地址，按国家校验州省和邮编。角色范围 buyer。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "buyer": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "buyer",
+        "x-rules": [],
+        "x-permission": "buyer.postAddresses",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Address"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/addresses/{id}": {
+      "put": {
+        "operationId": "putAddressesId",
+        "summary": "更新地址；不回写已有订单",
+        "tags": [
+          "采购商"
+        ],
+        "description": "更新地址；不回写已有订单。角色范围 buyer。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "buyer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "buyer",
+        "x-rules": [],
+        "x-permission": "buyer.putAddressesId",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAddress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Address"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAddressesId",
+        "summary": "删除本人地址，需If-Match",
+        "tags": [
+          "采购商"
+        ],
+        "description": "删除本人地址，需If-Match。角色范围 buyer。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "buyer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          },
+          {
+            "$ref": "#/components/parameters/Match"
+          }
+        ],
+        "x-access": "buyer",
+        "x-rules": [],
+        "x-permission": "buyer.deleteAddressesId",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/supplier/intents": {
+      "post": {
+        "operationId": "postSupplierIntents",
+        "summary": "未开放地区登记意向",
+        "tags": [
+          "供应商"
+        ],
+        "description": "未开放地区登记意向。角色范围 supplier。命令执行后按事务结果刷新资源。对应规则 S01，多规则按分支适用。",
+        "security": [
+          {
+            "supplier": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "supplier",
+        "x-rules": [
+          "S01"
+        ],
+        "x-permission": "supplier.postSupplierIntents",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Intent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/supplier/applications": {
+      "post": {
+        "operationId": "postSupplierApplications",
+        "summary": "新建申请草稿或复制驳回版本",
+        "tags": [
+          "供应商"
+        ],
+        "description": "新建申请草稿或复制驳回版本。角色范围 supplier。命令执行后按事务结果刷新资源。对应规则 S02,S06，多规则按分支适用。",
+        "security": [
+          {
+            "supplier": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "supplier",
+        "x-rules": [
+          "S02",
+          "S06"
+        ],
+        "x-permission": "supplier.postSupplierApplications",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Apply"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getSupplierApplications",
+        "summary": "本人历次申请及退回原因",
+        "tags": [
+          "供应商"
+        ],
+        "description": "本人历次申请及退回原因。角色范围 supplier。",
+        "security": [
+          {
+            "supplier": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "interest",
+                "draft",
+                "pending",
+                "approved",
+                "rejected"
+              ]
+            },
+            "description": "state"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[A-Z]{2}$"
+            },
+            "description": "country"
+          }
+        ],
+        "x-access": "supplier",
+        "x-rules": [],
+        "x-permission": "supplier.getSupplierApplications",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/supplier/applications/{id}": {
+      "get": {
+        "operationId": "getSupplierApplicationsId",
+        "summary": "申请详情与可编辑版本",
+        "tags": [
+          "供应商"
+        ],
+        "description": "申请详情与可编辑版本。角色范围 supplier。",
+        "security": [
+          {
+            "supplier": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          }
+        ],
+        "x-access": "supplier",
+        "x-rules": [],
+        "x-permission": "supplier.getSupplierApplicationsId",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putSupplierApplicationsId",
+        "summary": "修改本人草稿",
+        "tags": [
+          "供应商"
+        ],
+        "description": "修改本人草稿。角色范围 supplier。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "supplier": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "supplier",
+        "x-rules": [],
+        "x-permission": "supplier.putSupplierApplicationsId",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateApplication"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/supplier/applications/{id}/submit": {
+      "post": {
+        "operationId": "postSupplierApplicationsIdSubmit",
+        "summary": "提交本轮资质，校验附件与企业编号",
+        "tags": [
+          "供应商"
+        ],
+        "description": "提交本轮资质，校验附件与企业编号。角色范围 supplier。命令执行后按事务结果刷新资源。对应规则 S03,S07，多规则按分支适用。",
+        "security": [
+          {
+            "supplier": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "supplier",
+        "x-rules": [
+          "S03",
+          "S07"
+        ],
+        "x-permission": "supplier.postSupplierApplicationsIdSubmit",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Version"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/supplier/merchant": {
+      "get": {
+        "operationId": "getSupplierMerchant",
+        "summary": "当前店铺资质与收款就绪状态",
+        "tags": [
+          "供应商"
+        ],
+        "description": "当前店铺资质与收款就绪状态。角色范围 supplier。",
+        "security": [
+          {
+            "supplier": []
+          }
+        ],
+        "parameters": [],
+        "x-access": "supplier",
+        "x-rules": [],
+        "x-permission": "supplier.getSupplierMerchant",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Merchant"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/supplier/session/store": {
+      "post": {
+        "operationId": "postSupplierSessionStore",
+        "summary": "服务端复核有效成员后切换店铺并轮换会话",
+        "tags": [
+          "供应商"
+        ],
+        "description": "服务端复核有效成员后切换店铺并轮换会话。角色范围 supplier。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "supplier": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "supplier",
+        "x-rules": [],
+        "x-permission": "supplier.postSupplierSessionStore",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectStore"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              },
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "对应主机会话，Secure、HttpOnly、SameSite=Lax、Path=/，注销时过期"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/supplier/dashboard": {
+      "get": {
+        "operationId": "getSupplierDashboard",
+        "summary": "成交、退款及经营待办",
+        "tags": [
+          "供应商"
+        ],
+        "description": "成交、退款及经营待办。角色范围 supplier。",
+        "security": [
+          {
+            "supplier": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "date-time"
+            },
+            "description": "from"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "date-time"
+            },
+            "description": "to"
+          }
+        ],
+        "x-access": "supplier",
+        "x-rules": [],
+        "x-permission": "supplier.getSupplierDashboard",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Metrics"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/supplier/store": {
+      "get": {
+        "operationId": "getSupplierStore",
+        "summary": "读取店铺与可编辑版本",
+        "tags": [
+          "供应商"
+        ],
+        "description": "读取店铺与可编辑版本。角色范围 supplier。",
+        "security": [
+          {
+            "supplier": []
+          }
+        ],
+        "parameters": [],
+        "x-access": "supplier",
+        "x-rules": [],
+        "x-permission": "supplier.getSupplierStore",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateStore"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putSupplierStore",
+        "summary": "只修改本店展示资料",
+        "tags": [
+          "供应商"
+        ],
+        "description": "只修改本店展示资料。角色范围 supplier。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "supplier": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "supplier",
+        "x-rules": [],
+        "x-permission": "supplier.putSupplierStore",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateStore"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/dashboard": {
+      "get": {
+        "operationId": "getAdminDashboard",
+        "summary": "经营统计和待办",
+        "tags": [
+          "平台·operations"
+        ],
+        "description": "经营统计和待办。角色范围 admin:operations。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "date-time"
+            },
+            "description": "from"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "date-time"
+            },
+            "description": "to"
+          }
+        ],
+        "x-access": "admin:operations",
+        "x-rules": [],
+        "x-permission": "admin:operations.getAdminDashboard",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Metrics"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/settings": {
+      "get": {
+        "operationId": "getAdminSettings",
+        "summary": "交易时限、品牌、单位及可用支付方式版本",
+        "tags": [
+          "平台·operations"
+        ],
+        "description": "交易时限、品牌、单位及可用支付方式版本。角色范围 admin:operations。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "x-access": "admin:operations",
+        "x-rules": [],
+        "x-permission": "admin:operations.getAdminSettings",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postAdminSettings",
+        "summary": "版本化运营配置；禁止写入渠道密钥，既有快照保持不变",
+        "tags": [
+          "平台·operations"
+        ],
+        "description": "版本化运营配置；禁止写入渠道密钥，既有快照保持不变。角色范围 admin:operations。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "admin:operations",
+        "x-rules": [],
+        "x-permission": "admin:operations.postAdminSettings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setting"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/deliveries": {
+      "get": {
+        "operationId": "getAdminDeliveries",
+        "summary": "失败投递与任务记录",
+        "tags": [
+          "平台·operations"
+        ],
+        "description": "失败投递与任务记录。角色范围 admin:operations。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ready",
+                "leased",
+                "done",
+                "failed"
+              ]
+            },
+            "description": "state"
+          }
+        ],
+        "x-access": "admin:operations",
+        "x-rules": [],
+        "x-permission": "admin:operations.getAdminDeliveries",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/deliveries/{id}/replay": {
+      "post": {
+        "operationId": "postAdminDeliveriesIdReplay",
+        "summary": "仅失败任务可重放，沿用原事件键并审计",
+        "tags": [
+          "平台·operations"
+        ],
+        "description": "仅失败任务可重放，沿用原事件键并审计。角色范围 admin:operations。命令执行后按事务结果刷新资源。对应规则 T07，多规则按分支适用。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "admin:operations",
+        "x-rules": [
+          "T07"
+        ],
+        "x-permission": "admin:operations.postAdminDeliveriesIdReplay",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/users": {
+      "get": {
+        "operationId": "getAdminUsers",
+        "summary": "采购账户筛选",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "采购账户筛选。角色范围 admin:review。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "q"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "locked",
+                "closed"
+              ]
+            },
+            "description": "state"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [],
+        "x-permission": "admin:review.getAdminUsers",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/users/{id}": {
+      "get": {
+        "operationId": "getAdminUsersId",
+        "summary": "账号和企业资料",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "账号和企业资料。角色范围 admin:review。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [],
+        "x-permission": "admin:review.getAdminUsersId",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/lock": {
+      "post": {
+        "operationId": "postAdminUsersIdLock",
+        "summary": "锁定并撤销会话",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "锁定并撤销会话。角色范围 admin:review。命令执行后按事务结果刷新资源。对应规则 U02，多规则按分支适用。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [
+          "U02"
+        ],
+        "x-permission": "admin:review.postAdminUsersIdLock",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/unlock": {
+      "post": {
+        "operationId": "postAdminUsersIdUnlock",
+        "summary": "解锁不复活旧会话",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "解锁不复活旧会话。角色范围 admin:review。命令执行后按事务结果刷新资源。对应规则 U03，多规则按分支适用。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [
+          "U03"
+        ],
+        "x-permission": "admin:review.postAdminUsersIdUnlock",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/users/{id}/close": {
+      "post": {
+        "operationId": "postAdminUsersIdClose",
+        "summary": "存量单交接后注销",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "存量单交接后注销。角色范围 admin:review。命令执行后按事务结果刷新资源。对应规则 U04，多规则按分支适用。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [
+          "U04"
+        ],
+        "x-permission": "admin:review.postAdminUsersIdClose",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/applications": {
+      "get": {
+        "operationId": "getAdminApplications",
+        "summary": "入驻审核队列",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "入驻审核队列。角色范围 admin:review。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "interest",
+                "draft",
+                "pending",
+                "approved",
+                "rejected"
+              ]
+            },
+            "description": "state"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[A-Z]{2}$"
+            },
+            "description": "country"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [],
+        "x-permission": "admin:review.getAdminApplications",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/applications/{id}": {
+      "get": {
+        "operationId": "getAdminApplicationsId",
+        "summary": "按版本读取资质",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "按版本读取资质。角色范围 admin:review。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [],
+        "x-permission": "admin:review.getAdminApplicationsId",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/applications/{id}/review": {
+      "post": {
+        "operationId": "postAdminApplicationsIdReview",
+        "summary": "审批最新待审申请，驳回必填原因",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "审批最新待审申请，驳回必填原因。角色范围 admin:review。命令执行后按事务结果刷新资源。对应规则 S04,S05,S08,S09，多规则按分支适用。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [
+          "S04",
+          "S05",
+          "S08",
+          "S09"
+        ],
+        "x-permission": "admin:review.postAdminApplicationsIdReview",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Review"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Application"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/merchants": {
+      "get": {
+        "operationId": "getAdminMerchants",
+        "summary": "商家列表",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "商家列表。角色范围 admin:review。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "pending",
+                "rejected",
+                "approved",
+                "suspended"
+              ]
+            },
+            "description": "state"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "q"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[A-Z]{2}$"
+            },
+            "description": "country"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [],
+        "x-permission": "admin:review.getAdminMerchants",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MerchantPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/merchants/{id}": {
+      "get": {
+        "operationId": "getAdminMerchantsId",
+        "summary": "企业和收款资格",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "企业和收款资格。角色范围 admin:review。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [],
+        "x-permission": "admin:review.getAdminMerchantsId",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Merchant"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/merchants/{id}/suspend": {
+      "post": {
+        "operationId": "postAdminMerchantsIdSuspend",
+        "summary": "暂停新交易，存量履约转平台跟进",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "暂停新交易，存量履约转平台跟进。角色范围 admin:review。命令执行后按事务结果刷新资源。对应规则 S10，多规则按分支适用。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [
+          "S10"
+        ],
+        "x-permission": "admin:review.postAdminMerchantsIdSuspend",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Merchant"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/merchants/{id}/resume": {
+      "post": {
+        "operationId": "postAdminMerchantsIdResume",
+        "summary": "复核资质与线路后恢复",
+        "tags": [
+          "平台·review"
+        ],
+        "description": "复核资质与线路后恢复。角色范围 admin:review。命令执行后按事务结果刷新资源。对应规则 S11，多规则按分支适用。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "资源 UUID"
+          },
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "admin:review",
+        "x-rules": [
+          "S11"
+        ],
+        "x-permission": "admin:review.postAdminMerchantsIdResume",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Merchant"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/roles": {
+      "get": {
+        "operationId": "getAdminRoles",
+        "summary": "平台角色与权限",
+        "tags": [
+          "平台·security"
+        ],
+        "description": "平台角色与权限。角色范围 admin:security。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          }
+        ],
+        "x-access": "admin:security",
+        "x-rules": [],
+        "x-permission": "admin:security.getAdminRoles",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleViewPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postAdminRoles",
+        "summary": "定义授权范围，禁止越级授予",
+        "tags": [
+          "平台·security"
+        ],
+        "description": "定义授权范围，禁止越级授予。角色范围 admin:security。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "admin:security",
+        "x-rules": [],
+        "x-permission": "admin:security.postAdminRoles",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Role"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/role-grants": {
+      "post": {
+        "operationId": "postAdminRoleGrants",
+        "summary": "审核并赋予平台角色",
+        "tags": [
+          "平台·security"
+        ],
+        "description": "审核并赋予平台角色。角色范围 admin:security。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "admin:security",
+        "x-rules": [],
+        "x-permission": "admin:security.postAdminRoleGrants",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Grant"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/role-revocations": {
+      "post": {
+        "operationId": "postAdminRoleRevocations",
+        "summary": "撤销角色并失效关联权限",
+        "tags": [
+          "平台·security"
+        ],
+        "description": "撤销角色并失效关联权限。角色范围 admin:security。命令执行后按事务结果刷新资源。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRF"
+          },
+          {
+            "$ref": "#/components/parameters/Idem"
+          }
+        ],
+        "x-access": "admin:security",
+        "x-rules": [],
+        "x-permission": "admin:security.postAdminRoleRevocations",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Grant"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/audit": {
+      "get": {
+        "operationId": "getAdminAudit",
+        "summary": "操作与登录审计，敏感值遮罩",
+        "tags": [
+          "平台·security"
+        ],
+        "description": "操作与登录审计，敏感值遮罩。角色范围 admin:security。",
+        "security": [
+          {
+            "admin": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "name": "request_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "request_id"
+          },
+          {
+            "name": "actor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "actor_id"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "date-time"
+            },
+            "description": "from"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "date-time"
+            },
+            "description": "to"
+          }
+        ],
+        "x-access": "admin:security",
+        "x-rules": [],
+        "x-permission": "admin:security.getAdminAudit",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "format": "uuid"
+                },
+                "description": "链路追踪号"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "CSRF": {
+        "name": "X-CSRF-Token",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "description": "与当前会话绑定，来自登录或会话查询"
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "description": "上一页 next_cursor，筛选和排序必须相同"
+      },
+      "Idem": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9._:-]{16,128}$"
+        },
+        "description": "同一业务重试沿用原键，不同内容返回409"
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        },
+        "description": "默认20，上限100"
+      },
+      "Match": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "description": "双引号包裹的资源版本，冲突返回409"
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "格式错误",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "链路追踪号"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "会话或渠道认证失败",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "链路追踪号"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "身份、CSRF 或权限不符",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "链路追踪号"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "资源不存在或不可见",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "链路追踪号"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "状态、版本、库存、价格或幂等冲突",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "链路追踪号"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "example": {
+              "request_id": "11111111-2222-4333-8444-000000000009",
+              "code": "STOCK_SHORT",
+              "message": "Insufficient quantity",
+              "retryable": false,
+              "details": {
+                "sku_id": "11111111-2222-4333-8444-000000000001",
+                "available_qty": 70
+              }
+            }
+          }
+        }
+      },
+      "Error422": {
+        "description": "业务条件未满足",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "链路追踪号"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "请求过多",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "链路追踪号"
+          },
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "description": "等待秒数"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "暂不可用",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "description": "链路追踪号"
+          },
+          "Retry-After": {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "description": "等待秒数"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Ack": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "request_id",
+          "message"
+        ],
+        "description": "已处理。异步业务进度以资源查询为准。"
+      },
+      "Address": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "address": {
+            "$ref": "#/components/schemas/AddressInput"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "address"
+        ]
+      },
+      "AddressInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "recipient": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "country": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[A-Z]{2}$"
+          },
+          "province": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "city": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "street": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "postal_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "recipient",
+          "phone",
+          "country",
+          "city",
+          "street"
+        ]
+      },
+      "AddressPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "AdminLogin": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "mfa_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "mfa_code"
+        ],
+        "description": "登录即校验第二因素，敏感复核与执行使用不同操作者。"
+      },
+      "Application": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "提交审核、修改草稿使用的版本令牌"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "interest",
+              "draft",
+              "pending",
+              "approved",
+              "rejected"
+            ]
+          },
+          "country": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[A-Z]{2}$"
+          },
+          "merchant_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "company": {
+            "$ref": "#/components/schemas/Company"
+          },
+          "document_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "business_profile": {
+            "$ref": "#/components/schemas/BusinessProfile"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "state",
+          "country",
+          "company",
+          "document_ids"
+        ],
+        "description": "version 为申请并发令牌，新申请保留前版记录。"
+      },
+      "ApplicationPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Application"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "Apply": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[A-Z]{2}$"
+          },
+          "company": {
+            "$ref": "#/components/schemas/Company"
+          },
+          "document_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "invitation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "previous_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "business_profile": {
+            "$ref": "#/components/schemas/BusinessProfile"
+          }
+        },
+        "required": [
+          "country",
+          "company",
+          "document_ids",
+          "business_profile"
+        ],
+        "description": "地区准入模板校验，正式提交要求 business_profile 和已扫描文件。"
+      },
+      "Audit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "action": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "created_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "date-time"
+          },
+          "actor_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "request_id",
+          "action",
+          "target",
+          "reason",
+          "created_at"
+        ]
+      },
+      "AuditPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Audit"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "BusinessProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "english_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "ship_from": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[A-Z]{2}$"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "english_name",
+          "categories",
+          "ship_from"
+        ]
+      },
+      "ChangeAddress": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "address": {
+            "$ref": "#/components/schemas/AddressInput"
+          }
+        },
+        "required": [
+          "version",
+          "address"
+        ]
+      },
+      "Company": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "legal_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "country": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[A-Z]{2}$"
+          },
+          "registration_no": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "contact": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "legal_name",
+          "country",
+          "contact",
+          "phone"
+        ]
+      },
+      "Count": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "filter": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 100
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ]
+      },
+      "Credentials": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "Email": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "email"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "File": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "scan_state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "clean",
+              "blocked"
+            ]
+          },
+          "mime": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "scan_state",
+          "mime",
+          "bytes"
+        ],
+        "description": "仅 clean 可被引用。买家或商家不能指定扫描结论。"
+      },
+      "Grant": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "role_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "user_id",
+          "role_id",
+          "reason"
+        ]
+      },
+      "Intent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[A-Z]{2}$"
+          },
+          "contact": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "country",
+          "contact"
+        ]
+      },
+      "Job": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "leased",
+              "done",
+              "failed"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "available_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "state",
+          "target",
+          "attempts",
+          "available_at"
+        ]
+      },
+      "JobPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "Link": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uri"
+          },
+          "expires_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "url",
+          "expires_at"
+        ]
+      },
+      "Market": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[A-Z]{2}$"
+          },
+          "admission": {
+            "type": "string",
+            "enum": [
+              "interest",
+              "invite",
+              "open"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "required_fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "country",
+          "admission",
+          "version",
+          "required_fields"
+        ]
+      },
+      "MarketPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Market"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "Merchant": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending",
+              "rejected",
+              "approved",
+              "suspended"
+            ]
+          },
+          "company": {
+            "$ref": "#/components/schemas/Company"
+          },
+          "collection_ready": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "state",
+          "company",
+          "collection_ready"
+        ]
+      },
+      "MerchantPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Merchant"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "Method": {
+        "type": "string",
+        "enum": [
+          "online",
+          "bank"
+        ],
+        "description": "online 为托管在线支付，bank 为全额 T/T。二选一。"
+      },
+      "Metrics": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "date-time"
+          },
+          "currency": {
+            "const": "USD",
+            "type": "string"
+          },
+          "sales_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "USD 美分，禁止浮点"
+          },
+          "refunded_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "USD 美分，禁止浮点"
+          },
+          "counters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Count"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "as_of",
+          "currency",
+          "sales_minor",
+          "refunded_minor",
+          "counters"
+        ]
+      },
+      "Notice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "created_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "date-time"
+          },
+          "read_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "date-time"
+          },
+          "target_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^/(?!/)[A-Za-z0-9_/-]+$"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "created_at"
+        ]
+      },
+      "NoticePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "PasswordReset": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ]
+      },
+      "Preview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "preview_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PricedLine"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "route_status": {
+            "type": "string",
+            "enum": [
+              "priced",
+              "manual"
+            ]
+          },
+          "terms": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "expires_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "date-time"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Method"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "ship_from": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[A-Z]{2}$"
+          }
+        },
+        "required": [
+          "preview_id",
+          "version",
+          "lines",
+          "route_status",
+          "terms",
+          "expires_at",
+          "methods"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "route_status": {
+                  "const": "priced"
+                }
+              },
+              "required": [
+                "route_status"
+              ]
+            },
+            "then": {
+              "required": [
+                "totals"
+              ]
+            }
+          }
+        ],
+        "description": "仅 priced 可消费一次。manual 只传给 freight 询价。"
+      },
+      "PricedLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sku_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "qty": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "unit_price": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^(?!0(?:\\.0{1,4})?$)(0|[1-9][0-9]{0,15})(\\.[0-9]{1,4})?$",
+            "description": "美元单价，最多四位小数"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "USD 美分，禁止浮点"
+          },
+          "sku": {
+            "$ref": "#/components/schemas/SkuSummary"
+          }
+        },
+        "required": [
+          "sku_id",
+          "qty",
+          "unit_price",
+          "amount_minor",
+          "sku"
+        ]
+      },
+      "PrivateStore": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "store": {
+            "$ref": "#/components/schemas/Store"
+          }
+        },
+        "required": [
+          "version",
+          "store"
+        ]
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid",
+            "description": "与 X-Request-Id 相同"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "examples": [
+              "PRICE_CHANGED",
+              "QUOTE_STALE",
+              "STOCK_SHORT",
+              "ROUTE_BLOCKED",
+              "VERSION_CONFLICT",
+              "IDEMPOTENCY_CONFLICT"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "current_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "available_qty": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "field_errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 100
+          },
+          "details": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Preview"
+              },
+              {
+                "$ref": "#/components/schemas/StockConflict"
+              }
+            ]
+          }
+        },
+        "required": [
+          "request_id",
+          "code",
+          "message",
+          "retryable"
+        ]
+      },
+      "Profile": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "email"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "company": {
+            "$ref": "#/components/schemas/Company"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "verified",
+          "version"
+        ]
+      },
+      "ProfileInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "company": {
+            "$ref": "#/components/schemas/Company"
+          }
+        },
+        "required": [
+          "version",
+          "company"
+        ]
+      },
+      "Reason": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "version",
+          "reason"
+        ]
+      },
+      "Redeem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "token"
+        ]
+      },
+      "Review": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "version",
+          "decision"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "decision": {
+                  "const": "reject"
+                }
+              },
+              "required": [
+                "decision"
+              ]
+            },
+            "then": {
+              "required": [
+                "reason"
+              ]
+            }
+          }
+        ]
+      },
+      "Role": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "code",
+          "permissions"
+        ]
+      },
+      "RoleView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "version"
+        ]
+      },
+      "RoleViewPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleView"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "SelectStore": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "merchant_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "merchant_id"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "buyer",
+              "supplier",
+              "admin"
+            ]
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "csrf_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "写请求 X-CSRF-Token，登录或切换店铺时刷新"
+          },
+          "expires_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "date-time"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "merchant_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "stores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreOption"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "user_id",
+          "audience",
+          "verified",
+          "csrf_token",
+          "expires_at",
+          "permissions"
+        ]
+      },
+      "Setting": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "config": {
+            "$ref": "#/components/schemas/SettingInput"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "config"
+        ]
+      },
+      "SettingInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "timers",
+              "brands",
+              "units",
+              "payment_methods"
+            ]
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 100
+          },
+          "effective_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "kind",
+          "values",
+          "effective_at"
+        ],
+        "description": "采用 content 的带版本配置投影。timers 的值为十进制秒数字符串，其他项为受控字典。"
+      },
+      "SettingPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Setting"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "SignUp": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "writeOnly": true,
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "SkuSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "maxProperties": 100
+          },
+          "unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "product_id",
+          "title",
+          "code",
+          "attributes",
+          "unit"
+        ]
+      },
+      "StockConflict": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sku_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "available_qty": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "sku_id",
+          "available_qty"
+        ]
+      },
+      "Store": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "merchant_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "ship_from": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "pattern": "^[A-Z]{2}$"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "verification_scope": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "minItems": 0,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "id",
+          "merchant_id",
+          "title",
+          "slug",
+          "description",
+          "verified",
+          "ship_from"
+        ]
+      },
+      "StoreEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "logo_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "version",
+          "title",
+          "description"
+        ]
+      },
+      "StoreOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "merchant_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "store_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "merchant_id",
+          "store_id",
+          "title"
+        ]
+      },
+      "Totals": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "const": "USD",
+            "type": "string"
+          },
+          "goods_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "USD 美分，禁止浮点"
+          },
+          "freight_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "USD 美分，禁止浮点"
+          },
+          "tax_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "USD 美分，禁止浮点"
+          },
+          "total_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "USD 美分，禁止浮点"
+          }
+        },
+        "required": [
+          "currency",
+          "goods_minor",
+          "freight_minor",
+          "tax_minor",
+          "total_minor"
+        ]
+      },
+      "UpdateApplication": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "application": {
+            "$ref": "#/components/schemas/Apply"
+          }
+        },
+        "required": [
+          "version",
+          "application"
+        ]
+      },
+      "Upload": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "inquiry",
+              "product",
+              "transfer",
+              "claim",
+              "statement"
+            ]
+          }
+        },
+        "required": [
+          "file",
+          "purpose"
+        ],
+        "description": "单文件上传。用途、类型、大小、扫描和权限均需校验。"
+      },
+      "User": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          },
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "format": "email",
+            "description": "只对有权限的审核人员显示"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "locked",
+              "closed"
+            ]
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "email",
+          "state",
+          "verified"
+        ]
+      },
+      "UserDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/User"
+          },
+          "company": {
+            "$ref": "#/components/schemas/Company"
+          }
+        },
+        "required": [
+          "account"
+        ]
+      },
+      "UserPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "next_cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "Version": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "不透明并发版本，原样回传。无 version 列时按资源快照生成"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "description": "以最近读取的对应资源版本提交。送审草稿取 Revision.etag。"
+      }
+    },
+    "securitySchemes": {
+      "buyer": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-mall_buyer",
+        "description": "由对应主机登录签发。"
+      },
+      "supplier": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-mall_supplier",
+        "description": "由对应主机登录签发。"
+      },
+      "admin": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-mall_admin",
+        "description": "由对应主机登录签发。"
+      },
+      "channelSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Channel-Signature",
+        "description": "联调占位。实际请求头、验签算法、内容类型和回执必须以选定渠道协议覆盖。"
+      }
+    }
+  },
+  "x-i1-subset": {
+    "source": "BL-1 / B2B-OpenAPI.json (OpenAPI 3.1.0, info.version 1.1.0)",
+    "scope": "Plan/Operations.csv 中「最早页面轮次 == I1」的 56 个操作",
+    "extraction": "只读深拷贝；未新增/删除/改写任何字段、枚举、示例或扩展",
+    "operations": 56,
+    "paths": 49,
+    "schemas": 61,
+    "parameters": 5,
+    "responses": 8
+  }
+}

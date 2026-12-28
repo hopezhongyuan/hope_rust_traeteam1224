@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "id": "11111111-2222-4333-8444-000000000100",
+      "version": 1,
+      "config": {
+        "kind": "timers",
+        "values": {
+          "online_payment_secs": "1800",
+          "bank_transfer_secs": "172800",
+          "verification_token_secs": "1800"
+        },
+        "effective_at": "2027-01-10T09:00:00Z"
+      }
+    },
+    {
+      "id": "11111111-2222-4333-8444-000000000101",
+      "version": 1,
+      "config": {
+        "kind": "payment_methods",
+        "values": {
+          "online": "disabled",
+          "bank": "enabled"
+        },
+        "effective_at": "2027-01-10T09:00:00Z"
+      }
+    }
+  ],
+  "next_cursor": "eyJ2IjoxLCJrIjoiMjAyNy0wMS0xMVQwODozMDowMFoifQ"
+}

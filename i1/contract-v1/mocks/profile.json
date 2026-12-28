@@ -1,0 +1,13 @@
+{
+  "id": "11111111-2222-4333-8444-000000000010",
+  "email": "ada@northwind.example",
+  "verified": true,
+  "version": "p1",
+  "company": {
+    "legal_name": "Northwind Trading Ltd",
+    "country": "GB",
+    "registration_no": "07449123",
+    "contact": "Ada Lovelace",
+    "phone": "+44 20 7946 0000"
+  }
+}

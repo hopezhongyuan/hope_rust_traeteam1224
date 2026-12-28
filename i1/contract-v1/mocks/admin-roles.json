@@ -1,0 +1,33 @@
+{
+  "items": [
+    {
+      "id": "11111111-2222-4333-8444-000000000051",
+      "version": "r1",
+      "role": {
+        "code": "reviewer",
+        "permissions": [
+          "admin:review.getAdminUsers",
+          "admin:review.getAdminUsersId",
+          "admin:review.getAdminApplications",
+          "admin:review.getAdminApplicationsId",
+          "admin:review.postAdminApplicationsIdReview"
+        ]
+      }
+    },
+    {
+      "id": "11111111-2222-4333-8444-000000000052",
+      "version": "r1",
+      "role": {
+        "code": "security_admin",
+        "permissions": [
+          "admin:security.getAdminRoles",
+          "admin:security.postAdminRoles",
+          "admin:security.postAdminRoleGrants",
+          "admin:security.postAdminRoleRevocations",
+          "admin:security.getAdminAudit"
+        ]
+      }
+    }
+  ],
+  "next_cursor": "eyJ2IjoxLCJrIjoiMjAyNy0wMS0xMVQwODozMDowMFoifQ"
+}

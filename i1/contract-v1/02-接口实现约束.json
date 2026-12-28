@@ -1,0 +1,761 @@
+{
+  "_meta": {
+    "purpose": "I1 每个操作的实现约束（数据库角色、RLS 上下文、幂等、CSRF、事务范围、关键错误码、缺口与决策点）。由 02-接口清单.md 渲染消费。",
+    "baseline": "BL-1 API 1.1.0 + 0001_baseline_v1_3.sql（70 表 FORCE RLS、7 角色、actor() 与策略）+ I0 已落地 http/mod.rs、problem.rs",
+    "role_semantics": "mall_* 均为 NOLOGIN；应用登录角色必须先经迁移 0002 取得成员关系（见 05-待确认清单 Q-01），再在事务内 SET LOCAL ROLE 切换。mall_command 拥有全表 SELECT/INSERT/UPDATE 且 coordinated 策略 USING(true)，因此其使用必须由应用层 x-permission 与归属条件强制，并写审计。",
+    "rls_context": "事务开始时 set_config('app.user_id'|'app.buyer_id'|'app.merchant_id', 值, true)；提交或回滚自动清除；连接池复用必须每事务重设。",
+    "idem_rule": "幂等键作用域 = (actor_id, operation, request_key)；摘要含租户、路径参数、规范化内容与上传文件摘要；先识别有效重放，再做版本校验。",
+    "decision_refs": "Q-xx 指向 05-待确认清单.md"
+  },
+  "operations": {
+    "getMarkets": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": [],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读；无副作用",
+      "key_errors": ["INVALID_ARGUMENT", "INVALID_CURSOR", "RATE_LIMITED", "SERVICE_UNAVAILABLE"],
+      "notes": [
+        "markets 表仅 mall_admin 与 mall_command 有 SELECT，公开接口必须走 mall_command 并在应用层过滤",
+        "只返回 effective_at <= now() 的最新版本（unique(country,version)）",
+        "Market.required_fields 由 markets.rules jsonb 投影，rules 结构须在 I1 冻结（Q-11）"
+      ],
+      "decisions": ["Q-11"]
+    },
+    "postAuthRegister": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": [],
+      "idempotency": "否（契约未声明；匿名请求无 actor_id，idempotency.actor_id NOT NULL）",
+      "csrf": "否",
+      "transaction": "users + tokens(verify) + outbox + delivery(邮件) + audit 同事务；密码哈希在事务外完成",
+      "key_errors": ["MALFORMED_BODY", "PASSWORD_POLICY", "EMAIL_TAKEN", "RATE_LIMITED"],
+      "notes": [
+        "U01：邮箱规范化（lower(trim)）且唯一，写验证令牌摘要；未验证不开放采购",
+        "注册只建 users + tokens，不建 buyers/companies（buyers.company_id NOT NULL，见 Q-03）",
+        "邮件只写 outbox/delivery，实际外发关闭（Q-08）"
+      ],
+      "decisions": ["Q-03", "Q-08", "Q-09"]
+    },
+    "postAuthLogin": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": [],
+      "idempotency": "否（契约未声明）",
+      "csrf": "否",
+      "transaction": "sessions 插入 + audit 同事务；密码校验在事务外（受控阻塞池）",
+      "key_errors": ["MALFORMED_BODY", "INVALID_CREDENTIALS", "ACCOUNT_LOCKED", "ACCOUNT_CLOSED", "RATE_LIMITED"],
+      "notes": [
+        "成功返回 Set-Cookie: __Host-mall_buyer（Secure、HttpOnly、Path=/、SameSite=Lax、无 Domain）与 Session.csrf_token",
+        "失败统一文案，不区分邮箱是否存在；限流按来源 IP 与邮箱维度（Q-10）",
+        "audience 必须与当前 Host 一致，跨端登录一律 404/403（禁止共享会话）"
+      ],
+      "decisions": ["Q-02", "Q-10"]
+    },
+    "postSupplierAuthRegister": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": [],
+      "idempotency": "否",
+      "csrf": "否",
+      "transaction": "同 postAuthRegister，audience=supplier",
+      "key_errors": ["MALFORMED_BODY", "PASSWORD_POLICY", "EMAIL_TAKEN", "RATE_LIMITED"],
+      "notes": ["注册后仅开放入驻相关能力（S01）；不建 merchants/applications"],
+      "decisions": ["Q-03", "Q-08", "Q-09"]
+    },
+    "postSupplierAuthLogin": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": [],
+      "idempotency": "否",
+      "csrf": "否",
+      "transaction": "sessions 插入 + audit 同事务",
+      "key_errors": ["MALFORMED_BODY", "INVALID_CREDENTIALS", "ACCOUNT_LOCKED", "ACCOUNT_CLOSED", "RATE_LIMITED"],
+      "notes": [
+        "未获批准的申请人可登录，但 Session.permissions 只含入驻相关权限",
+        "Set-Cookie: __Host-mall_supplier"
+      ],
+      "decisions": ["Q-02", "Q-10"]
+    },
+    "postAdminAuthLogin": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": [],
+      "idempotency": "否",
+      "csrf": "否",
+      "transaction": "MFA 校验 + sessions 插入 + audit 同事务",
+      "key_errors": ["MALFORMED_BODY", "INVALID_CREDENTIALS", "INVALID_MFA_CODE", "ACCOUNT_LOCKED", "ACCOUNT_CLOSED", "RATE_LIMITED"],
+      "notes": [
+        "AdminLogin 必填 mfa_code；users.mfa_ref 只存受控密钥服务引用，不存明文种子",
+        "平台会话 TTL 短于买家/商家（Q-02）；禁止与商家会话共享",
+        "Set-Cookie: __Host-mall_admin"
+      ],
+      "decisions": ["Q-02", "Q-07", "Q-10"]
+    },
+    "postAuthEmailVerifications": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": [],
+      "idempotency": "否",
+      "csrf": "否",
+      "transaction": "作废同用途未使用旧令牌 + 写新 tokens + outbox + delivery + audit 同事务",
+      "key_errors": ["MALFORMED_BODY", "RATE_LIMITED"],
+      "notes": [
+        "统一 200 Ack，不暴露账号是否存在",
+        "令牌有效期建议 30 分钟（Workflows §02）；重发使旧链接失效",
+        "「重发时锁账号」歧义见 Q-05（推荐只锁该用户行，不改 users.state）"
+      ],
+      "decisions": ["Q-05", "Q-08"]
+    },
+    "postAuthVerifyEmail": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": [],
+      "idempotency": "否",
+      "csrf": "否",
+      "transaction": "tokens 条件更新（用途一致、未使用、未到期）+ users.verified_at + audit 同事务",
+      "key_errors": ["TOKEN_INVALID", "TOKEN_EXPIRED", "TOKEN_USED", "RATE_LIMITED"],
+      "notes": ["一次性消费；条件更新零行即拒绝，不写 verified_at"],
+      "decisions": ["Q-05"]
+    },
+    "postAuthPasswordResets": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": [],
+      "idempotency": "否",
+      "csrf": "否",
+      "transaction": "作废同用途旧令牌 + 写新 tokens + outbox + delivery + audit 同事务",
+      "key_errors": ["MALFORMED_BODY", "RATE_LIMITED"],
+      "notes": ["统一 200 Ack；不暴露账号是否存在"],
+      "decisions": ["Q-05", "Q-08"]
+    },
+    "postAuthResetPassword": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": [],
+      "idempotency": "否",
+      "csrf": "否",
+      "transaction": "tokens 条件更新 + users.password_hash + 撤销该用户全部会话 + audit 同事务；哈希在事务外计算",
+      "key_errors": ["TOKEN_INVALID", "TOKEN_EXPIRED", "TOKEN_USED", "PASSWORD_POLICY", "RATE_LIMITED"],
+      "notes": ["找回密码撤销全部会话（PRD B01、Workflows §02）"],
+      "decisions": ["Q-05", "Q-09"]
+    },
+    "getSession": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id", "app.buyer_id", "app.merchant_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读；解析会话后设置 RLS 上下文供同事务后续查询",
+      "key_errors": ["UNAUTHENTICATED"],
+      "notes": [
+        "users/sessions/members/user_roles 均无端角色 SELECT，必须 mall_command + 应用层只取本会话",
+        "Session.csrf_token 与会话绑定，登录与切店时轮换",
+        "Session.stores 来自 members(enabled) + stores；Session.merchant_id 为当前店铺（Q-04）"
+      ],
+      "decisions": ["Q-04", "Q-06"]
+    },
+    "postAuthLogout": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（契约明确注销免幂等键）",
+      "csrf": "是",
+      "transaction": "sessions.revoked_at + audit 同事务",
+      "key_errors": ["UNAUTHENTICATED", "CSRF_INVALID", "ORIGIN_MISMATCH"],
+      "notes": ["200 Ack + Set-Cookie 过期；只注销当前主机（当前 audience）的会话"],
+      "decisions": ["Q-06"]
+    },
+    "postFiles": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是（摘要含上传文件 sha256）",
+      "csrf": "是",
+      "transaction": "对象存储写入在事务外；事务内 files(pending) + outbox(扫描事件) + audit + idempotency 同事务",
+      "key_errors": ["MALFORMED_BODY", "FILE_TYPE_NOT_ALLOWED", "FILE_TOO_LARGE", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS"],
+      "notes": [
+        "U05：类型与大小检查通过才落 pending，暂不可下载",
+        "files 表无 purpose/sha256/filename 列，用途与摘要的存放位置见 Q-12",
+        "multipart 解析需要 axum multipart 特性（新增依赖，Q-13）；上限建议 10 MiB（Q-14）",
+        "413/415 不在契约错误集合内，统一映射为 422（Q-15）"
+      ],
+      "decisions": ["Q-12", "Q-13", "Q-14", "Q-15"]
+    },
+    "getFilesId": {
+      "db_role_read": "mall_buyer / mall_supplier（own_file 策略）；admin 端用 mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["NOT_FOUND", "UNAUTHENTICATED"],
+      "notes": [
+        "仅 owner_id = app.user_id 可见；blocked 禁止引用，pending 不可下载",
+        "admin 端无 files 端角色授权，必须 mall_command + 应用层归属/用途校验"
+      ],
+      "decisions": ["Q-12"]
+    },
+    "getFilesIdDownload": {
+      "db_role_read": "mall_buyer / mall_supplier；admin 端用 mall_command",
+      "db_role_write": "mall_command（写下载审计）",
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读 + 审计）",
+      "csrf": "否",
+      "transaction": "事务内复核归属/用途/单据关系 + 写 audit；短时链接签发在事务外",
+      "key_errors": ["NOT_FOUND", "FILE_NOT_CLEAN", "SERVICE_UNAVAILABLE"],
+      "notes": [
+        "签发前必须复核用途与关联单据（applications.document_ids 等引用），并写审计",
+        "敏感资源禁止共享缓存；短时链接 TTL 建议 60–300 秒（Q-14）"
+      ],
+      "decisions": ["Q-12", "Q-14"]
+    },
+    "getNotifications": {
+      "db_role_read": "mall_buyer / mall_supplier（own_notice 策略）；admin 端用 mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_CURSOR", "UNAUTHENTICATED"],
+      "notes": [
+        "notifications.event_id NOT NULL，通知必须与 outbox 同事务创建",
+        "Notice.target_path 必须满足契约正则（比库内 CHECK 更严），缺目标时不拼跳转地址"
+      ],
+      "decisions": []
+    },
+    "postNotificationsIdRead": {
+      "db_role_read": "mall_buyer / mall_supplier；admin 端用 mall_command",
+      "db_role_write": "mall_buyer / mall_supplier（UPDATE(read_at)）；admin 端用 mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "notifications.read_at 条件更新 + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "CSRF_INVALID"],
+      "notes": ["他人消息按不可见返回 404；已读成功后再减计数（前端约束）"],
+      "decisions": []
+    },
+    "getMe": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["UNAUTHENTICATED"],
+      "notes": [
+        "users/companies 无 mall_buyer 授权，必须 mall_command + 应用层 user_id 归属",
+        "buyers 未建立时省略 company；Profile.id 建议固定为 users.id（Q-03）",
+        "Profile.version 无库内 version 列，须按快照派生（Q-16）"
+      ],
+      "decisions": ["Q-03", "Q-16"]
+    },
+    "putMeCompany": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "companies 写入 + buyers 首次创建 + audit + idempotency 同事务",
+      "key_errors": ["VALIDATION_FAILED", "VERSION_CONFLICT", "COMPANY_REG_NO_TAKEN", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "CSRF_INVALID"],
+      "notes": [
+        "首次保存创建 companies + buyers（buyers.company_id NOT NULL，Q-03）",
+        "companies.unique(country,reg_no) 在 reg_no 为 NULL 时不生效，去重须应用层按规范化值校验",
+        "contact/phone 进 contact_cipher（加密封装，密钥来自受控密钥服务）"
+      ],
+      "decisions": ["Q-03", "Q-16", "Q-17"]
+    },
+    "getAddresses": {
+      "db_role_read": "mall_buyer（own_address 策略）",
+      "db_role_write": null,
+      "rls_context": ["app.user_id", "app.buyer_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_CURSOR", "PROFILE_INCOMPLETE", "UNAUTHENTICATED"],
+      "notes": [
+        "own_address 依赖 buyers 的 self_buyer 策略，必须同时设置 app.user_id 与 app.buyer_id",
+        "buyers 未建立时显式返回 422 PROFILE_INCOMPLETE，不依赖空结果"
+      ],
+      "decisions": ["Q-03"]
+    },
+    "postAddresses": {
+      "db_role_read": "mall_buyer",
+      "db_role_write": "mall_buyer（INSERT addresses）",
+      "rls_context": ["app.user_id", "app.buyer_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "addresses + audit + idempotency 同事务",
+      "key_errors": ["VALIDATION_FAILED", "ADDRESS_INVALID", "PROFILE_INCOMPLETE", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "CSRF_INVALID"],
+      "notes": [
+        "C-10：地址整体密文存 address_cipher，州省与邮编校验在 Rust 解密后按国家模板执行（应用层保证，库无约束、不可索引）",
+        "addresses.version 从 1 起，Address.version 以不透明令牌返回（Q-16）"
+      ],
+      "decisions": ["Q-16", "Q-17"]
+    },
+    "putAddressesId": {
+      "db_role_read": "mall_buyer",
+      "db_role_write": "mall_buyer（UPDATE addresses）",
+      "rls_context": ["app.user_id", "app.buyer_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "addresses 条件更新（version 递增）+ audit + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "VERSION_CONFLICT", "ADDRESS_INVALID", "VALIDATION_FAILED", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID"],
+      "notes": ["ChangeAddress.version 为并发令牌；不回写已有订单（快照独立）"],
+      "decisions": ["Q-16"]
+    },
+    "deleteAddressesId": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command（mall_buyer 无 addresses DELETE 授权）",
+      "rls_context": ["app.user_id", "app.buyer_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "addresses 硬删除 + audit + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "VERSION_CONFLICT", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID"],
+      "notes": [
+        "必须带 If-Match（双引号版本）；无软删列",
+        "被订单/询价引用的地址删除规则属 I3+，I1 只登记（Q-18）"
+      ],
+      "decisions": ["Q-16", "Q-18"]
+    },
+    "postSupplierIntents": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "applications(state=interest) + audit + idempotency 同事务",
+      "key_errors": ["MARKET_NOT_CONFIGURED", "DUPLICATE_APPLICATION", "VALIDATION_FAILED", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID"],
+      "notes": [
+        "S01：仅登记意向，保留市场版本，不建 merchants、不给店铺经营权",
+        "markets 无该国记录时 422 MARKET_NOT_CONFIGURED；同国重复意向 409",
+        "Intent.contact 的存储与脱敏见 Q-19"
+      ],
+      "decisions": ["Q-19"]
+    },
+    "postSupplierApplications": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "markets 校验 + companies + merchants(S06 draft) + applications(S02 draft) + audit + idempotency 同事务",
+      "key_errors": ["MARKET_NOT_OPEN", "MARKET_NOT_CONFIGURED", "INVITATION_INVALID", "DUPLICATE_APPLICATION", "COMPANY_REG_NO_TAKEN", "VALIDATION_FAILED", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID"],
+      "notes": [
+        "S02 仅在开放地区或有效邀请时成立；按注册地生成资料模板",
+        "previous_id 用于复制驳回版本（补件路径），旧申请行保持只读",
+        "applications.unique(merchant_id,version) 在 merchant_id 为 NULL 时不生效，重复申请须应用层校验",
+        "邀请码无存储位置（Q-20）"
+      ],
+      "decisions": ["Q-11", "Q-17", "Q-20"]
+    },
+    "getSupplierApplicationsId": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["NOT_FOUND", "UNAUTHENTICATED"],
+      "notes": [
+        "mall_supplier 无 applications SELECT，必须 mall_command + 应用层 applicant_id 归属",
+        "document_ids 必须逐个校验 files 归属与 scan_state"
+      ],
+      "decisions": ["Q-12"]
+    },
+    "getSupplierApplications": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_CURSOR", "UNAUTHENTICATED"],
+      "notes": ["本人历次申请及退回原因；默认按 created_at、id 倒序"],
+      "decisions": []
+    },
+    "putSupplierApplicationsId": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "applications 条件更新（仅 draft）+ audit + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "STATE_CONFLICT", "VERSION_CONFLICT", "VALIDATION_FAILED", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID"],
+      "notes": ["仅 draft 可修改；pending/rejected/approved 一律 409 STATE_CONFLICT"],
+      "decisions": ["Q-16"]
+    },
+    "postSupplierApplicationsIdSubmit": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "S03 + S07 同事务：applications(draft→pending) + merchants(draft/rejected→pending) + 校验 + audit + outbox + notifications + delivery + idempotency",
+      "key_errors": ["NOT_FOUND", "STATE_CONFLICT", "VERSION_CONFLICT", "EMAIL_NOT_VERIFIED", "FILE_NOT_CLEAN", "APPLICATION_INCOMPLETE", "DUPLICATE_APPLICATION", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID"],
+      "notes": [
+        "提交前必须校验：邮箱已验证、证件文件 scan_state=clean 且归属本人、企业编号规范化去重、无重复申请",
+        "S03 与 S07 必须同事务，任一失败整体回滚",
+        "提交后通知平台审核队列（outbox + notifications/delivery）"
+      ],
+      "decisions": ["Q-12", "Q-17", "Q-19"]
+    },
+    "getSupplierMerchant": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id", "app.merchant_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["NOT_FOUND", "UNAUTHENTICATED"],
+      "notes": ["merchants/companies 无 mall_supplier 授权；无有效成员资格按 404（防枚举）"],
+      "decisions": ["Q-04"]
+    },
+    "postSupplierSessionStore": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id", "app.merchant_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "members 有效性复核 + 撤销旧会话 + 新建会话 + audit + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_IN_PROGRESS", "CSRF_INVALID"],
+      "notes": [
+        "必须服务端复核有效成员（members.enabled），撤销成员后立即失效",
+        "切换后轮换会话与 CSRF 令牌，返回新 Session 与 Set-Cookie",
+        "当前店铺的持久化方式待定（sessions 无 merchant_id 列，Q-04）",
+        "非成员目标按 404 返回，不暴露商家存在性"
+      ],
+      "decisions": ["Q-04", "Q-06"]
+    },
+    "getSupplierDashboard": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id", "app.merchant_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_ARGUMENT", "NOT_FOUND", "UNAUTHENTICATED"],
+      "notes": [
+        "I1 无订单数据：sales_minor 与 refunded_minor 恒为 0，counters 只统计 I1 可见待办（Q-21）",
+        "from/to 必须 from < to，from 含起点、to 不含终点"
+      ],
+      "decisions": ["Q-21"]
+    },
+    "getSupplierStore": {
+      "db_role_read": "mall_supplier（own_store 策略）",
+      "db_role_write": null,
+      "rls_context": ["app.user_id", "app.merchant_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["NOT_FOUND", "UNAUTHENTICATED"],
+      "notes": ["PrivateStore.version 需派生（stores 无 version 列，Q-16）"],
+      "decisions": ["Q-16"]
+    },
+    "putSupplierStore": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command（写 audit/outbox 需要；mall_supplier 仅有 UPDATE(title,profile)）",
+      "rls_context": ["app.user_id", "app.merchant_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "stores 条件更新 + audit + outbox + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "VERSION_CONFLICT", "VALIDATION_FAILED", "FILE_NOT_CLEAN", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID"],
+      "notes": [
+        "只改本店展示资料；不承诺修改认证（verified、verification_scope 只读）",
+        "logo_id 必须归属本店且 scan_state=clean",
+        "商家暂停期是否允许改展示资料见 Q-22"
+      ],
+      "decisions": ["Q-16", "Q-22"]
+    },
+    "getAdminDashboard": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_ARGUMENT", "FORBIDDEN", "UNAUTHENTICATED"],
+      "notes": [
+        "mall_admin 无 orders/refunds 授权，金额类指标必须 mall_command + 应用层权限",
+        "I1 阶段金额恒 0，counters 仅 I1 可见待办；缺指标显示不可用而不是伪造（Q-21）"
+      ],
+      "decisions": ["Q-21"]
+    },
+    "getAdminSettings": {
+      "db_role_read": "mall_admin（content SELECT）或 mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_CURSOR", "FORBIDDEN", "UNAUTHENTICATED"],
+      "notes": [
+        "SettingInput 说明采用 content 的带版本配置投影：kind ∈ timers/brands/units/payment_methods",
+        "settings 行必须与公开内容隔离（kind 白名单），避免公开内容接口泄露运营配置（Q-23）",
+        "content.slug 与 content.locale 的取值约定须在 I1 固定（Q-23）"
+      ],
+      "decisions": ["Q-23"]
+    },
+    "postAdminSettings": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "content 追加新版本 + audit + outbox + idempotency 同事务",
+      "key_errors": ["VALIDATION_FAILED", "SECRET_NOT_ALLOWED", "VERSION_CONFLICT", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID", "FORBIDDEN"],
+      "notes": [
+        "版本化追加，不改历史版本；既有快照保持不变",
+        "禁止写入渠道密钥：values 出现密钥类键名一律 422 SECRET_NOT_ALLOWED",
+        "timers 的值必须是十进制秒数字符串"
+      ],
+      "decisions": ["Q-23"]
+    },
+    "getAdminDeliveries": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_CURSOR", "FORBIDDEN", "UNAUTHENTICATED"],
+      "notes": ["mall_admin 无 delivery 授权；Job.version 需派生（delivery 无 version 列，Q-16）"],
+      "decisions": ["Q-16"]
+    },
+    "postAdminDeliveriesIdReplay": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "delivery(failed→ready) + audit + idempotency 同事务；实际投递在事务外由进程内任务执行",
+      "key_errors": ["NOT_FOUND", "STATE_CONFLICT", "DELIVERY_NOT_REPLAYABLE", "VERSION_CONFLICT", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID", "FORBIDDEN"],
+      "notes": [
+        "T07：仅 failed 可重放，沿用原 event_id/event_key，记录操作人",
+        "重放前必须先核外部结果；任务接口不得用作再次出款或改交易状态的后门",
+        "attempts 不因重放清零（由领取逻辑递增）"
+      ],
+      "decisions": ["Q-16", "Q-24"]
+    },
+    "getAdminUsers": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_CURSOR", "INVALID_ARGUMENT", "FORBIDDEN", "UNAUTHENTICATED"],
+      "notes": [
+        "mall_admin 无 users SELECT，必须 mall_command + x-permission 校验",
+        "email 仅对有权限的审核人员显示；q 匹配邮箱或企业名称"
+      ],
+      "decisions": []
+    },
+    "getAdminUsersId": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["NOT_FOUND", "FORBIDDEN", "UNAUTHENTICATED"],
+      "notes": ["UserDetail.company 来自 buyers→companies 或申请人 applications；敏感联系方式按权限遮罩"],
+      "decisions": ["Q-17"]
+    },
+    "postAdminUsersIdLock": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "users.state=locked + 撤销该用户全部会话 + audit + outbox + notifications + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "STATE_CONFLICT", "VERSION_CONFLICT", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID", "FORBIDDEN"],
+      "notes": [
+        "U02：记录原因并撤销会话；冻结新操作，保留既有订单和账务",
+        "users 无 reason 列，锁定原因写入 audit.reason（NOT NULL）",
+        "User.version 需派生（users 无 version 列，Q-16）"
+      ],
+      "decisions": ["Q-16"]
+    },
+    "postAdminUsersIdUnlock": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "users.state=active + audit + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "STATE_CONFLICT", "VERSION_CONFLICT", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID", "FORBIDDEN"],
+      "notes": ["U03：解锁不复活旧会话；用户须重新登录"],
+      "decisions": ["Q-16"]
+    },
+    "postAdminUsersIdClose": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "users.state=closed + 撤销会话 + audit + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "STATE_CONFLICT", "VERSION_CONFLICT", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID", "FORBIDDEN"],
+      "notes": [
+        "U04：active/locked → closed；保留必要业务凭证",
+        "存量履约与争议交接前置校验在 I1 无订单时恒通过，I3+ 需补 409 阻断（Q-25）"
+      ],
+      "decisions": ["Q-16", "Q-25"]
+    },
+    "getAdminApplications": {
+      "db_role_read": "mall_admin（applications SELECT）或 mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_CURSOR", "INVALID_ARGUMENT", "FORBIDDEN", "UNAUTHENTICATED"],
+      "notes": ["队列默认只看当前版本（同一 merchant 的最新 version）；interest/draft 仅在显式筛选时返回"],
+      "decisions": []
+    },
+    "getAdminApplicationsId": {
+      "db_role_read": "mall_admin 或 mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["NOT_FOUND", "FORBIDDEN", "UNAUTHENTICATED"],
+      "notes": ["按版本读取资质；证件仅授权审核人员可见，document_ids 逐个校验 files 归属与扫描状态"],
+      "decisions": ["Q-12"]
+    },
+    "postAdminApplicationsIdReview": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "S04/S05 + S08/S09 同事务：applications + merchants + members + stores + audit + outbox + notifications + delivery + idempotency",
+      "key_errors": ["NOT_FOUND", "STATE_CONFLICT", "VERSION_CONFLICT", "VALIDATION_FAILED", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID", "FORBIDDEN"],
+      "notes": [
+        "只审批当前有效申请（最新 version 且 state=pending）；旧版本一律 409 STATE_CONFLICT",
+        "驳回必填 reason（applications.check(state<>'rejected' or reason is not null)）",
+        "批准时同事务开通成员权限并建立唯一店铺（S09），slug 生成规则见 Q-26",
+        "mall_admin 仅有 UPDATE(state,reviewer_id,reason)，写 merchants/members/stores 必须 mall_command"
+      ],
+      "decisions": ["Q-16", "Q-26"]
+    },
+    "getAdminMerchants": {
+      "db_role_read": "mall_admin（merchants SELECT）或 mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_CURSOR", "INVALID_ARGUMENT", "FORBIDDEN", "UNAUTHENTICATED"],
+      "notes": ["q 匹配企业名称或店铺标题；country 来自 companies.country"],
+      "decisions": []
+    },
+    "getAdminMerchantsId": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["NOT_FOUND", "FORBIDDEN", "UNAUTHENTICATED"],
+      "notes": ["companies 无 mall_admin 授权，Merchant.company 必须 mall_command"],
+      "decisions": ["Q-17"]
+    },
+    "postAdminMerchantsIdSuspend": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "merchants(approved→suspended) + audit + outbox + notifications + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "STATE_CONFLICT", "VERSION_CONFLICT", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID", "FORBIDDEN"],
+      "notes": [
+        "S10：阻止新询价、报价接受、上架和下单；存量履约转平台跟进，禁止自动取消/退款/出款",
+        "每次暂停与恢复均写审计与通知",
+        "mall_admin 的 merchants UPDATE 已被 REVOKE，必须 mall_command"
+      ],
+      "decisions": ["Q-16", "Q-22"]
+    },
+    "postAdminMerchantsIdResume": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "merchants(suspended→approved) + audit + outbox + notifications + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "STATE_CONFLICT", "VERSION_CONFLICT", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID", "FORBIDDEN"],
+      "notes": ["S11：复核资质与市场条件，重新核验收款能力；collection_ready 在 I1 只读"],
+      "decisions": ["Q-16"]
+    },
+    "getAdminRoles": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_CURSOR", "FORBIDDEN", "UNAUTHENTICATED"],
+      "notes": ["roles/user_roles 无端角色授权；RoleView.version 需派生（roles 无 version 列，Q-16）"],
+      "decisions": ["Q-16"]
+    },
+    "postAdminRoles": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "roles 插入 + audit + idempotency 同事务",
+      "key_errors": ["ROLE_CODE_TAKEN", "ROLE_ESCALATION_DENIED", "VALIDATION_FAILED", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID", "FORBIDDEN"],
+      "notes": [
+        "permissions 必须来自契约 x-permission 白名单，未知标识 422",
+        "禁止越级授予：授予范围不得超出操作者自身权限（403 ROLE_ESCALATION_DENIED）"
+      ],
+      "decisions": []
+    },
+    "postAdminRoleGrants": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "user_roles 插入 + 撤销目标用户平台会话 + audit + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "ROLE_ALREADY_GRANTED", "ROLE_ESCALATION_DENIED", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID", "FORBIDDEN"],
+      "notes": [
+        "角色变更后必须刷新或撤销已有会话（API-Guide §09）",
+        "Grant.reason 写入 audit.reason"
+      ],
+      "decisions": []
+    },
+    "postAdminRoleRevocations": {
+      "db_role_read": "mall_command",
+      "db_role_write": "mall_command",
+      "rls_context": ["app.user_id"],
+      "idempotency": "是",
+      "csrf": "是",
+      "transaction": "user_roles 删除 + 撤销目标用户平台会话 + audit + idempotency 同事务",
+      "key_errors": ["NOT_FOUND", "ROLE_NOT_GRANTED", "STATE_CONFLICT", "IDEMPOTENCY_CONFLICT", "CSRF_INVALID", "FORBIDDEN"],
+      "notes": [
+        "撤销后关联权限立即失效",
+        "禁止撤销自身最后一个 admin:security 角色（防自锁，409 STATE_CONFLICT）"
+      ],
+      "decisions": []
+    },
+    "getAdminAudit": {
+      "db_role_read": "mall_command",
+      "db_role_write": null,
+      "rls_context": ["app.user_id"],
+      "idempotency": "否（只读）",
+      "csrf": "否",
+      "transaction": "只读",
+      "key_errors": ["INVALID_CURSOR", "INVALID_ARGUMENT", "FORBIDDEN", "UNAUTHENTICATED"],
+      "notes": [
+        "audit 表有 immutable 触发器（禁止 UPDATE/DELETE），只读",
+        "敏感值在写入时遮罩（changes jsonb），不写入密码或完整支付凭据",
+        "audit.reason NOT NULL：每条审计必须带事由"
+      ],
+      "decisions": []
+    }
+  }
+}
